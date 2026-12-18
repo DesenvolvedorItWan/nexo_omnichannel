@@ -1,0 +1,39 @@
+.it-desk{flex:1;min-height:0;overflow:auto;background:#eff6f3;padding:16px;color:#203b34;font:14px "Segoe UI",sans-serif}
+.company-panel details{border-top:1px solid #d4e3dd;padding:14px 18px}
+.company-panel summary{color:#006d48;font-weight:600;cursor:pointer}
+.company-panel [role=status]{background:#ebf9f3;border-left:4px solid #02b273;margin:8px 16px}
+.company-panel .it-tools{overflow-wrap:anywhere}
+.company-panel .it-tools label{max-width:100%}
+.it-desk>section{background:white;border:1px solid #d4e3dd;border-radius:6px;overflow:hidden}
+.it-desk header,.it-tools,.it-desk button,.it-desk form label{display:flex;align-items:center;gap:9px}
+.it-desk header{background:#153d33;color:#fff;padding:11px 17px;border-bottom:3px solid #02b273;font-size:17px}
+.it-desk header button{margin-left:auto}
+.it-tools{padding:14px;flex-wrap:wrap}
+.it-desk :is(button,select,input){font:inherit;color:#183f33;background:white;border:1px solid #cbdcd5;border-radius:4px;padding:7px 10px;max-width:100%}
+.it-desk button{cursor:pointer;justify-content:center}
+.it-desk button:hover,.it-desk tbody tr:hover{background:#effaf5}
+.it-desk button.primary{background:#006d48;color:white;border-color:#006d48}
+.it-desk .danger,.it-desk [role=alert]{color:#a02138}
+.it-desk p{padding:16px}
+.it-desk .online{color:#00734d;font-weight:600}
+.it-table{overflow:auto}
+.it-table table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}
+.it-table :is(th,td){font-size:13px;text-align:left;padding:11px 14px;border-bottom:1px solid #e3ece8}
+.it-table th,.op .op-scroll table th{background:#dcf4e9;color:#164536}
+.it-table:has(tbody tr) .empty{display:none}
+.it-desk form{padding:22px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;max-width:900px}
+.it-desk form :is(h3,fieldset){grid-column:1/-1}
+.it-desk form label:has(select,input:not([type=checkbox])){align-items:stretch;flex-direction:column}
+.it-desk fieldset{border:1px solid #d6e3dd;display:flex;gap:18px;flex-wrap:wrap;padding:16px}
+.it-desk input{accent-color:#00734d}
+.it-settings button{width:100%;justify-content:space-between;text-align:left;padding:15px;border:0;border-bottom:1px solid #e0eae6;border-radius:0}
+.it-settings b{width:30%}
+.it-settings span{flex:1;color:#50685f}
+.it-thread{padding:20px;background:#f4f8f6;display:flex;flex-direction:column;gap:12px}
+.it-thread article{padding:12px;display:grid;gap:5px;background:white;align-self:flex-start;border-radius:10px;max-width:80%;overflow-wrap:anywhere;white-space:pre-wrap}
+.it-thread .out{background:#d8f4e8;align-self:flex-end}
+.app-shell:has(.zf-menu) .sys-hub .segmentado{display:flex;flex-wrap:wrap;background:#fff;border:1px solid #d4e3dd;border-radius:4px;padding:4px}
+.app-shell:has(.zf-menu) .sys-hub .segmentado button{border-radius:3px;color:#153d33;font-size:13px;box-shadow:none}
+.app-shell:has(.zf-menu) .sys-hub .segmentado button.active{background:#006d48;color:white}
+.app-shell:has(.zf-menu) :is(.sys-hub,.prontuario-grid) :is(.card,.sys-section,.sys-guard-card,.btn,.input,.select){border-radius:4px;box-shadow:none}
+@media(max-width:720px){.it-desk{padding:6px}.it-desk form{grid-template-columns:1fr}.it-settings button{flex-wrap:wrap}.it-settings b{width:100%}}

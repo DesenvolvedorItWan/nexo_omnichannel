@@ -1,0 +1,147 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Services\Nexo;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Tests\TestCase;
+
+class NexoNativeTest extends TestCase
+{
+    private function fixture(): void
+    {
+        DB::table('nexo_rede_empresas')->insert(['id' => 'corp', 'nome' => 'Demo', 'status' => 'ativa']);
+        DB::table('nexo_rede_unidades')->insert(['id' => 'uni', 'nome' => 'Sede', 'empresa_id' => 'corp', 'status' => 'ativa', 'principal' => 1]);
+        DB::table('nexo_auth_users')->insert(['id' => 'user', 'email' => 'admin@example.org', 'name' => 'Teste', 'ativo' => 1, 'dono' => 1, 'role' => 'admin',
+            'password_hash' => 'scrypt$'.str_repeat('1', 32).'$e4628d92ba6c73d4f4c5d5c565b4ea32a1328a104c2b3c11fdcfe2b30024a3b8411cb4effd87aa59995d39d13c3c6222966c9c1a67570bed833fb76defc74f40']);
+    }
+
+    public function test_login_and_scope(): void
+    {
+        $this->fixture();
+        $this->getJson('/api/admin/company/business')->assertUnauthorized();
+        $this->postJson('/api/auth/login', ['email' => 'admin@example.org', 'password' => 'test'])->assertOk();
+        $this->assertTrue(Hash::check('test', DB::table('nexo_auth_users')->value('password_hash')));
+        $this->getJson('/api/auth/status')->assertJsonPath('authenticated', true);
+        $this->getJson('/api/rede')->assertJsonPath('unidadeAtual.id', 'uni');
+        $this->getJson('/api/admin/company/business', ['x-nexo-unidade' => 'other'])->assertForbidden();
+        $this->postJson('/api/admin/company/services', ['unit' => 'uni'])->assertOk();
+        $this->getJson('/api/admin/agents/services')->assertJsonCount(3, 'rows');
+        $this->postJson('/api/auth/logout')->assertOk();
+        $this->getJson('/api/admin/agents')->assertUnauthorized();
+    }
+
+    public function test_meta_and_signed_webhook(): void
+    {
+        $this->fixture();
+        Http::preventStrayRequests();
+        $this->withSession(['nexo_user' => 'user']);
+        $this->postJson('/api/admin/company/business', ['unit' => 'uni', 'action' => 'line', 'name' => 'Canal', 'phone' => '222', 'waba' => '111', 'token' => 'hidden', 'secret' => 'mysecret', 'verify' => 'validation'])->assertOk();
+        $this->getJson('/api/admin/company/business')->assertOk()->assertDontSee('hidden')->assertDontSee('mysecret');
+        $this->getJson('/api/admin/company/meta')->assertJsonCount(1, 'numbers');
+        $url = '/api/whatsapp/webhook?u=uni';
+        $v = ['metadata' => ['phone_number_id' => '222'], 'messages' => [['from' => '5591000000000', 'id' => 'external', 'type' => 'text', 'text' => ['body' => 'oi']]]];
+        $payload = ['object' => 'whatsapp_business_account', 'entry' => [['id' => '111', 'changes' => [['value' => $v]]]]];
+        $this->postJson($url, $payload)->assertForbidden();
+        $headers = ['X-Hub-Signature-256' => 'sha256='.hash_hmac('sha256', json_encode($payload), 'mysecret')];
+        $this->postJson($url, $payload, $headers)->assertOk();
+        $this->postJson($url, $payload, $headers)->assertOk();
+        $this->assertDatabaseCount('nexo_messages', 1);
+        $this->getJson('/api/admin/agents/archive')->assertJsonCount(1, 'rows');
+        Http::assertNothingSent();
+    }
+
+    public function test_admin_menus_and_tenant_boundaries(): void
+    {
+        $this->fixture();
+        $this->withSession(['nexo_user' => 'user']);
+        $this->postJson('/api/admin/company/services', ['unit' => 'uni'])->assertOk();
+        $this->postJson('/api/admin/leal', ['start' => '08:00', 'end' => '18:00', 'enabled' => true, 'days' => [1, 2, 3, 4, 5]])->assertOk();
+        $this->postJson('/api/admin/leal', ['start' => '18:00', 'end' => '08:00'])->assertUnprocessable();
+        $this->postJson('/api/admin/leal', ['replies' => ['Olá']])->assertJsonPath('enabled', true);
+        $this->getJson('/api/admin/company/estate')->assertOk();
+        $this->getJson('/api/admin/company/insights?from=2026-12-01&to=2026-12-15')->assertJsonCount(3, 'rows');
+        $this->getJson('/api/admin/company/campaigns?overview=1')->assertOk();
+        $this->postJson('/api/admin/company/campaigns', ['unit' => 'uni', 'action' => 'createCampaign', 'name' => 'Convites'])->assertOk();
+        $company = $this->postJson('/api/rede/empresas', ['nome' => 'Segunda empresa'])->assertOk()->json('id');
+        $this->patchJson('/api/rede/empresas/'.$company, ['nome' => 'Outra conta'])->assertOk();
+        $other = DB::table('nexo_rede_unidades')->where('empresa_id', $company)->value('id');
+        $this->getJson('/api/admin/company/campaigns?catalog=1', ['x-nexo-unidade' => $other])->assertJsonCount(0, 'campaigns');
+        $this->getJson('/api/admin/company/campaigns?catalog=1')->assertJsonCount(1, 'campaigns');
+    }
+
+    public function test_flow_contacts_and_private_channels(): void
+    {
+        $this->fixture();
+        $this->getJson('/horizon')->assertUnauthorized();
+        $this->getJson('/api/admin/operations')->assertUnauthorized();
+        $this->postJson('/api/conversas/bilhete')->assertUnauthorized();
+        $this->withSession(['nexo_user' => 'user']);
+        $this->postJson('/api/admin/company/services', ['unit' => 'uni'])->assertOk();
+        $this->getJson('/api/admin/leal/flow')->assertOk()->assertJsonPath('ready', false);
+        $this->postJson('/api/admin/leal/dialogflow', ['enabled' => true, 'project' => 'nexo-test'])->assertUnprocessable();
+        $this->getJson('/api/admin/operations')->assertOk()->assertJsonCount(3, 'queues');
+        $this->postJson('/api/admin/leal', ['enabled' => true, 'days' => [1, 2, 3, 4, 5]])->assertOk();
+        $args = ['channel' => 'WhatsApp', 'day' => 1, 'time' => '18:00', 'text' => 'boleto'];
+        $this->postJson('/api/admin/leal/test', $args)->assertOk()->assertJsonPath('service', 'Relacionamento')->assertJsonPath('open', false);
+        $this->assertDatabaseCount('nexo_messages', 0);
+        $id = $this->postJson('/api/customers', ['name' => 'Contato', 'phone' => '91999999999', 'classificacao' => 'Lead'])->assertOk()->json('id');
+        $this->patchJson('/api/admin/contact-labels/'.$id, ['classification' => 'Cliente'])->assertOk();
+        $this->getJson('/api/admin/agents/archive?contacts=1')->assertJsonPath('rows.0.Classificação', 'Cliente');
+        config(['nexo.realtime' => true, 'reverb.apps.apps.0.key' => 'test', 'reverb.apps.apps.0.secret' => 'secret', 'reverb.apps.apps.0.app_id' => 'test', 'reverb.apps.apps.0.options.host' => '127.0.0.1']);
+        $this->postJson('/api/conversas/bilhete', ['socket_id' => '12.12'])->assertOk()->assertJsonStructure(['auth']);
+    }
+
+    public function test_sources_and_linked_contracts(): void
+    {
+        $this->fixture();
+        $this->withSession(['nexo_user' => 'user']);
+        $this->postJson('/api/admin/company/services', ['unit' => 'uni'])->assertOk();
+        $n = new Nexo('uni');
+        $n->save('itwan_connectors', [['id' => 'a', 'type' => 'sienge', 'ref' => 'https://example.sienge.com.br', 'name' => 'ERP']]);
+        config(['nexo.credentials' => ['ITWAN_SIENGE_A_TENANT' => 'example', 'ITWAN_SIENGE_A_USER' => 'fake', 'ITWAN_SIENGE_A_PASSWORD' => 'test']]);
+        $row = ['id' => 123, 'name' => 'Cliente', 'phones' => [['number' => '91999999999']]];
+        Http::preventStrayRequests();
+        Http::fake(['*/customers?*' => Http::response(['results' => [$row]]), '*/customers/123' => Http::response($row),
+            '*/sales-contracts?*' => Http::response(['results' => [['customerId' => 123, 'number' => 'OK'], ['customerId' => 999, 'number' => 'OUTRO']]])]);
+        $args = ['connector' => 'a', 'page' => 1, 'unit' => 'uni'];
+        $data = $this->postJson('/api/admin/company/preview', $args)->assertOk()->json();
+        $this->postJson('/api/admin/company/import', $args + $data)->assertOk()->assertJsonPath('created', 1);
+        $this->postJson('/api/admin/company/import', $args + $data)->assertOk()->assertJsonPath('updated', 1);
+        $id = $n->table('contacts')->value('id');
+        $this->getJson('/api/conversas/'.$id.'/sienge')->assertOk()->assertJsonCount(1, 'contracts')->assertJsonPath('contracts.0.number', 'OK');
+        $this->assertDatabaseCount('nexo_messages', 0);
+    }
+
+    public function test_personal_views_are_scoped_to_the_session(): void
+    {
+        $this->fixture();
+        $url = '/api/conversas/views';
+        $this->getJson($url)->assertUnauthorized();
+        $this->withSession(['nexo_user' => 'user']);
+        $body = ['user' => 'other', 'company' => 'other', 'name' => 'Minha fila', 'action' => 'save',
+            'criteria' => ['service' => '', 'status' => 'all', 'sort' => 'newest']];
+        $this->postJson($url, $body)->assertOk()->assertJsonCount(1, 'views');
+        $this->assertDatabaseHas('itwan_inbox_views', ['company_key' => 'uni', 'user_key' => 'user']);
+        $id = $this->getJson($url.'?action=delete')->assertOk()->json('views.0.id');
+        $body['criteria']['service'] = 'other';
+        $this->postJson($url, $body)->assertForbidden();
+        $this->postJson($url, ['action' => 'delete', 'id' => $id])->assertOk()->assertJsonCount(0, 'views');
+    }
+
+    public function test_entra_fails_closed_without_configuration_or_state(): void
+    {
+        Http::preventStrayRequests();
+        config(['services.entra.secret' => null]);
+        $this->get('/api/auth/microsoft')->assertRedirect('/?acesso=indisponivel');
+        config(['services.entra.tenant' => (string) Str::uuid(),
+            'services.entra.client' => (string) Str::uuid(),
+            'services.entra.secret' => 'fixture', 'app.url' => 'https://example.org']);
+        $this->get('/api/auth/microsoft')->assertRedirect()->assertSessionHas('nexo_oidc');
+        $this->get('/api/auth/microsoft/callback?code=fake&state=invalid')->assertRedirect('/?acesso=negado')
+            ->assertSessionMissing('nexo_user')->assertSessionMissing('nexo_oidc');
+    }
+}

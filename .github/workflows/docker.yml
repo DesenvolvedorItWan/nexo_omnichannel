@@ -1,0 +1,29 @@
+name: NEXO Docker
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Construir imagem de produção
+        run: docker build -t nexo-local .
+      - name: Verificar Apache, Laravel e interface
+        run: |
+          set -euo pipefail
+          export APP_KEY="base64:$(openssl rand -base64 32)"
+          echo "::add-mask::$APP_KEY"
+          docker run -d --name nexo-check -p 127.0.0.1:8184:80 -e APP_KEY \
+            -e CACHE_STORE=array -e SESSION_DRIVER=array -e QUEUE_CONNECTION=sync nexo-local
+          trap 'docker logs nexo-check; docker rm -f nexo-check' EXIT
+          docker exec nexo-check sh -ec 'test -s public/nexo-ui/index.html && ! command -v node && test ! -f .env'
+          docker exec nexo-check php artisan route:list --path=api
+          curl --retry 15 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1:8184/up -o /dev/null
+          curl -fsS http://127.0.0.1:8184/ -o /tmp/nexo.html
+          asset=$(grep -oE '/nexo-ui/assets/[^"]+\.js' /tmp/nexo.html | head -n1)
+          test -n "$asset"
+          curl -fsS "http://127.0.0.1:8184$asset" -o /tmp/nexo.js
+          test -s /tmp/nexo.js

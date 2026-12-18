@@ -1,0 +1,21 @@
+.app-shell.native-desk{display:grid;grid-template-columns:242px minmax(0,1fr);height:100dvh;width:100%;background:#f3f7f6}
+.native-desk>aside{background:#10312e;color:white;display:flex;flex-direction:column;padding:0 12px 18px;gap:5px;overflow:auto}
+.native-desk>aside>div{background:white;margin:0 -12px 12px;height:68px;display:grid;place-items:center}
+.native-desk>aside :is(button,select){display:flex;align-items:center;gap:10px;min-height:41px;background:transparent;border:0;border-radius:7px;text-align:left;color:white;font:14px var(--it-font,sans-serif);padding:9px 12px;cursor:pointer}
+.native-desk>aside select{border:1px solid #ffffff45;margin:4px 0 12px}
+.native-desk>aside option{color:#123}
+.native-desk>aside :is(button:hover,button[aria-current]){background:#006e57}
+.native-desk>aside button:last-child{margin-top:auto}
+.native-desk>.main-area{display:flex;flex-direction:column;min-width:0;margin:0;padding:0;height:100dvh;overflow:hidden}
+.native-heading{display:flex;justify-content:space-between;padding:22px;background:#fff;color:#17453d;border-bottom:1px solid #dee8e5}
+.native-desk .it-desk{overflow:auto;padding:18px;min-width:0}
+
+.native-desk>aside>small{display:block;padding:13px 12px 3px;color:#98c7bd;letter-spacing:.08em;text-transform:uppercase;font:600 11px var(--it-font,sans-serif)}
+.native-desk>aside>div{flex-shrink:0}
+.native-desk>aside button{min-height:36px;font-size:13px}
+.native-desk>aside button svg{flex-shrink:0}
+
+.op-compose .nx-attachment{display:flex;align-items:center;gap:8px;min-width:0;flex:1;padding:8px 12px;border-radius:8px;background:#edf7f4;color:#124b43}
+.nx-attachment strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nx-attachment span{font-size:12px;white-space:nowrap}
+.op audio,.op video{max-width:100%}

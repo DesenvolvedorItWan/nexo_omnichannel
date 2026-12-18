@@ -1,0 +1,698 @@
+{
+  "rede": {
+    "rede_empresas": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "TEXT",
+        "nome": "TEXT",
+        "segmento": "TEXT",
+        "cor": "TEXT",
+        "icone": "TEXT",
+        "status": "TEXT",
+        "criado_em": "TEXT",
+        "atualizado_em": "TEXT"
+      }
+    },
+    "rede_unidades": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "TEXT",
+        "empresa_id": "TEXT",
+        "nome": "TEXT",
+        "principal": "INTEGER",
+        "arquivo": "TEXT",
+        "cep": "TEXT",
+        "endereco": "TEXT",
+        "cidade": "TEXT",
+        "uf": "TEXT",
+        "lat": "REAL",
+        "lng": "REAL",
+        "raio_km": "REAL",
+        "gestor_user_id": "TEXT",
+        "status": "TEXT",
+        "criado_em": "TEXT",
+        "atualizado_em": "TEXT",
+        "meta_mes": "REAL"
+      }
+    },
+    "rede_acessos": {
+      "pk": [
+        "user_id",
+        "tipo",
+        "alvo_id"
+      ],
+      "fields": {
+        "user_id": "TEXT",
+        "tipo": "TEXT",
+        "alvo_id": "TEXT",
+        "criado_em": "TEXT",
+        "cargo_id": "TEXT"
+      }
+    },
+    "rede_cargos": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "TEXT",
+        "nome": "TEXT",
+        "icone": "TEXT",
+        "cor": "TEXT",
+        "descricao": "TEXT",
+        "permissoes_json": "TEXT",
+        "criado_por": "TEXT",
+        "criado_em": "TEXT",
+        "atualizado_em": "TEXT",
+        "empresa_id": "TEXT"
+      }
+    },
+    "rede_auditoria": {
+      "pk": [
+        "seq"
+      ],
+      "fields": {
+        "seq": "INTEGER",
+        "em": "TEXT",
+        "tipo": "TEXT",
+        "user_id": "TEXT",
+        "user_nome": "TEXT",
+        "unidade_id": "TEXT",
+        "modulo": "TEXT",
+        "acao": "TEXT",
+        "metodo": "TEXT",
+        "caminho": "TEXT",
+        "status": "INTEGER",
+        "entidade": "TEXT",
+        "entidade_id": "TEXT",
+        "antes": "TEXT",
+        "depois": "TEXT",
+        "detalhe": "TEXT",
+        "ip": "TEXT",
+        "agente": "TEXT",
+        "hash_anterior": "TEXT",
+        "hash": "TEXT"
+      }
+    },
+    "auth_users": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "TEXT",
+        "name": "TEXT",
+        "email": "TEXT",
+        "role": "TEXT",
+        "password_hash": "TEXT",
+        "created_at": "TEXT",
+        "updated_at": "TEXT",
+        "dono": "INTEGER",
+        "ativo": "INTEGER"
+      }
+    },
+    "auth_audit_log": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "TEXT",
+        "event": "TEXT",
+        "email": "TEXT",
+        "ip": "TEXT",
+        "user_agent": "TEXT",
+        "detail": "TEXT",
+        "created_at": "TEXT"
+      }
+    },
+    "chat_mensagens": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "TEXT",
+        "sala": "TEXT",
+        "autor_id": "TEXT",
+        "autor_nome": "TEXT",
+        "autor_local": "TEXT",
+        "texto": "TEXT",
+        "criado_em": "TEXT",
+        "apagada_em": "TEXT"
+      }
+    },
+    "chat_lidos": {
+      "pk": [
+        "sala",
+        "user_id"
+      ],
+      "fields": {
+        "sala": "TEXT",
+        "user_id": "TEXT",
+        "lido_em": "TEXT"
+      }
+    }
+  },
+  "crm": {
+    "settings": {
+      "pk": [
+        "key"
+      ],
+      "fields": {
+        "key": "TEXT",
+        "value": "TEXT"
+      }
+    },
+    "messages": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "TEXT",
+        "contact_id": "TEXT",
+        "sender": "TEXT",
+        "agent_name": "TEXT",
+        "body": "TEXT",
+        "meta_json": "TEXT",
+        "created_at": "TEXT",
+        "protocolo_id": "TEXT"
+      }
+    },
+    "agents": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "TEXT",
+        "name": "TEXT",
+        "role": "TEXT",
+        "niche": "TEXT",
+        "system_prompt": "TEXT",
+        "tools_json": "TEXT",
+        "skills_json": "TEXT",
+        "active": "INTEGER",
+        "created_at": "TEXT",
+        "criado_por": "TEXT",
+        "criado_por_nome": "TEXT"
+      }
+    },
+    "wa_numeros": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "TEXT",
+        "nome": "TEXT",
+        "cor": "TEXT",
+        "provedor": "TEXT",
+        "config_json": "TEXT",
+        "telefone": "TEXT",
+        "padrao": "INTEGER",
+        "resposta_automatica": "INTEGER",
+        "assinar": "INTEGER",
+        "webhook_token": "TEXT",
+        "ativo": "INTEGER",
+        "criado_em": "TEXT",
+        "atualizado_em": "TEXT"
+      }
+    },
+    "wa_setores": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "TEXT",
+        "nome": "TEXT",
+        "cor": "TEXT",
+        "ordem": "INTEGER",
+        "criado_em": "TEXT"
+      }
+    },
+    "wa_setor_membros": {
+      "pk": [
+        "setor_id",
+        "user_id"
+      ],
+      "fields": {
+        "setor_id": "TEXT",
+        "user_id": "TEXT"
+      }
+    },
+    "wa_presenca": {
+      "pk": [
+        "user_id"
+      ],
+      "fields": {
+        "user_id": "TEXT",
+        "disponivel": "INTEGER",
+        "visto_em": "TEXT",
+        "ultima_entrega": "TEXT"
+      }
+    },
+    "notas_internas": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "TEXT",
+        "contact_id": "TEXT",
+        "autor_id": "TEXT",
+        "autor_nome": "TEXT",
+        "corpo": "TEXT",
+        "created_at": "TEXT",
+        "protocolo_id": "TEXT"
+      }
+    },
+    "avisos": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "TEXT",
+        "chave": "TEXT",
+        "tipo": "TEXT",
+        "titulo": "TEXT",
+        "texto": "TEXT",
+        "cliente_id": "TEXT",
+        "processo_id": "TEXT",
+        "responsavel_id": "TEXT",
+        "criado_em": "TEXT"
+      }
+    },
+    "avisos_lidos": {
+      "pk": [
+        "aviso_id",
+        "user_id"
+      ],
+      "fields": {
+        "aviso_id": "TEXT",
+        "user_id": "TEXT",
+        "lido_em": "TEXT"
+      }
+    },
+    "atendimento_protocolos": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "TEXT",
+        "contact_id": "TEXT",
+        "aberto_em": "TEXT",
+        "encerrado_em": "TEXT",
+        "resultado": "TEXT",
+        "encerrado_por": "TEXT"
+      }
+    },
+    "atendimento_eventos": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "INTEGER",
+        "protocolo_id": "TEXT",
+        "tipo": "TEXT",
+        "autor_id": "TEXT",
+        "autor_nome": "TEXT",
+        "criado_em": "TEXT",
+        "detalhes_json": "TEXT"
+      }
+    },
+    "painel_estado": {
+      "pk": [
+        "protocolo"
+      ],
+      "fields": {
+        "protocolo": "TEXT",
+        "pendente": "INTEGER",
+        "categoria": "TEXT",
+        "classificacao": "TEXT"
+      }
+    },
+    "painel_chat": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "INTEGER",
+        "setor": "TEXT",
+        "autor": "TEXT",
+        "nome": "TEXT",
+        "texto": "TEXT",
+        "data": "TEXT"
+      }
+    },
+    "painel_envios": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "TEXT",
+        "lote": "TEXT",
+        "setor": "TEXT",
+        "contato": "TEXT",
+        "numero": "TEXT",
+        "autor": "TEXT",
+        "modelo": "TEXT",
+        "data": "TEXT",
+        "status": "TEXT"
+      }
+    },
+    "itwan_meta_drafts": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "TEXT",
+        "body": "TEXT",
+        "revision": "INTEGER",
+        "state": "TEXT",
+        "account": "TEXT",
+        "remote": "TEXT",
+        "author": "TEXT",
+        "changed": "TEXT"
+      }
+    },
+    "itwan_meta_catalog": {
+      "pk": [
+        "number"
+      ],
+      "fields": {
+        "number": "TEXT",
+        "config_version": "TEXT",
+        "phone": "TEXT",
+        "models": "TEXT",
+        "synced": "TEXT"
+      }
+    },
+    "estate_projects": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "TEXT",
+        "name": "TEXT",
+        "name_key": "TEXT",
+        "code": "TEXT",
+        "location": "TEXT",
+        "phase": "TEXT",
+        "delivery": "TEXT",
+        "broker": "TEXT",
+        "material": "TEXT",
+        "cv": "TEXT",
+        "sienge": "TEXT"
+      }
+    },
+    "estate_properties": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "TEXT",
+        "project": "TEXT",
+        "tower": "TEXT",
+        "number": "TEXT",
+        "floor": "TEXT",
+        "layout": "TEXT",
+        "area": "REAL",
+        "parking": "INTEGER",
+        "cents": "INTEGER",
+        "status": "TEXT",
+        "owner": "TEXT",
+        "contract": "TEXT"
+      }
+    },
+    "estate_clients": {
+      "pk": [
+        "contact"
+      ],
+      "fields": {
+        "contact": "TEXT",
+        "broker": "TEXT",
+        "notes": "TEXT"
+      }
+    },
+    "estate_interests": {
+      "pk": [
+        "contact",
+        "project"
+      ],
+      "fields": {
+        "contact": "TEXT",
+        "project": "TEXT"
+      }
+    },
+    "marketing_receipts": {
+      "pk": [
+        "message"
+      ],
+      "fields": {
+        "message": "TEXT",
+        "batch": "TEXT",
+        "contact": "TEXT",
+        "number": "TEXT",
+        "phone": "TEXT",
+        "reply": "TEXT",
+        "answered": "TEXT"
+      }
+    },
+    "marketing_choices": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "INTEGER",
+        "phone": "TEXT",
+        "allowed": "INTEGER",
+        "source": "TEXT",
+        "actor": "TEXT",
+        "changed": "TEXT"
+      }
+    },
+    "marketing_batches": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "TEXT",
+        "service": "TEXT",
+        "author": "TEXT",
+        "title": "TEXT",
+        "draft": "TEXT",
+        "state": "TEXT",
+        "revision": "INTEGER",
+        "approved_by": "TEXT",
+        "changed": "TEXT"
+      }
+    },
+    "marketing_targets": {
+      "pk": [
+        "batch",
+        "contact"
+      ],
+      "fields": {
+        "batch": "TEXT",
+        "contact": "TEXT",
+        "phone": "TEXT"
+      }
+    },
+    "contacts": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "TEXT",
+        "name": "TEXT",
+        "phone": "TEXT",
+        "stage": "TEXT",
+        "niche": "TEXT",
+        "deal_value": "REAL",
+        "dossier_json": "TEXT",
+        "recommended_product_id": "TEXT",
+        "last_message_at": "TEXT",
+        "created_at": "TEXT",
+        "email": "TEXT",
+        "doc": "TEXT",
+        "city": "TEXT",
+        "notes": "TEXT",
+        "origin_source": "TEXT",
+        "origin_medium": "TEXT",
+        "origin_campaign": "TEXT",
+        "origin_content": "TEXT",
+        "origin_term": "TEXT",
+        "origin_gclid": "TEXT",
+        "origin_ref": "TEXT",
+        "origin_at": "TEXT",
+        "sort_order": "INTEGER",
+        "updated_at": "TEXT",
+        "cep": "TEXT",
+        "geo_lat": "REAL",
+        "geo_lng": "REAL",
+        "geo_precisao": "TEXT",
+        "geo_chave": "TEXT",
+        "geo_cidade": "TEXT",
+        "geo_uf": "TEXT",
+        "ai_paused_until": "TEXT",
+        "wa_numero_id": "TEXT",
+        "atendente_id": "TEXT",
+        "atendente_nome": "TEXT",
+        "atendente_em": "TEXT",
+        "setor_id": "TEXT",
+        "finalizada_em": "TEXT",
+        "funil_id": "TEXT",
+        "transferido_para": "TEXT",
+        "transferido_para_nome": "TEXT",
+        "transferido_em": "TEXT",
+        "transferido_motivo": "TEXT",
+        "recebido_de": "TEXT",
+        "recebido_de_nome": "TEXT",
+        "recebido_em": "TEXT",
+        "vendedor_id": "TEXT",
+        "vendedor_nome": "TEXT",
+        "ciclo": "TEXT",
+        "ciclo_motivo": "TEXT",
+        "ciclo_desde": "TEXT",
+        "perdido_motivo": "TEXT",
+        "perdido_em": "TEXT",
+        "frequencia_dias": "INTEGER",
+        "ultima_compra_em": "TEXT",
+        "cliente_id": "TEXT",
+        "carteira_setor": "TEXT"
+      }
+    },
+    "service_results": {
+      "pk": [
+        "protocol"
+      ],
+      "fields": {
+        "protocol": "TEXT",
+        "service": "TEXT",
+        "number": "TEXT",
+        "outbound": "TEXT",
+        "invited": "TEXT",
+        "score": "INTEGER",
+        "answered": "TEXT"
+      }
+    },
+    "meta_entrega": {
+      "pk": [
+        "linha",
+        "mensagem"
+      ],
+      "fields": {
+        "linha": "TEXT",
+        "mensagem": "TEXT",
+        "nivel": "INTEGER",
+        "estado": "TEXT",
+        "motivo": "TEXT"
+      }
+    },
+    "meta_tentativa": {
+      "pk": [
+        "envio"
+      ],
+      "fields": {
+        "envio": "TEXT",
+        "inicio": "INTEGER",
+        "despachado": "INTEGER",
+        "mensagem": "TEXT"
+      }
+    },
+    "painel_leitura": {
+      "pk": [
+        "protocolo",
+        "usuario"
+      ],
+      "fields": {
+        "protocolo": "TEXT",
+        "usuario": "TEXT",
+        "ultima": "TEXT"
+      }
+    },
+    "nx_batch_end": {
+      "pk": [
+        "batch"
+      ],
+      "fields": {
+        "batch": "TEXT",
+        "ended": "TEXT"
+      }
+    },
+    "nx_campaigns": {
+      "pk": [
+        "id"
+      ],
+      "fields": {
+        "id": "TEXT",
+        "name": "TEXT",
+        "description": "TEXT"
+      }
+    },
+    "nx_social": {
+      "pk": [
+        "contact"
+      ],
+      "fields": {
+        "contact": "TEXT",
+        "connector": "TEXT",
+        "remote": "TEXT",
+        "source": "TEXT",
+        "received": "INTEGER"
+      }
+    },
+    "nx_social_events": {
+      "pk": [
+        "connector",
+        "remote",
+        "event"
+      ],
+      "fields": {
+        "connector": "TEXT",
+        "remote": "TEXT",
+        "event": "TEXT"
+      }
+    },
+    "nx_meta_price": {
+      "pk": [
+        "line",
+        "mid"
+      ],
+      "fields": {
+        "line": "TEXT",
+        "mid": "TEXT",
+        "category": "TEXT",
+        "billable": "INTEGER"
+      }
+    },
+    "nx_meta_sources": {
+      "pk": [
+        "kind",
+        "external"
+      ],
+      "fields": {
+        "kind": "TEXT",
+        "external": "TEXT",
+        "contact": "TEXT",
+        "origin": "TEXT",
+        "ad": "TEXT",
+        "campaign": "TEXT",
+        "title": "TEXT",
+        "created": "TEXT"
+      }
+    },
+    "itwan_external_links": {
+      "pk": [
+        "connector",
+        "external_id"
+      ],
+      "fields": {
+        "connector": "TEXT",
+        "external_id": "TEXT",
+        "contact": "TEXT",
+        "service": "TEXT",
+        "project": "TEXT",
+        "updated": "TEXT"
+      }
+    }
+  }
+}

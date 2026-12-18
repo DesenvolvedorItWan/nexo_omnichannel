@@ -1,0 +1,46 @@
+<?php
+
+namespace App\Http\Middleware;
+
+use App\Services\Nexo;
+use App\Services\Realtime;
+use Closure;
+use Illuminate\Support\Facades\DB;
+
+final class NexoSession
+{
+    public function handle($req, Closure $next, string $role = 'public')
+    {
+        if (! $req->isMethodSafe()) {
+            $origin = $req->headers->get('Origin');
+            abort_unless(($req->isJson() || ($req->isMethod('DELETE') && $origin)) && (! $origin || $origin === $req->getSchemeAndHttpHost()) &&
+                in_array($req->headers->get('Sec-Fetch-Site', 'same-origin'), ['same-origin', 'none']), 403);
+        }
+        $id = $req->session()->get('nexo_user');
+        $user = $id ? DB::table('nexo_auth_users')->where(['id' => $id, 'ativo' => 1])->first() : null;
+        $req->attributes->set('actor', $user);
+        if ($role !== 'public') {
+            abort_unless($user, 401);
+            if ($role === 'admin') {
+                abort_unless($user->dono, 403);
+            }
+            $units = DB::table('nexo_rede_unidades')->where('status', 'ativa')->orderByDesc('principal')->get()
+                ->filter(fn ($u) => $user->dono || (new Nexo($u->id))->grants($id)->intersect(['painel_supervisor', 'painel_agente'])->isNotEmpty());
+            $code = $req->header('x-nexo-unidade') ?: $req->session()->get('nexo_unit', $units->first()?->id);
+            $unit = $units->firstWhere('id', $code);
+            abort_unless($unit, 403);
+            abort_if($req->has('unit') && $req->input('unit') !== $unit->id, 409);
+            $tenant = new Nexo($unit->id);
+            $tenant->company();
+            $req->attributes->add(['nexo' => $tenant, 'units' => $units, 'unit' => $unit]);
+        }
+        $response = $next($req);
+        if ($response->isSuccessful() && $req->isMethod('POST') && isset($tenant)
+            && $req->is('api/conversas/*', 'api/contacts/*') && ! $req->is('*/leitura', '*/bilhete')) {
+            Realtime::changed($tenant->unit);
+        }
+        $response->headers->set('Cache-Control', 'no-store');
+
+        return $response;
+    }
+}

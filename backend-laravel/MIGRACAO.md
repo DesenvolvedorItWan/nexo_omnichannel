@@ -1,0 +1,96 @@
+# NEXO · React e Laravel
+
+## Validação local
+
+O PHP atende a interface e a API no mesmo endereço. O frontend do NEXO usa React em src/main.tsx e src/nexo.css. A compilação usa vite.config.ts na raiz. A aplicação compilada funciona sem iniciar o servidor Node.
+
+Na raiz do projeto e com as dependências instaladas, use PowerShell.
+
+```powershell
+npm run build
+.\backend-laravel\iniciar-local.ps1
+```
+
+Abra http://127.0.0.1:8184/ e entre com uma conta ativa da cópia importada. A primeira autenticação válida atualiza o hash antigo no destino. A sessão anterior não é reaproveitada. O servidor de desenvolvimento escuta apenas na máquina local. Não o publique na internet.
+
+O script procura PHP 8.4 do WinGet ou aceita -Php com o caminho do executável. Usa o php.ini local em %LOCALAPPDATA%\ITWAN\Nexo\php84 se disponível e PHPRC não estiver definido. Habilite PDO SQLSRV, ODBC Microsoft, sodium, mbstring, fileinfo, curl e openssl. O ambiente local utiliza tabelas do SQL Server para sessão, cache e fila. Para validar um Redis já disponível e configurado, passe -Redis. O script desativa o envio de respostas externas nos dois modos. Não use configuração em cache de outro ambiente.
+
+## Preparação do banco
+
+Use um SQL Server de desenvolvimento e um banco dedicado. O repositório não contém dados de clientes ou contas locais. Para a instalação completa e os testes, consulte o [README](../README.md).
+
+Para uma nova implantação, instale as dependências com composer install usando PHP 8.4 na pasta backend-laravel. Crie um .env privado a partir de .env.example. Configure um banco SQL Server exclusivo, APP_URL, APP_KEY e Redis. Gere APP_KEY com php artisan key:generate somente em uma instalação nova. A perda da chave impede recuperar credenciais já cifradas.
+
+Aplique o esquema com `php artisan migrate`. Em uma base existente, confira o backup antes de aplicar novas migrações.
+
+## Microsoft Entra ID
+
+Configure ENTRA_TENANT_ID, ENTRA_CLIENT_ID e ENTRA_CLIENT_SECRET no ambiente do Laravel. Registre a URL de retorno APP_URL/api/auth/microsoft/callback no aplicativo web. Vincule cada identidade com `php artisan itwan:entra <tenant> <object-id> <id-local>`. O login local continua disponível.
+
+## Integrações e publicação
+
+Sirva somente public/ por HTTPS com roteamento para index.php. Defina APP_DEBUG=false e cookies seguros. Use SESSION_DRIVER=redis, CACHE_STORE=redis, QUEUE_CONNECTION=redis e REDIS_CLIENT=predis. Execute php artisan horizon em processo supervisionado. Verifique persistência e expiração da sessão, filas, reinício dos workers e isolamento entre empresas.
+
+Configure NEXO_PUBLIC_URL, NEXO_META_APP_ID, NEXO_META_CONFIG_ID, NEXO_META_APP_SECRET e NEXO_META_VERIFY_TOKEN no servidor. NEXO_CONNECTOR_SECRETS é um objeto JSON com chaves por conector. Para Instagram use NEXO_IG_<ID>_TOKEN, NEXO_IG_<ID>_VERIFY e NEXO_IG_<ID>_SECRET, com ID em maiúsculas. Preserve o parâmetro u nas URLs geradas por empresa. Não registre tokens em logs.
+
+| Recurso | Caminho |
+| --- | --- |
+| WhatsApp | /api/whatsapp/webhook |
+| Instagram | /nexo/instagram/{connector} |
+| Leads | /nexo/leadgen |
+| Webchat | /nexo/chat.js e /nexo/chat/{connector} |
+
+Mantenha NEXO_ALLOW_DISPATCH=false até validar permissões, credenciais, empresa, número, destinatário de teste e retorno dos webhooks. Esse controle protege o envio de respostas. Operações administrativas da Meta com credenciais reais podem alterar a conta.
+
+## Campanhas e fila
+
+O painel nativo permite criar campanhas, registrar preferências e preparar lotes. Em produção, mantenha o agendador Laravel ativo a cada minuto com php artisan schedule:run e os processos de fila com php artisan horizon. Configure o Redis antes de ativar. O envio de marketing exige NEXO_ALLOW_DISPATCH=true e NEXO_ALLOW_CAMPAIGNS=true. Mantenha ambos desligados até homologar os canais. Somente lotes novos aprovados no painel nativo entram na rotina. Revise separadamente os lotes do sistema antigo antes do corte. Um envio sem confirmação fica para revisão manual, sem reenvio automático.
+
+## Testes
+
+Na pasta backend-laravel, execute php vendor/bin/phpunit com PHP 8.4 e PDO SQLSRV. Os testes usam tabelas com prefixo aleatório em transações no tempdb de um SQL Server de desenvolvimento e desfazem as alterações. Use uma conta de desenvolvimento com permissão de criação de tabelas temporárias nesse banco. Informe a conexão por variáveis de ambiente ou por um arquivo .env.testing privado. Veja o exemplo do README para autenticação integrada no Windows. Os testes simulam a Meta e usam cache em memória.
+
+## Publicação em Linux
+
+O Dockerfile usa Node apenas na etapa de compilação. O pacote de execução usa Apache com PHP 8.4, PDO SQLSRV, PCNTL e POSIX. O Compose declara web, Redis, Reverb, Horizon e agendador. A instância SQL Server é externa. A montagem da imagem e a inicialização do Compose ainda precisam de validação em um host Linux com Docker.
+
+1. Na raiz, configure NEXO_REDIS_PASSWORD no ambiente ou em um .env privado baseado em .env.example. Crie backend-laravel/.env.production a partir do exemplo usando segredos privados. Preserve APP_KEY para bases já importadas. Configure SQL Server acessível pelos contêineres, APP_URL e NEXO_PUBLIC_URL com HTTPS, SESSION_SECURE_COOKIE=true, REVERB_APP_ID, REVERB_APP_KEY e REVERB_APP_SECRET. Defina NEXO_WS_URL com a origem wss pública e REVERB_ALLOWED_ORIGINS com os nomes dos hosts da interface, sem esquema. Informe NEXO_TRUSTED_PROXIES somente com IPs dos proxies que sobrescrevem X-Forwarded-Proto.
+2. Injete NEXO_REDIS_PASSWORD no ambiente do Compose por um gerenciador de segredos. O Redis é interno e usa volume persistente. Não publique a porta 6379. Preserve os envios desligados.
+3. Antes de iniciar, faça backup do SQL Server. Execute os comandos abaixo na raiz para validar a configuração, preparar a imagem e aplicar o esquema. Use banco de homologação no primeiro ensaio.
+
+```sh
+docker compose config --quiet
+docker compose build web
+docker compose up -d redis
+docker compose run --rm web php artisan migrate --force
+docker compose up -d --no-build
+docker compose exec web php artisan horizon:status
+docker compose exec web php artisan schedule:list
+```
+
+4. Encaminhe o HTTP para 127.0.0.1:8184 e o WebSocket /app/ para 127.0.0.1:8185. Preserve o cabeçalho Host. Não publique a API interna /apps/ do Reverb. O painel Filas e infraestrutura consulta o estado dos serviços e oferece acesso ao Horizon quando ativo. As filas replies, campaigns e default usam processos separados.
+5. Valide o acesso por perfil, o recebimento em duas abas, a parada e a retomada de filas, mensagens repetidas, entrega de mídia e consultas externas. Use credenciais de homologação. O simulador de triagem usa as regras locais e não envia mensagens.
+
+## Desenvolvimento Windows
+
+A extensão PCNTL e POSIX do Horizon exige um ambiente compatível. Para instalar o painel no Windows sem executar o supervisor, use PHP 8.4 com Composer e rode `composer install --ignore-platform-req=ext-pcntl --ignore-platform-req=ext-posix` em backend-laravel. Não use essas exceções na produção Linux. O script iniciar-local.ps1 inicia o Reverb de loopback quando NEXO_REALTIME=true e a porta 8185 está livre. A opção -Redis pressupõe um Redis acessível.
+
+Para processar a fila local, configure CACHE_STORE, SESSION_DRIVER e QUEUE_CONNECTION como database também no terminal do worker e mantenha NEXO_ALLOW_DISPATCH e NEXO_ALLOW_CAMPAIGNS em false. Use `php artisan queue:work --queue=replies,default,campaigns --tries=1` no diretório Laravel. O servidor HTTP por si só não processa os trabalhos assíncronos.
+
+## Fontes e triagem
+
+Cadastre o endereço do CV CRM ou Sienge na tela Integrações. O servidor monta a URL oficial de consulta e compara o identificador da empresa com TENANT. Informe as chaves listadas na interface no objeto JSON NEXO_CONNECTOR_SECRETS. A prévia é válida por dez minutos. Contatos que conflitam com outro vínculo são ignorados. A ficha do Sienge exige vínculo único, telefone correspondente e titularidade do contrato.
+
+Para Dialogflow ES, configure NEXO_DIALOGFLOW_FILES como objeto JSON que associa cada identificador interno de conta ao caminho absoluto de um JSON de conta de serviço. Em contêineres, monte esses arquivos separadamente como segredos somente leitura, fora de public. A opção fica desativada até a configuração. Quando ativada, o texto de triagem é enviado ao Google. Use o projeto correspondente e valide o tratamento de dados antes da ativação.
+
+## Antes da troca definitiva
+
+Validar Redis e Horizon no Linux, autenticação Entra, canais, respostas de APIs reais, mídia, relatórios e distribuição avançada. Confira totais e reconcilie mensagens e lotes antes da troca.
+
+## Atendimento e anexos
+
+Aplique a migração 2026_12_18_000005_nexo_media antes de liberar o envio. O agente escolhe uma imagem, áudio, vídeo ou PDF de até 5 MB e confirma o envio. PDFs não estão disponíveis no Instagram. Cada arquivo fica cifrado no SQL Server com APP_KEY. Links temporários assinados expiram em 15 minutos e devem ser tratados como privados. Preserve a chave junto à estratégia de recuperação e dimensione o armazenamento e os backups. Não registre as assinaturas de URL nos logs do proxy.
+
+A distribuição segue o relógio de Belém. A prioridade 1 vem primeiro. Em caso de empate vale a carga ou o rodízio do serviço. A carteira fixa aguarda o responsável. Configure grupos de horários, capacidade, disponibilidade e vínculo dos agentes. O agendador executa a revisão da fila e os prazos de pendência e encerramento a cada minuto. Mantenha automações de encerramento desligadas até a homologação.
+
+HSM individual aceita modelos de utilidade aprovados em português sem parâmetros dinâmicos. O processamento usa a fila replies e exige envio externo habilitado. Campanhas de marketing continuam separadas.

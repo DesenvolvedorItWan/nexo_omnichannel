@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+/vendor/
+/storage/
+/bootstrap/cache/*
+!/bootstrap/cache/.gitignore
+/public/build/
+/public/nexo-ui/
+/public/hot
+/public/storage
+.phpunit.result.cache
+.phpunit.cache/
+.pint.cache
+*.log
+*.sqlite*

@@ -1,0 +1,108 @@
+<?php
+
+use App\Http\Controllers\CampaignController;
+use App\Http\Controllers\ChannelController;
+use App\Http\Controllers\DeskController;
+use App\Http\Controllers\EntraController;
+use App\Http\Controllers\EstateController;
+use App\Http\Controllers\InsightsController;
+use App\Http\Controllers\LealController;
+use App\Http\Controllers\MetaBusinessController;
+use App\Http\Controllers\MetaCatalogController;
+use App\Http\Controllers\NexoAuth;
+use App\Http\Controllers\OperationsController;
+use App\Http\Controllers\SourcesController;
+use App\Http\Controllers\TeamController;
+use App\Http\Middleware\NexoSession;
+use App\Services\Dialogflow;
+use App\Services\Inbox;
+use App\Services\Media;
+use App\Services\Realtime;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\StartSession;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
+
+Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, StartSession::class])->group(function () {
+    Route::middleware(NexoSession::class)->prefix('auth')->group(function () {
+        Route::get('microsoft', [EntraController::class, 'begin'])->middleware('throttle:20,1');
+        Route::get('microsoft/callback', [EntraController::class, 'callback'])->middleware('throttle:20,1');
+        Route::get('status', [NexoAuth::class, 'status']);
+        Route::post('login', [NexoAuth::class, 'login'])->middleware('throttle:20,1');
+        Route::post('logout', [NexoAuth::class, 'logout']);
+    });
+    Route::middleware(NexoSession::class.':staff')->group(function () {
+        Route::match(['get', 'post'], 'conversas/views', [DeskController::class, 'views']);
+        Route::get('conversas/indicadores', InsightsController::class);
+        Route::match(['get', 'post'], 'conversas/campanhas', CampaignController::class);
+        Route::post('conversas/bilhete', [Realtime::class, 'ticket']);
+        Route::post('conversas/campanha', [DeskController::class, 'utility']);
+        Route::post('conversas/agendamentos/{id}/cancelar', [DeskController::class, 'cancelUtility']);
+        Route::post('conversas/contato', [DeskController::class, 'createContact']);
+        Route::get('contacts/{id}/messages/protocolos', [DeskController::class, 'protocols']);
+        Route::get('conversas/{id}/sienge', [SourcesController::class, 'sales'])->middleware('throttle:20,1');
+        Route::get('conversas/{id}/ficha', [DeskController::class, 'file']);
+        Route::get('conversas/gestao', [TeamController::class, 'supervision']);
+        Route::get('conversas/painel', [DeskController::class, 'panel']);
+        Route::post('conversas/presenca', [DeskController::class, 'presence']);
+        Route::match(['get', 'post'], 'conversas/equipe', [DeskController::class, 'team']);
+        Route::get('contacts/{id}/messages', [DeskController::class, 'messages']);
+        Route::post('contacts/{id}/{action}', [DeskController::class, 'change'])->whereIn('action', ['send', 'notas', 'automation', 'attachment']);
+        Route::post('conversas/{id}/{action}', [DeskController::class, 'change'])->whereIn('action', ['atendimento', 'leitura', 'estado', 'digitacao']);
+        Route::get('rede', [NexoAuth::class, 'network']);
+        Route::post('rede/unidade-atual', function (Request $request) {
+            $id = $request->input('unidadeId');
+            abort_unless($request->attributes->get('units')->firstWhere('id', $id), 403);
+            $request->session()->put('nexo_unit', $id);
+
+            return ['ok' => true];
+        });
+    });
+    Route::middleware(NexoSession::class.':admin')->group(function () {
+        Route::get('admin/leal/flow', [Dialogflow::class, 'settings']);
+        Route::post('admin/leal/dialogflow', [Dialogflow::class, 'settings']);
+        Route::post('admin/leal/test', function (Request $r) {
+            $v = $r->validate(['text' => 'required|string|max:500', 'day' => 'required|integer|between:0,6', 'time' => 'required|date_format:H:i',
+                'stage' => 'nullable|in:welcome,client,retry', 'name' => 'nullable|string|max:100', 'channel' => 'required|in:WhatsApp,Webchat,Instagram']);
+            $result = (new Inbox($r->attributes->get('nexo')))->triage(
+                trim(strtolower(Str::ascii($v['text']))), $v['stage'] ?? 'welcome', true, $v['day'], $v['time'], $v['name'] ?? '', $v['channel']);
+            $result['reply'] ??= 'Triagem automática desativada.';
+
+            return $result;
+        });
+        Route::get('admin/operations', OperationsController::class);
+        Route::post('customers', [DeskController::class, 'customer']);
+        Route::patch('admin/contact-labels/{id}', [DeskController::class, 'customer']);
+        Route::post('rede/empresas', [NexoAuth::class, 'company']);
+        Route::patch('rede/empresas/{id}', [NexoAuth::class, 'company']);
+        Route::match(['get', 'post'], 'admin/leal', LealController::class);
+        Route::get('admin/agents', [TeamController::class, 'index']);
+        Route::delete('admin/agents/services/{id}', [TeamController::class, 'removeService']);
+        Route::get('admin/agents/services', [TeamController::class, 'index']);
+        Route::post('admin/agents/{section}', [TeamController::class, 'update'])->whereIn('section', ['services', 'edit', 'shifts', 'profile']);
+        Route::patch('conversas/{section}', [TeamController::class, 'update'])->whereIn('section', ['distribuicao', 'encerramento']);
+        Route::post('admin/company/services', [TeamController::class, 'update'])->defaults('section', 'defaults');
+    });
+    Route::get('admin/agents/archive/{id?}', [DeskController::class, 'archive'])->middleware(NexoSession::class.':admin');
+    Route::middleware(NexoSession::class.':admin')->prefix('admin/company')->group(function () {
+        Route::get('/', [MetaBusinessController::class, 'company']);
+        Route::post('preview', [SourcesController::class, 'preview'])->middleware('throttle:30,1');
+        Route::post('import', [SourcesController::class, 'import']);
+        Route::post('connectors', [MetaBusinessController::class, 'connector']);
+        Route::get('estate', [EstateController::class, 'index']);
+        Route::get('estate/clients/{id}', [EstateController::class, 'index']);
+        Route::post('estate/{kind}', [EstateController::class, 'save'])->whereIn('kind', ['projects', 'properties', 'clients']);
+        Route::match(['get', 'post'], 'insights', InsightsController::class);
+        Route::match(['get', 'post'], 'campaigns', CampaignController::class);
+        Route::get('business', [MetaBusinessController::class, 'snapshot']);
+        Route::post('business', [MetaBusinessController::class, 'act'])->middleware('throttle:40,1');
+        Route::get('business/signup', [MetaBusinessController::class, 'signup']);
+        Route::get('business/sdk', fn () => response()->file(resource_path('js/embedded-signup.js'), ['Content-Type' => 'application/javascript']));
+        Route::match(['get', 'post'], 'meta', MetaCatalogController::class);
+    });
+});
+
+Route::get('media/{unit}/{id}', [Media::class, 'download'])->name('attachment')->middleware(['signed:relative', 'throttle:120,1']);
+Route::match(['get', 'post'], 'whatsapp/webhook', [ChannelController::class, 'whatsapp']);

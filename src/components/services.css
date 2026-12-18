@@ -1,0 +1,39 @@
+.app-shell .it-desk.nx-services>section{display:flex;flex-direction:column;max-height:100%;box-sizing:border-box}
+.nx-services .it-heading,.nx-services .it-tools,.nx-services .nx-tabs{flex:none}
+.nx-services .it-heading button+button{margin-left:0}
+.nx-services .it-heading small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:50ch}
+.nx-services .it-table{min-height:0;overflow:auto}
+.nx-services .it-table th{position:sticky;top:0;z-index:1}
+.app-shell .nx-services .it-table :is(td,th){padding:11px 14px}
+.app-shell .nx-services .it-table td .it-actions{display:flex;gap:5px}
+.app-shell .nx-services .it-table td button{padding:6px 8px;border-color:transparent}
+.app-shell .nx-services .it-table td button:last-child{color:#b83d50}
+.nx-services .it-table .online{display:inline-flex;gap:6px;align-items:center;background:var(--acao-suave);border-radius:20px;padding:5px 12px}
+.nx-services .it-table .online:before{content:'';background:currentColor;border-radius:50%;width:6px;height:6px}
+.nx-services .nx-tabs{display:flex;align-items:stretch;flex-wrap:wrap;border-bottom:1px solid var(--linha);padding:0 14px}
+.app-shell .it-desk.nx-services .nx-tabs button{background:transparent;border:0;border-bottom:3px solid transparent;color:var(--tinta-2);border-radius:0;padding:14px 11px 11px;gap:7px}
+.app-shell .it-desk.nx-services .nx-tabs button[aria-pressed=true]{color:var(--corp-focus);border-bottom-color:var(--acao)}
+.app-shell .nx-services .nx-tabs button:hover{background:var(--hover)}
+.app-shell .it-desk.nx-services .nx-form{margin:0;max-width:none;padding:24px 26px 0;overflow:auto;min-height:0;align-content:start;grid-template-columns:repeat(2,minmax(0,1fr))}
+.app-shell .it-desk.nx-services fieldset.nx-fields{border:0;margin:0;padding:0;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:20px 32px}
+.nx-services .nx-fields:disabled{padding-bottom:25px!important}
+.nx-services .nx-form .wide,.nx-services .nx-save,.nx-services .nx-form h3{grid-column:1/-1}
+.nx-services .nx-form h3{margin:6px 0 0;font-size:15px;color:var(--tinta-1);border-bottom:1px solid var(--linha);padding-bottom:12px}
+.nx-services .nx-form label:not(:has(input[type=checkbox])){display:grid;align-items:start;gap:7px;min-width:0}
+.nx-services .nx-form label:has(input[type=checkbox]){display:flex;align-items:center;justify-content:flex-start;gap:12px;cursor:pointer;min-height:38px}
+.nx-services .nx-form label:has(input[type=checkbox]) span{overflow-wrap:anywhere}
+.app-shell .it-desk.nx-services .nx-form input[type=checkbox]{flex:none;min-height:0;border-radius:4px;padding:0;width:17px;height:17px;accent-color:var(--acao);cursor:pointer}
+.app-shell .it-desk.nx-services .nx-form input[role=switch]{appearance:none;width:36px;height:21px;border:0;border-radius:15px;background:#aab8b6;display:grid;align-items:center;padding:3px}
+.app-shell .it-desk.nx-services .nx-form input[role=switch]:checked{background:var(--acao)}
+.nx-services .nx-form input[role=switch]:before{content:'';display:block;width:15px;height:15px;background:white;border-radius:50%;box-shadow:0 1px 3px #0002}
+.nx-services .nx-form input[role=switch]:checked:before{transform:translateX(15px)}
+.nx-services .nx-form small{display:block;color:var(--tinta-2);font:400 12.5px/1.45 var(--it-font);margin-top:3px}
+.nx-services .nx-form :is(input:not([type=checkbox]),select,textarea){width:100%;resize:vertical;padding:10px 12px}
+.nx-services .nx-hours-summary{display:flex;gap:16px;flex-wrap:wrap;color:var(--tinta-2);background:var(--rebaixo);border-radius:8px;padding:13px;font-size:13px}
+.nx-services .nx-channel{border:1px solid var(--linha);padding:16px;border-radius:10px}
+.nx-services .nx-save{position:sticky;bottom:0;background:var(--superficie);border-top:1px solid var(--linha);display:flex;justify-content:flex-end;align-items:center;gap:10px;padding:15px 0}
+.nx-services .nx-save span{margin-right:auto}
+.nx-services .nx-confirm,.nx-services p[role]{padding:14px 24px;margin:0;background:var(--rebaixo)}
+.nx-services p[role=status]{color:var(--corp-focus);background:var(--acao-suave)}
+.nx-services .nx-confirm strong{margin-right:auto}
+@media(max-height:650px){.app-shell .it-desk.nx-services>section{max-height:none}}

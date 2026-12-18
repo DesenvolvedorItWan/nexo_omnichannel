@@ -1,0 +1,251 @@
+/* Identidade visual do NEXO.
+   Camada compartilhada por atendimento, CRM, gestão e administração. */
+:root, :root:not([data-theme='dark']) {
+  --fonte-titulo: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --fonte-texto: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --fundo: #f5f5f4;
+  --sidebar-bg: #fafaf9;
+  --superficie: #ffffff;
+  --rebaixo: #f0efed;
+  --hover: #eeedea;
+  --tinta-1: #292824;
+  --tinta-2: #605e58;
+  --tinta-3: #737069;
+  --linha: #e3e1dc;
+  --linha-forte: #c9c6bf;
+  --acao: #454139;
+  --acao-hover: #302e29;
+  --acao-suave: #eeebe5;
+  --acao-texto: #ffffff;
+  --raio-controle: 6px;
+  --raio-card: 12px;
+  --sombra-card: 0 1px 3px rgb(40 36 28 / 5%);
+  --sombra-elevada: 0 4px 16px rgb(40 36 28 / 8%);
+  --sombra-flutuante: 0 12px 32px rgb(40 36 28 / 14%);
+  --lima: #e5dfd2;
+  --azul-eletrico: #526b7b;
+  --k-fundo: var(--fundo);
+  --k-card: var(--superficie);
+  --k-card-2: var(--rebaixo);
+  --k-borda: var(--linha);
+  --k-sombra: var(--sombra-card);
+  --k-sombra-hover: var(--sombra-elevada);
+  --k-raio: var(--raio-card);
+  --k-lima: #e5dfd2;
+  --k-lima-tinta: #454139;
+  --k-tinta: var(--tinta-1);
+  --k-tinta-2: var(--tinta-2);
+  --k-tinta-3: var(--tinta-3);
+  --corp-focus: #486b88;
+  --corp-ease: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+:root[data-theme='dark'] {
+  --fundo: #1c1c1b;
+  --sidebar-bg: #232322;
+  --superficie: #282827;
+  --rebaixo: #30302e;
+  --hover: #383834;
+  --tinta-1: #f2f1ee;
+  --tinta-2: #c5c2bb;
+  --tinta-3: #aaa69d;
+  --linha: #41413b;
+  --linha-forte: #66645c;
+  --acao: #e5dfd2;
+  --acao-hover: #f4f0e7;
+  --acao-suave: #37352e;
+  --acao-texto: #25241f;
+  --k-fundo: var(--fundo);
+  --k-card: var(--superficie);
+  --k-card-2: var(--rebaixo);
+  --k-borda: var(--linha);
+  --k-tinta: var(--tinta-1);
+  --k-tinta-2: var(--tinta-2);
+  --k-tinta-3: var(--tinta-3);
+  --corp-focus: #9dc4e2;
+  --sombra-card: 0 1px 3px rgb(0 0 0 / 12%);
+}
+
+body { background: var(--fundo); color: var(--tinta-1); }
+button, input, select, textarea { font-family: var(--fonte-texto); }
+button, a, summary { -webkit-tap-highlight-color: transparent; }
+:is(button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--corp-focus);
+  outline-offset: 3px;
+}
+
+.corp-marca {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--tinta-1);
+  vertical-align: middle;
+}
+button.corp-marca { cursor: pointer; }
+.corp-marca svg { display: block; }
+.corp-fornecedor { color: var(--tinta-2); font-size: .6875rem; line-height: 1.5; }
+.corp-fornecedor strong { font-weight: 650; color: var(--tinta-1); white-space: nowrap; }
+.sidebar > .corp-fornecedor { padding: 8px 10px 2px; }
+.corp-contexto { min-width: 0; }
+.corp-contexto > span {
+  display: block;
+  color: var(--tinta-2);
+  font-size: .6875rem;
+  margin-bottom: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.corp-contexto .titulo-tela { font-size: 1.125rem; letter-spacing: -.015em; line-height: 1.3; }
+
+/* Navegação estável, sem animação entre áreas usadas repetidamente. */
+.app-shell { transition: none; }
+.sidebar-wrap { padding: 0; }
+.sidebar, .sidebar.mini, [data-theme='dark'] .sidebar {
+  background: var(--sidebar-bg);
+  border: 0;
+  border-right: 1px solid var(--linha);
+  border-radius: 0;
+  box-shadow: none;
+}
+.brand-bar { padding-top: 10px; padding-bottom: 18px; }
+.brand-word { font-size: 1.125rem; font-weight: 650; }
+.brand-sub { color: var(--tinta-2); font-size: .625rem; }
+.nav-item, .sb-rail-item, .sb-tool, .sb-footer-btn { border-radius: 6px; }
+.nav-item.active, [data-theme='dark'] .nav-item.active,
+.sb-rail-item.active, .sb-tool.active {
+  background: var(--acao-suave);
+  color: var(--tinta-1);
+  border: 0;
+  box-shadow: inset 3px 0 var(--acao);
+}
+.nav-item.active .nav-count { background: var(--superficie); color: var(--tinta-1); }
+.sb-rail-ico { background: transparent; border-radius: 5px; }
+.sb-secao { letter-spacing: .06em; color: var(--tinta-2); }
+.sb-mid-toggle { border-radius: 5px; height: 36px; box-shadow: none; }
+.moldura {
+  background: var(--superficie);
+  border-bottom: 1px solid var(--linha);
+  box-shadow: none;
+  min-height: 72px;
+}
+.topbar-pill-date { background: var(--rebaixo); color: var(--tinta-2); border-radius: 5px; }
+.topbar-theme-pill { border: 1px solid var(--linha); border-radius: 7px; background: var(--rebaixo); }
+.topbar-theme-btn.on { background: var(--superficie); color: var(--tinta-1); box-shadow: var(--sombra-card); }
+.topbar-circle-btn { border-radius: 6px; }
+.rede-switch-btn { border: 1px solid var(--linha); border-radius: 8px; background: var(--superficie); }
+.rede-switch-pop { border: 1px solid var(--linha); border-radius: 10px; box-shadow: var(--sombra-flutuante); }
+
+/* Base comum dos módulos: cartões, controles e tabelas. */
+.btn, .input, .select, .textarea, .pg-busca { border-radius: var(--raio-controle); }
+.btn { box-shadow: none; transition: background-color 120ms var(--corp-ease), border-color 120ms var(--corp-ease); }
+.btn:active { transform: none; }
+.btn-acao { background: var(--acao); border-color: var(--acao); color: var(--acao-texto); }
+.btn-acao:hover { background: var(--acao-hover); border-color: var(--acao-hover); }
+.input, .select, .textarea { background: var(--superficie); color: var(--tinta-1); border-color: var(--linha-forte); }
+.k-painel, .k-kpi, .panel, .card, .pn-modal, .ct-opcao {
+  border-radius: var(--raio-card);
+  border-color: var(--linha);
+  box-shadow: var(--sombra-card);
+}
+.k-kpi.is-clic:hover, .k-kpi.is-clic:active { transform: none; }
+.k-kpi.is-destaque, [data-theme='dark'] .k-kpi.is-destaque {
+  background: var(--acao-suave); color: var(--tinta-1); border-color: var(--linha);
+}
+.k-kpi.is-destaque .k-kpi-valor, [data-theme='dark'] .k-kpi.is-destaque .k-kpi-valor,
+.k-kpi.is-destaque .k-kpi-rot, [data-theme='dark'] .k-kpi.is-destaque .k-kpi-rot {
+  color: var(--tinta-1);
+}
+.k-kpi.is-destaque .k-kpi-sub, [data-theme='dark'] .k-kpi.is-destaque .k-kpi-sub { color: var(--tinta-2); }
+.k-kpi.is-destaque .k-ico { background: var(--superficie); color: var(--tinta-1); }
+.k-kpi-valor { font-weight: 650; font-variant-numeric: tabular-nums; }
+th { color: var(--tinta-2); }
+
+/* Entrada corporativa: as empresas são apresentação, não concessões de acesso. */
+.auth-gate {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(320px, 440px);
+  gap: clamp(32px, 6vw, 96px);
+  align-items: center;
+  min-height: 100dvh;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 64px 48px;
+  background: var(--fundo);
+}
+.corp-apresentacao { max-width: 620px; }
+.corp-eyebrow { font-size: .6875rem; font-weight: 650; letter-spacing: .14em; color: var(--tinta-2); }
+.corp-apresentacao h1 {
+  margin: 20px 0;
+  font-size: clamp(2rem, 3.6vw, 3.25rem);
+  font-weight: 650;
+  line-height: 1.12;
+  letter-spacing: -.035em;
+}
+.corp-apresentacao > p { max-width: 48ch; font-size: 1.0625rem; line-height: 1.7; color: var(--tinta-2); }
+.corp-empresas { margin: 30px 0; }
+.corp-empresas > p { font-size: .6875rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--tinta-2); }
+.corp-empresas ul { display: flex; flex-wrap: wrap; gap: 12px; list-style: none; padding: 0; margin: 12px 0 0; }
+.corp-empresas li { padding: 14px 22px; border: 1px solid var(--linha-forte); border-radius: 8px; font-size: 1rem; font-weight: 650; background: var(--superficie); }
+.auth-card {
+  width: 100%;
+  padding: 32px;
+  border: 1px solid var(--linha);
+  border-radius: 14px;
+  background: var(--superficie);
+  box-shadow: var(--sombra-elevada);
+}
+.auth-logo-box { background: transparent; box-shadow: none; }
+.auth-sec-pill { background: var(--rebaixo); border-color: var(--linha); color: var(--tinta-2); }
+.auth-head h1 { font-size: 1.5rem; font-weight: 650; letter-spacing: -.025em; }
+.auth-head p { line-height: 1.6; }
+.auth-footer { border-top: 1px solid var(--linha); padding-top: 18px; }
+.ct-marca { flex-wrap: wrap; }
+.ct-marca > .corp-fornecedor { border-left: 1px solid var(--linha); padding-left: 12px; }
+.ct-escolha { background: var(--fundo); }
+.ct {
+  --ct-fundo: var(--fundo);
+  --ct-cartao: var(--superficie);
+  --ct-fio: var(--linha);
+  --ct-raio: var(--raio-card);
+  background: var(--fundo);
+}
+.ct-topo { border-bottom: 1px solid var(--linha); }
+.ct-topo::before { background: var(--superficie); backdrop-filter: none; }
+.ct-pilulas, .ct-pilulas button, .ct-btn, .ct-busca { border-radius: 6px; }
+.ct-pilulas button:hover { background: var(--hover); }
+.ct-pilulas button.is-on { background: var(--acao); color: var(--acao-texto); }
+.ct-cartao, .ct-coluna, .ct-painel, .ct-kanban-col {
+  background: var(--superficie);
+  border: 1px solid var(--linha);
+  box-shadow: var(--sombra-card);
+}
+.ct-escolha-corpo > .corp-empresas { margin: 16px 0 28px; }
+.ct-escolha-corpo > .corp-empresas li { padding: 8px 14px; font-size: .875rem; }
+.pc-setup .bv-aurora, .pc-setup .bv-pontos, .pc-setup .pc-fundo, .pc-setup-boneco { display: none; }
+.pc-setup { background: var(--fundo); }
+.pc-setup .pc-cartao { border: 1px solid var(--linha); border-radius: 14px; box-shadow: var(--sombra-elevada); }
+
+@media (max-width: 800px) {
+  .auth-gate { grid-template-columns: minmax(0, 1fr); gap: 28px; max-width: 540px; padding: 32px 20px; }
+  .corp-apresentacao h1 { font-size: 2rem; }
+  .corp-apresentacao > .corp-fornecedor { display: none; }
+  .corp-empresas { margin: 20px 0 0; }
+  .corp-empresas li { padding: 10px 16px; }
+  .auth-card { padding: 24px; }
+  .moldura { min-height: 64px; }
+  .corp-contexto > span { max-width: 36vw; }
+  .ct-marca > .corp-fornecedor { display: none; }
+  .input, .select, .textarea, .auth-field input { font-size: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn, .nav-item, .sb-rail-item, .k-kpi { transition: none; }
+}
+@media (prefers-contrast: more) {
+  :root { --linha: #79766f; --linha-forte: #605e58; --tinta-3: var(--tinta-2); }
+  :root[data-theme='dark'] { --linha: #aaa69d; --linha-forte: #c5c2bb; }
+}

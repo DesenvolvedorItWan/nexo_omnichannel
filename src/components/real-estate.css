@@ -1,0 +1,15 @@
+.estate .it-tools input[type=search]{flex:1 1 220px;max-width:370px}
+.estate .estate-wide,.estate-summary{grid-column:1/-1}
+.estate .estate-pair:not([hidden]){display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:18px}
+.estate form label:has(textarea){flex-direction:column;align-items:stretch}
+.estate textarea{font:inherit;resize:vertical;padding:10px;color:inherit;background:var(--superficie);border:1px solid var(--linha-forte);border-radius:6px}
+.estate fieldset{min-width:0;border-color:var(--linha);border-radius:6px}
+.estate fieldset label{overflow-wrap:anywhere}
+.estate-summary{display:grid;gap:6px;font-size:14px;overflow-wrap:anywhere;line-height:1.45}
+.estate-summary strong{font-size:17px}
+.estate-summary h4{margin:10px 0 0;font-size:14px}
+.op .estate-summary{padding:18px}
+.estate a,.estate-summary a{color:var(--corp-focus,#006d48);text-decoration:underline}
+.estate [role=status]{padding:10px 18px;background:var(--acao-suave);color:var(--corp-focus);margin:0}
+.estate .it-table td:first-child{font-weight:600}
+@media(max-width:720px){.estate .it-tools input[type=search]{max-width:100%}.estate .it-tools select{width:100%}}
