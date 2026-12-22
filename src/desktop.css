@@ -1,0 +1,55 @@
+/* Desktop administrativo ITWAN. Escopo restrito à área autenticada. */
+.native-desk {--nx-focus:#00695a;--nx-muted:#48645e}
+.native-desk>aside {scrollbar-width:thin;scroll-padding-block:12px}
+.native-desk>aside button {flex-shrink:0;line-height:1.35}
+.native-desk>aside button[aria-current=page]{box-shadow:inset 3px 0 #77e1bc;font-weight:650}
+.native-desk .native-heading {padding:15px 24px;font-size:14px;align-items:center;gap:16px}
+.native-desk .native-heading strong {letter-spacing:.09em}
+.native-desk .native-heading span{overflow-wrap:anywhere}
+.native-desk .main-area :is(button,input,select,textarea,a,[tabindex]):focus-visible {outline:3px solid var(--nx-focus)!important;outline-offset:2px;scroll-margin:12px}
+.native-desk>aside :focus-visible{outline:3px solid #8ff5d5;outline-offset:2px}
+.native-desk button:disabled{cursor:not-allowed}
+.native-desk .it-desk>section>header.it-heading {flex-wrap:wrap;gap:10px;padding:18px 22px}
+.native-desk .it-heading>div:first-of-type{flex:1 1 230px;min-width:0}
+.native-desk .it-desk .it-heading h2 {font-size:20px;line-height:1.3;margin:0 0 4px;letter-spacing:-.025em}
+.native-desk .it-desk .it-heading small{display:block;max-width:70ch;white-space:normal;overflow:visible;color:var(--nx-muted);line-height:1.5}
+.native-desk .it-desk :is(.it-tools,.it-actions,.it-days,.it-capacity,.it-switches){flex-wrap:wrap}
+.native-desk .it-desk :is(.it-editor,.it-editor label,.it-editor select,.it-editor input,.it-tools select,.it-tools input,.it-table){max-width:100%;min-width:0;box-sizing:border-box}
+.native-desk .it-desk .it-table {overflow:auto;scroll-padding:12px}
+.native-desk .it-table th {position:sticky;top:0;z-index:1}
+.native-desk .it-table tr:focus-within td{background:#edf8f4}
+.native-desk .it-desk :is(.it-editor,.nx-form) {scroll-padding-bottom:82px}
+.native-desk .it-desk .nx-tabs{display:flex;flex-wrap:wrap;align-items:stretch;padding:5px 15px;gap:3px;border-bottom:1px solid var(--linha)}
+.native-desk .it-desk .nx-tabs[role=tablist] button {display:flex;align-items:center;gap:7px;flex:0 0 auto;border:0;border-radius:6px;box-shadow:none;background:transparent;color:#3a5953;padding:9px 11px;font-weight:550}
+.native-desk .it-desk .nx-tabs[role=tablist] button:hover{background:#eef6f3}
+.native-desk .it-desk .nx-tabs[role=tablist] button[aria-selected=true]{background:#e2f4ed;color:#00583f;box-shadow:inset 0 -3px #007957}
+.native-desk .nx-class #class-panel{max-width:840px;padding:24px;overflow:auto}
+.native-desk .nx-class form{display:grid;gap:10px}
+.native-desk .nx-class h2{font-size:17px;margin:0}
+.native-desk .nx-class p,.native-desk .nx-class small{margin:0;color:var(--nx-muted);line-height:1.55}
+.native-desk .nx-class label{font-weight:650;margin-top:12px}
+.native-desk .nx-class textarea{padding:14px;font:14px/1.75 var(--it-font,sans-serif);width:100%;min-height:120px;resize:vertical;box-sizing:border-box}
+.native-desk .nx-class .it-actions{display:flex;gap:12px;align-items:center;margin-top:6px}
+.native-desk .nx-class [role=status]{margin-right:auto;font-size:13px;color:#08644e}
+.native-desk .nx-class p[role=alert]{color:#993523}
+.native-desk .nx-business :is(.nx-body,.nx-lineform,.nx-lineform form,.nx-lineform label,.nx-field,.nx-field>*,.nx-lineform input,.nx-lineform select){min-width:0;max-width:100%;box-sizing:border-box}
+.native-desk .nx-help>small {display:block;text-align:left;padding:10px;color:var(--nx-muted);line-height:1.55}
+.native-desk .nx-logo.whatsapp{background:#25d366}
+.native-desk .nx-logo img{width:72%;height:auto;filter:brightness(0) invert(1)}
+.native-desk .nx-class #class-panel form{grid-template-columns:minmax(0,1fr);padding:0;border:0;margin:0;max-height:none;overflow:visible}
+.native-desk .nx-class #class-panel form>*{grid-column:1;margin-block:0}
+.native-desk .nx-class #class-panel form label{margin-top:12px}
+.native-desk .nx-help button{max-width:100%;white-space:normal;height:auto}
+.native-desk .nx-summary .nx-line{height:auto;white-space:normal;flex-wrap:wrap}
+@media(max-width:1200px){
+ .app-shell.native-desk{grid-template-columns:212px minmax(0,1fr)}
+ .native-desk .main-area .it-desk{padding:12px}
+ .native-desk .it-desk>section>header.it-heading,.native-desk .it-desk .it-tools{padding:14px 16px}
+ .native-desk .it-desk .it-editor{padding:18px;gap:16px}
+ .native-desk .it-desk .it-period{gap:9px}
+ .native-desk .it-desk .it-period .it-days{flex-basis:100%}
+ .native-desk .nx-business .nx-channels{grid-template-columns:48px minmax(204px,28%) minmax(0,1fr)}
+ .native-desk .nx-channels .nx-summary{padding:18px 10px}
+ .native-desk .nx-business .nx-lineform{margin:10px}
+ .native-desk .nx-lineform label,.native-desk .nx-lineform .nx-field{grid-template-columns:minmax(0,1fr);text-align:left;gap:6px}
+}

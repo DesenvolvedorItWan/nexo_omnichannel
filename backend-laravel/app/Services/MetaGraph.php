@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Services\Channels\SafePost;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Symfony\Component\HttpKernel\Exception\HttpException;
@@ -19,11 +20,14 @@ final class MetaGraph
         }
         $url = 'https://graph.facebook.com/v25.0/'.$path;
         try {
-            $response = $payload === null ? $http->get($url) : $http->post($url, $payload);
+            $response = $payload === null ? $http->get($url) : SafePost::run(fn ($stats) => (clone $http)->withOptions(['on_stats' => $stats])->post($url, $payload));
         } catch (ConnectionException) {
             abort(502, 'A Meta não confirmou a operação.');
         }
         $data = $response->json();
+        if ($response->status() === 401 || in_array((int) ($data['error']['code'] ?? 0), [190, 102], true)) {
+            abort(502, 'Meta. Código 190');
+        }
         if ($data === true && $response->successful()) {
             return ['success' => true];
         }
@@ -81,30 +85,6 @@ final class MetaGraph
 
     public function templates(string $id): array
     {
-        return array_map(function ($t) {
-            $t['simple'] = true;
-            $t['body'] = '';
-            $t['header'] = '';
-            $t['buttons'] = [];
-            foreach ($t['components'] ?? [] as $c) {
-                if ($c['type'] === 'BODY') {
-                    $t['body'] = $c['text'];
-                } elseif ($c['type'] === 'HEADER' && in_array($c['format'], ['IMAGE', 'DOCUMENT'])) {
-                    $t['header'] = $c['format'];
-                } elseif ($c['type'] === 'BUTTONS') {
-                    foreach ($c['buttons'] as $button) {
-                        if ($button['type'] !== 'QUICK_REPLY') {
-                            $t['simple'] = false;
-                        }
-                        $t['buttons'][] = $button['text'] ?? '';
-                    }
-                } else {
-                    $t['simple'] = false;
-                }
-            }
-            unset($t['components']);
-
-            return $t;
-        }, $this->pages($id,'message_templates','id,name,language,status,category,components'));
+        return array_map([TemplateRules::class, 'remote'], $this->pages($id, 'message_templates', 'id,name,language,status,category,components,rejected_reason'));
     }
 }

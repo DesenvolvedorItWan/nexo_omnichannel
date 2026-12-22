@@ -31,3 +31,6 @@ backend-laravel/storage/
 backend-laravel/public/nexo-ui/
 backend-laravel/bootstrap/cache/*.php
 .phpunit.result.cache
+!.env.production.example
+test-results/
+playwright-report/

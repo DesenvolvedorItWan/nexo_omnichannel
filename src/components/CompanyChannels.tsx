@@ -1,16 +1,15 @@
-import {DeskHeading} from './WorkspaceParts'
+import {IconAction,DeskHeading} from './WorkspaceParts'
 import {useState,useEffect} from 'react'
 import {Building2,Plus,Plug,Radio,Search,Pencil} from 'lucide-react'
 import {useRede,carregarRede,abrirUnidade,type Empresa} from '../lib/rede'
 
 
 const types={cvcrm:'CV CRM · Leads',sienge:'Sienge · Relacionamento'}
-type Connector={type:keyof typeof types;id:string;name:string;ref:string;api?:{label:string;ready:boolean;tenant:string;keys:string[]}}
+type Connector={service?:string;type:keyof typeof types;id:string;name:string;ref:string;api?:{label:string;ready:boolean;tenant:string;keys:string[]}}
 type Sample={source:Connector;page:number;demo?:boolean;more:boolean;skipped:number[];ref?:string;rows:{id:string;nome:string;telefone:string;empreendimento:string}[]}
-const destinationName=(c:Connector)=>c.type==='cvcrm'?'Comercial':'Relacionamento'
 const report=(r:{created:number;updated:number;conflicts:number[]})=>r.created+' novos · '+r.updated+' atualizados · '+r.conflicts.length+' conflitos ignorados'
 type Unit={id:string;nome:string}
-type Data={company:Unit;unit:Unit;integrations:Connector[];services:string[]}
+type Data={company:Unit;unit:Unit;integrations:Connector[];services:string[];destinations:{id:string;nome:string}[]}
 const url='/api/admin/company'
 async function api(path:string,body?:object,method="POST"){
  const r=await fetch(path,body?{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'})
@@ -36,6 +35,7 @@ export function CompanyChannels({page,open}:{page:string;open:(id:string)=>void}
   try{tell(await fn());refresh(v=>v+1)}catch(e){tell((e as Error).message)}finally{lock(false)}
  }
  const sources=data?.integrations||[]
+ const destinationName=(c:Connector)=>c.service?data?.destinations.find(x=>x.id===c.service)?.nome||'Serviço indisponível':c.type==='cvcrm'?'Comercial':'Relacionamento'
  const options:Connector[]=['cvcrm','sienge'].flatMap(type=>{
   const configured=sources.filter(s=>s.type===type)
   return configured.length?configured:[{id:'',name:type==='cvcrm'?'CV CRM':'Sienge',type:type as Connector['type'],ref:''}]
@@ -84,13 +84,9 @@ export function CompanyChannels({page,open}:{page:string;open:(id:string)=>void}
  <label>Segmento (opcional)<input maxLength={100} value={company.segmento} onChange={e=>setCompany({...company,segmento:e.target.value})}/></label>
  <div className="it-actions"><button disabled={busy} className="primary">Salvar empresa</button><button type="button" disabled={busy} onClick={()=>setCompany(undefined)}>Cancelar</button></div>
  </form>}
- <div className="it-tools"><strong>{data.company.nome}</strong>
- <button disabled={busy||!!company} onClick={()=>open('Sistema/Categoria')}>Categorias</button>
- <button disabled={busy||!!company} onClick={()=>open('Sistema/Ver/editar classificações')}>Classificações de atendimento</button>
- <button disabled={busy||!!company} onClick={()=>open('Sistema/Classificação de contatos')}>Classificações de contatos</button></div>
  <div className="it-table company-list"><table><thead><tr><th>Empresa</th><th>Segmento</th><th>Ações</th></tr></thead><tbody>
  {companies.map(e=><tr key={e.id}><td><strong>{e.nome}</strong> {e.id===data.company.id&&<span className="online">Atual</span>}</td><td>{e.segmento||'—'}</td>
- <td><div className="it-actions"><button disabled={busy||!!company} onClick={()=>setCompany(e)}><Pencil size={14}/>Editar</button>
+ <td><div className="it-actions"><IconAction icon={Pencil} label={'Editar '+e.nome} disabled={busy||!!company} onClick={()=>setCompany(e)}/>
  {e.id===data.company.id?<button disabled={busy||!!company} onClick={()=>open('channels')}>Canais</button>:<button disabled={busy||!!company||!destination(e)} onClick={()=>switchTo(e.id)}>{destination(e)?'Abrir empresa':'Indisponível'}</button>}</div></td></tr>)}
  </tbody></table>{!companies.length&&<p className="empty">Nenhuma empresa encontrada.</p>}</div>
  </>:<>
@@ -105,6 +101,7 @@ export function CompanyChannels({page,open}:{page:string;open:(id:string)=>void}
  {item&&<form onSubmit={e=>{e.preventDefault();void run(async()=>{await api(url+'/connectors',{...item,unit:data.unit.id});edit(undefined);return 'Configuração salva. Nenhum dado foi consultado.'})}}>
  <label>Tipo<select disabled={!!item.id} value={item.type} onChange={e=>edit({...item,ref:'',type:e.target.value as Connector['type']})}>{Object.entries(types).filter(([id])=>integrations===['cvcrm','sienge'].includes(id)).map(([id,title])=><option key={id} value={id}>{title}</option>)}</select></label>
  <label>Nome<input required maxLength={120} value={item.name} onChange={e=>edit({...item,name:e.target.value})}/></label>
+ <label>Serviço de destino<select value={item.service||''} onChange={e=>edit({...item,service:e.target.value})}><option value="">Padrão · {item.type==='cvcrm'?'Comercial':'Relacionamento'}</option>{data.destinations.map(s=><option key={s.id} value={s.id}>{s.nome}</option>)}</select></label>
  <label>Endereço da empresa (opcional)<input placeholder={item.type==="cvcrm"?"https://empresa.cvcrm.com.br":"https://empresa.sienge.com.br"} type="url" maxLength={300} value={item.ref} onChange={e=>edit({...item,ref:e.target.value})}/></label>
  <small>Não inclua tokens, chaves ou senhas. Você pode salvar o cadastro sem o endereço.</small>
  {integrations&&<fieldset><legend>Configuração no servidor</legend>

@@ -54,3 +54,9 @@ O PHPUnit usa tempdb, prefixo aleatório e rollback por teste. O CI transfere o 
 - [Canais e credenciais](backend-laravel/CANAIS.md)
 
 O arquivo `.env.example` da raiz atende ao Compose. As variáveis do aplicativo ficam no exemplo de `backend-laravel/`. Não versione variantes locais desses arquivos.
+
+## Liberação e segurança operacional
+
+Consulte o [parecer de prontidão](backend-laravel/PRONTIDAO.md), a [matriz de homologação e rollback](HOMOLOGACAO.md) e o [procedimento de recuperação](backend-laravel/MIGRACAO.md). A aprovação de produção continua pendente.
+
+Em produção use APP_ENV=production, APP_DEBUG=false, APP_URL e NEXO_PUBLIC_URL com a origem HTTPS exata sem caminho. Restrinja NEXO_TRUSTED_PROXIES aos endereços do proxy que sobrescreve X-Forwarded-Proto e preserva Host. Bloqueie o acesso direto à origem. A aplicação exige Origin idêntico nas escritas com sessão. Configure WSS e as origens de Reverb explicitamente. Desligue NEXO_ALLOW_DISPATCH e NEXO_ALLOW_CAMPAIGNS até autorização. Gere a interface antes dos testes PHP e mantenha um banco de desenvolvimento isolado.

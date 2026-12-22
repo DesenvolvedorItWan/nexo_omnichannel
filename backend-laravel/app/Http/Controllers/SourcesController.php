@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\BusinessCode;
 use App\Services\Marketing;
 use App\Services\Nexo;
 use Illuminate\Http\Client\ConnectionException;
@@ -12,12 +13,16 @@ use Illuminate\Support\Facades\Http;
 
 final class SourcesController
 {
-    private function source(Nexo $n, string $id): array
+    public function source(Nexo $n, string $id): array
     {
         $c = collect($n->settings('itwan_connectors'))->firstWhere('id', $id);
         abort_unless($c && in_array($c['type'], ['cvcrm', 'sienge']) && ($c['active'] ?? true), 404);
 
-        return $c;
+        if (! empty($c['service'])) {
+            abort_unless($n->table('wa_setores')->where('id', $c['service'])->exists(), 409, 'Serviço indisponível.');
+        }
+
+        return ['scope' => $n->unit] + $c;
     }
 
     public static function tenant(array $c): string
@@ -34,10 +39,23 @@ final class SourcesController
         return '';
     }
 
+    public static function credentials(string $unit, array $c): array
+    {
+        $all = config('nexo.credentials', []);
+        $scopes = $all['units'] ?? null;
+        if ($scopes !== null) {
+            $account = $scopes[$unit] ?? [];
+
+            return $account['services'][$c['service'] ?? ''] ?? $account['default'] ?? [];
+        }
+
+        return app()->isProduction() ? [] : $all;
+    }
+
     private function get(array $c, string $path, array $params = []): array
     {
         $tenant = self::tenant($c);
-        $keys = config('nexo.credentials');
+        $keys = self::credentials($c['scope'], $c);
         $prefix = 'ITWAN_'.strtoupper($c['type'].'_'.$c['id']).'_';
         $cv = $c['type'] === 'cvcrm';
         $login = $keys[$prefix.($cv ? 'EMAIL' : 'USER')] ?? '';
@@ -50,10 +68,18 @@ final class SourcesController
             $http->withBasicAuth($login, $secret);
         }
         $url = $cv ? "https://$tenant.cvcrm.com.br/api/v1/cvdw/" : "https://api.sienge.com.br/$tenant/public/api/v1/";
-        try {
-            $res = $http->get($url.$path, $params);
-        } catch (ConnectionException) {
-            abort(502, 'Sem resposta do sistema externo.');
+        for ($try = 0; $try < 2; $try++) {
+            try {
+                $res = (clone $http)->get($url.$path, $params);
+                if (! in_array($res->status(), [502, 503, 504], true) || $try === 1) {
+                    break;
+                }
+            } catch (ConnectionException) {
+                if ($try === 1) {
+                    abort(502, 'Sem resposta do sistema externo.');
+                }
+            }
+            usleep(150000);
         }
         if ($res->status() === 204) {
             return [];
@@ -83,6 +109,9 @@ final class SourcesController
             return ['rows' => [['id' => '101', 'nome' => 'Contato de exemplo', 'telefone' => '5591900000001', 'empreendimento' => 'Torre de exemplo']], 'demo' => true, 'skipped' => [], 'more' => false, 'page' => 1];
         }
         $c = $this->source($r->attributes->get('nexo'), (string) $r->input('connector'));
+        if ($r->boolean('forCampaign') && empty($c['service'])) {
+            $c['service'] = $r->attributes->get('nexo')->table('wa_setores')->where('nome', $c['type'] === 'cvcrm' ? 'Comercial' : 'Relacionamento')->value('id');
+        }
         $cv = $c['type'] === 'cvcrm';
         $page = $r->integer('page');
         $data = $cv ? $this->get($c, 'leads', ['pagina' => $page, 'registros_por_pagina' => 50]) : $this->get($c, 'customers', ['limit' => 50, 'offset' => 50 * ($page - 1)]);
@@ -90,11 +119,15 @@ final class SourcesController
         abort_unless(is_array($list) && count($list) <= 50, 502, 'Formato da resposta inesperado.');
         $rows = [];
         $skipped = [];
+        $invalidPhones = 0;
         foreach ($list as $i => $v) {
             $id = (string) ($v[$cv ? 'idlead' : 'id'] ?? '');
             $nome = trim($v[$cv ? 'nome' : 'name'] ?? '');
             $telefone = $cv ? $this->phone($v['telefone'] ?? '') : collect($v['phones'] ?? [])->sortByDesc('main')->map(fn ($p) => $this->phone($p['number'] ?? ''))->filter()->first();
             if (! $id || ! $nome || ! $telefone || ($cv && in_array(strtoupper((string) ($v['ativo'] ?? 'S')), ['N', 'FALSE', '0', '']))) {
+                if (! $telefone) {
+                    $invalidPhones++;
+                }
                 $skipped[] = $i + 1;
 
                 continue;
@@ -106,7 +139,7 @@ final class SourcesController
         $ref = bin2hex(random_bytes(24));
         Cache::put('source:'.$ref, [$r->attributes->get('nexo')->unit, $r->attributes->get('actor')->id, $c, $rows], 600);
 
-        return compact('rows', 'skipped', 'page', 'more', 'ref');
+        return compact('rows', 'skipped', 'page', 'more', 'ref', 'invalidPhones');
     }
 
     public function import(Request $r): array
@@ -122,14 +155,14 @@ final class SourcesController
             $rows = $saved[3];
         }
         $cv = $c['type'] === 'cvcrm';
-        $service = $n->table('wa_setores')->where('nome', $cv ? 'Comercial' : 'Relacionamento')->value('id');
+        $service = ($c['service'] ?? '') ?: $n->table('wa_setores')->where('nome', $cv ? 'Comercial' : 'Relacionamento')->value('id');
         abort_unless($service, 409, 'Cadastre o serviço de destino.');
 
         return DB::transaction(function () use ($n, $c, $service, $rows, $cv) {
             DB::table('nexo_rede_unidades')->where('id', $n->unit)->lockForUpdate()->firstOrFail();
-            $people = $n->table('contacts')->whereNull('cliente_id')->get(['id', 'phone'])->groupBy(fn ($p) => Marketing::phone($p->phone));
+            $people = $n->table('contacts')->whereNull('cliente_id')->get(['id', 'code', 'phone'])->groupBy(fn ($p) => Marketing::phone($p->phone));
             $created = $updated = 0;
-            $conflicts = [];
+            $conflicts = $codes = [];
             foreach (array_values($rows) as $i => $row) {
                 $phone = $this->phone($row['telefone']);
                 abort_unless($phone && is_scalar($row['id']) && strlen((string) $row['id']) <= 100, 422, 'Revise a linha '.($i + 1));
@@ -138,7 +171,8 @@ final class SourcesController
                 $number = Marketing::phone($phone);
                 $matches = $people->get($number, collect());
                 $found = $matches->first()?->id;
-                if ($matches->count() > 1 || $found !== $previous) {
+                $code = $matches->first()?->code;
+                if ($matches->count() > 1 || $found !== $previous || (isset($row['code']) && BusinessCode::parse($row['code']) !== (int) $code)) {
                     $conflicts[] = $i + 1;
 
                     continue;
@@ -147,9 +181,9 @@ final class SourcesController
                 $project = $row['empreendimento'] ?? '';
                 $now = Nexo::now();
                 if (! $found) {
-                    $n->add('contacts', ['id' => $id, 'name' => $row['nome'], 'phone' => $phone, 'created_at' => $now, 'setor_id' => $service, 'carteira_setor' => $service,
+                    $code = $n->add('contacts', ['id' => $id, 'name' => $row['nome'], 'phone' => $phone, 'created_at' => $now, 'setor_id' => $service, 'carteira_setor' => $service,
                         'dossier_json' => json_encode(['origem' => $c['type'], 'empreendimento' => $project])]);
-                    $people->put($number, collect([(object) ['id' => $id]]));
+                    $people->put($number, collect([(object) ['id' => $id, 'code' => $code]]));
                     $created++;
                 } else {
                     $q = $n->table('contacts')->where('id', $id);
@@ -167,15 +201,17 @@ final class SourcesController
                         }
                     }
                 }
+                $codes[] = ['row' => $i + 1, 'code' => (string) $code];
                 $n->put('itwan_external_links', $key, ['contact' => $id, 'service' => $service, 'project' => $project, 'updated' => $now]);
             }
 
-            return compact('created', 'updated', 'conflicts');
+            return compact('created', 'updated', 'conflicts', 'codes');
         });
     }
 
     public function sales(Request $r, string $id): array
     {
+        $id = BusinessCode::resolve($r->attributes->get('nexo'), 'contacts', $id);
         (new DeskController)->protocols($r, $id);
         $n = $r->attributes->get('nexo');
         $contact = $n->table('contacts')->where('id', $id)->firstOrFail();
@@ -184,6 +220,7 @@ final class SourcesController
         abort_unless($links->count() === 1, 409, 'É necessário um vínculo único com o Sienge.');
         $link = $links->first();
         $c = $this->source($n, $link->connector);
+        abort_if(! empty($c['service']) && ($link->service !== $c['service'] || ($contact->carteira_setor ?: $contact->setor_id) !== $c['service']), 403);
         $external = (string) $link->external_id;
         abort_unless(ctype_digit($external), 409);
         $customer = $this->get($c, 'customers/'.$external);

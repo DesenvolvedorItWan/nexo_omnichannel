@@ -1,6 +1,18 @@
 <?php
 
 return [
+    'flow' => [
+        'hosts' => array_filter(array_map('trim', explode(',', (string) env('NEXO_FLOW_HOSTS', '')))),
+        'mysql_ca' => env('NEXO_FLOW_MYSQL_CA'),
+        'rest' => env('NEXO_FLOW_REST', false),
+        'bot' => env('NEXO_FLOW_BOT', false),
+        'sheets' => env('NEXO_FLOW_SHEETS', false),
+        'mysql' => env('NEXO_FLOW_MYSQL', false),
+        'morpheus' => env('NEXO_FLOW_MORPHEUS', false),
+        'genesys' => env('NEXO_FLOW_GENESYS', false),
+        'write' => env('NEXO_FLOW_WRITE', false),
+    ],
+
     'entra' => [
         'tenant' => strtolower((string) env('ENTRA_TENANT_ID')),
         'client' => strtolower((string) env('ENTRA_CLIENT_ID')),

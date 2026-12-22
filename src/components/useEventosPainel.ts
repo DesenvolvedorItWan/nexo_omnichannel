@@ -3,7 +3,7 @@ import {useEffect,useState} from 'react'
 export function useEventosPainel(atualizar: (fn:(n:number)=>number)=>void,enabled=true){
   const [online,conectar]=useState(false)
   useEffect(()=>{
-    if(!enabled)return
+    if(!enabled){conectar(false);return}
     let ativo=true, espera=1000, socket:WebSocket|undefined
     let retry=0, timer=0, limite=0
     function mudou(){
@@ -14,6 +14,7 @@ export function useEventosPainel(atualizar: (fn:(n:number)=>number)=>void,enable
       if(!ativo)return
       conectar(false)
       clearTimeout(limite)
+      clearTimeout(retry)
       retry=window.setTimeout(abrir,espera)
       espera=Math.min(30000,espera*2)
     }
@@ -31,13 +32,13 @@ export function useEventosPainel(atualizar: (fn:(n:number)=>number)=>void,enable
         const ws=socket=new WebSocket(endpoint)
         limite=window.setTimeout(()=>ws.close(),12000)
         ws.onmessage=async e=>{
-          if(!ativo)return
+          if(!ativo||ws!==socket)return
           try{
             const msg=JSON.parse(e.data)
             if(msg.event==='pusher:connection_established'){
               const {socket_id}=JSON.parse(msg.data)
               const {auth}=await ticket({socket_id})
-              if(ativo)ws.send(JSON.stringify({event:'pusher:subscribe',data:{auth,channel}}))
+              if(ativo&&socket===ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify({event:'pusher:subscribe',data:{auth,channel}}))
             }else if(msg.event==='pusher:ping'){
               ws.send(JSON.stringify({event:'pusher:pong',data:{}}))
             }else if(msg.event==='pusher:error')ws.close()
@@ -46,13 +47,23 @@ export function useEventosPainel(atualizar: (fn:(n:number)=>number)=>void,enable
             }else if(msg.channel===channel&&msg.event==='refresh')mudou()
           }catch{ws.close()}
         }
-        ws.onclose=repetir
+        ws.onerror=()=>ws.close()
+        ws.onclose=()=>{if(socket===ws)repetir()}
       }catch{repetir()}
     }
+    function recover(){
+      mudou()
+      if(socket?.readyState===WebSocket.CLOSED){clearTimeout(retry);abrir()}
+    }
+    function disconnect(){conectar(false);socket?.close()}
+    window.addEventListener('online',recover)
+    window.addEventListener('offline',disconnect)
     abrir()
     document.addEventListener('visibilitychange',mudou)
     return ()=>{
       ativo=false
+      window.removeEventListener('online',recover)
+      window.removeEventListener('offline',disconnect)
       document.removeEventListener('visibilitychange',mudou)
       clearTimeout(retry);clearTimeout(timer);clearTimeout(limite)
       socket?.close()

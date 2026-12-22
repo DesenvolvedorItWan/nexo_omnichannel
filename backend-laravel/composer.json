@@ -12,10 +12,12 @@
         "php": "~8.4.0",
         "ext-pdo_sqlsrv": "*",
         "firebase/php-jwt": "^7.0",
+        "giggsey/libphonenumber-for-php-lite": "^9",
         "laravel/framework": "^13.45.0",
         "laravel/horizon": "^5.52",
         "laravel/reverb": "^1.15",
         "laravel/tinker": "^3.0",
+        "openspout/openspout": "^4.28",
         "predis/predis": "^3.0"
     },
     "require-dev": {

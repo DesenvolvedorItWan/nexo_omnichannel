@@ -20,9 +20,10 @@ final class OperationsController
                 $redis = (bool) Redis::connection()->ping();
                 $horizon = collect(app(MasterSupervisorRepository::class)->all())->contains(fn ($s) => $s->status === 'running');
             } catch (Throwable) {
+                logger()->error('nexo.queue.monitor_unavailable');
             }
         }
-        foreach (['replies' => 'Atendimento', 'campaigns' => 'Campanhas', 'default' => 'Sistema'] as $id => $name) {
+        foreach (['replies' => 'Atendimento', 'campaigns' => 'Campanhas', 'default' => 'Sistema', 'media' => 'Mídias'] as $id => $name) {
             $count = null;
             if ($redis || $driver === 'database') {
                 try {

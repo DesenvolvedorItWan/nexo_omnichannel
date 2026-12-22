@@ -17,12 +17,15 @@ jobs:
           export APP_KEY="base64:$(openssl rand -base64 32)"
           echo "::add-mask::$APP_KEY"
           docker run -d --name nexo-check -p 127.0.0.1:8184:80 -e APP_KEY \
-            -e CACHE_STORE=array -e SESSION_DRIVER=array -e QUEUE_CONNECTION=sync nexo-local
+            -e APP_ENV=production -e APP_URL=https://nexo.invalid -e NEXO_TRUSTED_PROXIES=127.0.0.1 -e CACHE_STORE=array -e SESSION_DRIVER=array -e QUEUE_CONNECTION=sync nexo-local
           trap 'docker logs nexo-check; docker rm -f nexo-check' EXIT
           docker exec nexo-check sh -ec 'test -s public/nexo-ui/index.html && ! command -v node && test ! -f .env'
           docker exec nexo-check php artisan route:list --path=api
-          curl --retry 15 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1:8184/up -o /dev/null
-          curl -fsS http://127.0.0.1:8184/ -o /tmp/nexo.html
+          docker exec nexo-check curl --retry 15 --retry-delay 2 --retry-connrefused -fsS http://127.0.0.1/up -o /dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8184/up)" = 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: nexo.invalid' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8184/api/auth/status)" = 403
+          docker exec nexo-check curl -fsS -H 'Host: nexo.invalid' -H 'X-Forwarded-Proto: https' -H 'X-Forwarded-For: 192.0.2.1' http://127.0.0.1/ > /tmp/nexo.html
+          docker exec nexo-check curl -fsS -H 'Host: nexo.invalid' -H 'X-Forwarded-Proto: https' http://127.0.0.1/nexo/chat.js > /dev/null
           asset=$(grep -oE '/nexo-ui/assets/[^"]+\.js' /tmp/nexo.html | head -n1)
           test -n "$asset"
           curl -fsS "http://127.0.0.1:8184$asset" -o /tmp/nexo.js

@@ -1,0 +1,12 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [{"id": "111", "changes": [{
+    "field": "messages",
+    "value": {
+      "messaging_product": "whatsapp",
+      "metadata": {"phone_number_id": "222"},
+      "contacts": [{"wa_id": "5591000000000", "profile": {"name": "Cliente teste"}}],
+      "messages": [{"from": "5591000000000", "id": "wamid.in-01", "timestamp": "1797670000", "type": "text", "text": {"body": "Oi"}}]
+    }
+  }]}]
+}

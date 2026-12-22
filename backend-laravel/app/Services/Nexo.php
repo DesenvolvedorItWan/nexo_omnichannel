@@ -21,9 +21,14 @@ final class Nexo
         $this->table($table)->updateOrInsert(['scope_id' => $this->unit] + $where, $values);
     }
 
-    public function add(string $table, array $values): void
+    public function add(string $table, array $values): ?int
     {
+        if (in_array($table, BusinessCode::TABLES, true)) {
+            return BusinessCode::insert($this, $table, $values);
+        }
         $this->table($table)->insert(['scope_id' => $this->unit] + $values);
+
+        return null;
     }
 
     public function settings(string $key, mixed $default = []): mixed
@@ -55,6 +60,12 @@ final class Nexo
 
     public function config(object $line): array
     {
+        if (isset($line->channel)) {
+            abort_unless($line->channel->scope === $this->unit, 403);
+
+            return $line->channel->config();
+        }
+
         return json_decode(Crypt::decryptString($line->config_json), true, flags: JSON_THROW_ON_ERROR);
     }
 
@@ -79,6 +90,6 @@ final class Nexo
         return DB::table('nexo_rede_acessos as a')->join('nexo_rede_cargos as c', 'c.id', '=', 'a.cargo_id')
             ->where('user_id', $user)->where(fn ($q) => $q->where(['tipo' => 'unidade', 'alvo_id' => $this->unit])
             ->orWhere(fn ($s) => $s->where(['tipo' => 'empresa', 'alvo_id' => $company->id])))
-            ->pluck('permissoes_json')->flatMap(fn ($v) => json_decode($v,true)['especiais'] ?? []);
+            ->pluck('permissoes_json')->flatMap(fn ($v) => json_decode($v, true)['especiais'] ?? []);
     }
 }

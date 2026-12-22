@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Services\Channels\ChannelCatalog;
+use App\Services\Channels\OutboundMessage;
 use App\Services\Inbox;
 use App\Services\Nexo;
 use Illuminate\Support\Facades\Crypt;
@@ -164,7 +165,7 @@ final class ChannelsTest extends TestCase
         $msg = (object) ['body' => 'Oi', 'agent_name' => 'Ana'];
         foreach (['instagram' => [$ig, 'ig-mid'], 'whatsapp' => [$wa, 'wa-mid']] as $type => [$id,$expected]) {
             $channel = $catalog->find($type, $id);
-            $this->assertSame($expected, $channel->adapter->send($n, $channel, $contact, $msg, []));
+            $this->assertSame($expected, $channel->adapter->send($n, new OutboundMessage($channel, $type === 'instagram' ? '6789' : $contact->phone, $msg->body, $msg->agent_name)));
         }
         Http::assertSent(fn ($r) => $r->hasHeader('Authorization', 'Bearer local-ig') && $r['recipient']['id'] === '6789');
         Http::assertSent(fn ($r) => $r->hasHeader('Authorization', 'Bearer local-wa') && $r['text']['body'] === "*Ana:*\nOi");

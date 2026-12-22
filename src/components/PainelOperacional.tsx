@@ -1,7 +1,10 @@
+import {AgentStatus,statusName,type Presence} from './AgentStatus'
 import {prepararEmail} from '../lib/rascunhoAtendimento'
 import {AdminMenu} from './AdminHome'
 import {AgentDesk} from './AgentDesk'
-import {Channel,numberOf} from './Archive'
+import {Bubble,ChannelBadge,channels,inPeriod} from './ConversationUI'
+import {SlidersHorizontal,ChevronRight,NotebookPen,PanelRight,Inbox as AllChats,Undo2,Menu} from 'lucide-react'
+import {numberOf} from './Archive'
 import {InboxViews} from './InboxViews'
 import {Initials,EmptyPanel} from './WorkspaceParts'
 import {ChartColumn,Megaphone,Inbox,ArrowLeft} from 'lucide-react'
@@ -14,9 +17,9 @@ import {Insights} from './Insights'
 import {Campaigns} from './Campaigns'
 import {ConversationFile} from './RealEstate'
 
-type Contato={wa_numero_id?:string;canal?:string;transferido?:boolean;naoLidas?:number;digitando?:boolean;provedor?:string;janela?:string;linha?:string;sla?:{minutes:number;target:number;late:boolean;alert:boolean};respondeu:number;id:string;name:string;phone:string;setor_id:string;atendente_id:string;atendente_nome:string;atendente_em:string;aberto_em:string;last_message_at:string;finalizada_em:string;protocolo:string;pendente:number;categoria:string;classificacao:string;ultimo:string};
-type Dados={contactClasses?:string[];carteira?:Contato[];rules?:{pickup?:boolean;onDuty?:boolean;hsm?:boolean;finish?:boolean;transfer?:boolean;outbound?:number};replies?:string[];classes?:string[];categories?:string[];eu:string;perfil:string;disponivel:boolean;limite:number;contatos:Contato[];setores:{id:string;nome:string;questions?:string;requireNote?:boolean;active?:boolean;direct?:boolean;destinations?:string[];recipients?:string[];synonyms?:string[];membros:string[]}[];equipe:{id:string;nome:string;online:boolean;perfil:string}[];utilities?:Record<string,string[]>;envios:{id:string;lote:string;modelo:string;status:string;total:number;data:string}[]};
-type Msg={entrega?:string;falha?:string;id:string;sender:string;agent_name:string;body:string;created_at:string;meta?:{sent?:boolean;reason?:string;wa?:{sent?:boolean;reason?:string};state?:string;videoUrl?:string;fileUrl?:string;fileName?:string;imageUrl?:string;audioUrl?:string}};
+type Contato={code:string;protocolCode:string;username?:string;channel_id?:string;channel_type?:string;campaign?:string;campaign_id?:string;lastSender?:string;wa_numero_id?:string;canal?:string;transferido?:boolean;naoLidas?:number;digitando?:boolean;provedor?:string;janela?:string;linha?:string;sla?:{minutes:number;target:number;late:boolean;alert:boolean};respondeu:number;id:string;name:string;phone:string;setor_id:string;atendente_id:string;atendente_nome:string;atendente_em:string;aberto_em:string;last_message_at:string;finalizada_em:string;protocolo:string;pendente:number;categoria:string;classificacao:string;ultimo:string};
+type Dados={queryKey?:string,paging?:{page:number,size:number,total:number,counts:{waiting:number,pending:number}},presence?:Presence,pauseTypes?:string[],quickReplies?:{text:string;service:string;channel:string}[];contactClasses?:string[];carteira?:Contato[];rules?:{pickup?:boolean;onDuty?:boolean;hsm?:boolean;finish?:boolean;transfer?:boolean;outbound?:number};replies?:string[];classes?:string[];categories?:string[];eu:string;perfil:string;disponivel:boolean;limite:number;contatos:Contato[];setores:{id:string;nome:string;questions?:string;requireNote?:boolean;active?:boolean;direct?:boolean;destinations?:string[];recipients?:string[];synonyms?:string[];membros:string[]}[];equipe:{id:string;nome:string;online:boolean;perfil:string}[];utilities?:Record<string,string[]>;envios:{id:string;lote:string;modelo:string;status:string;total:number;data:string}[]};
+type Msg={openingOrigin?:boolean;campaignOrigin?:{campaign:string;batch:string;template:string;send:string};attribution?:string;protocolo_id?:string;entrega?:string;falha?:string;id:string;sender:string;agent_name:string;body:string;created_at:string;meta?:{files?:Array<{status:string;name?:string;url?:string;kind?:string}>;sent?:boolean;reason?:string;wa?:{sent?:boolean;reason?:string};state?:string;videoUrl?:string;fileUrl?:string;fileName?:string;imageUrl?:string;audioUrl?:string}};
 const base='/api/conversas/';
 async function api(url:string,body?:object){
   const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
@@ -33,11 +36,24 @@ function tempo(v:string){
 }
 
 
+const initialsTime=(v:string)=>v?new Date(v).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):''
+const where=(x:Contato)=>x.canal||(x.wa_numero_id?'WhatsApp':'Canal não identificado')
+const situation=(x:Contato)=>x.finalizada_em?'Finalizado':!x.protocolo?'Carteira':x.pendente?'Pendente':!x.atendente_id?'Na fila':x.lastSender==='client'?'Aguardando resposta':'Em atendimento'
+const preview=(x:Contato)=>x.digitando?'Digitando…':x.ultimo||(!x.atendente_id&&x.protocolo?'Aguardando atendimento':'Sem mensagens')
+const menus=['Meus atendimentos','Monitoramento','Contatos','Fila','Pendentes']
 export function PainelOperacional({nome,sair}:{nome:string;sair:()=>void}){
   const [d,set]=useState<Dados & {indicadores:{setor_id:string;encerrados:number;tma:number;primeira:number|null}[]}>(),[id,abrir]=useState(''),[q,buscar]=useState(''),[aba,trocar]=useState(''),[erro,avisar]=useState('');
   const [status,situacao]=useState('all'),[sort,ordenar]=useState('newest')
   const [resumo,resumir]=useState('');
-  const [monitorId,monitorar]=useState('');
+  const [monitorId,monitorar]=useState('')
+  const [canal,porCanal]=useState(''),[de,inicio]=useState(''),[ate,final]=useState(''),[origemId,porOrigem]=useState('')
+  const [expand,showFilters]=useState(false),[showInfo,details]=useState(false),[drawer,menu]=useState(false)
+  const [returnTo,back]=useState('')
+  const editor=useRef<HTMLTextAreaElement>(null)
+  const extraCount=[de,ate,monitorId,origemId].filter(Boolean).length
+  const channelsAvailable=[...(d?.contatos||[]),...(d?.carteira||[])]
+  const campaigns=new Map(channelsAvailable.filter(x=>x.campaign).map(x=>[x.campaign_id||x.campaign!,x.campaign!]))
+
   const [servico,filtrar]=useState(''),[versao,atualizar]=useState(0),[ocupado,ocupar]=useState(false);
   const online=useEventosPainel(atualizar)
   const [mensagens,ler]=useState<{id:string;lista:Msg[]}>(),[itens,mostrar]=useState<Record<string,string>[]>([]);
@@ -46,14 +62,35 @@ export function PainelOperacional({nome,sair}:{nome:string;sair:()=>void}){
   const fim=useRef<HTMLDivElement>(null);
   const [,tick]=useState(0);
   useEffect(()=>{const t=setInterval(()=>tick(n=>n+1),1000);return ()=>clearInterval(t)},[]);
+  const [page,move]=useState(1),[loading,pending]=useState(true)
+  const section=menus.includes(aba)?aba:id?returnTo:''
+  const areaKey=section==='Fila'?'queue':section==='Pendentes'?'pending':section==='Contatos'||section==='Monitoramento'||(!section&&d?.perfil==='supervisor')?'all':'mine'
+  const params=new URLSearchParams({area:areaKey,status,sort,service:servico,agent:monitorId,channel:canal,from:de,to:ate,campaign:origemId,q}).toString()
+  useEffect(()=>{move(1)},[params])
   useEffect(()=>{
-    let vivo=true;
-    const carregar=()=>api(base+'painel').then(j=>{if(vivo)set(j)}).catch(e=>{if(vivo){set(undefined);avisar(e.message)}});
-    carregar();const t=setInterval(carregar,online?25000:6000);return ()=>{vivo=false;clearInterval(t)};
-  },[versao,online]);
+    let vivo=true,seq=0
+    const carregar=async()=>{
+     const token=++seq
+     try{
+      const j=await api(base+'painel?'+params+'&page='+page+'&focus='+encodeURIComponent(id))
+      if(vivo&&token===seq){
+       if(j.paging&&page>1&&j.paging.total<=(page-1)*j.paging.size){move(1);return}
+       set({...j,queryKey:params+page})
+      }
+     }catch(e){if(vivo&&token===seq){set(undefined);avisar((e as Error).message)}}
+     finally{if(vivo&&token===seq)pending(false)}
+    }
+    const delay=setTimeout(carregar,q?120:0),timer=setInterval(carregar,online?25000:6000)
+    return ()=>{vivo=false;clearTimeout(delay);clearInterval(timer)}
+  },[params,page,id,versao,online])
+  useEffect(()=>{pending(true)},[params,page])
   const supervisor=d?.perfil==='supervisor';
   const filtro=servico||d?.setores[0]?.id||'';
-  const lista=[...(d?.contatos||[]),...(d?.carteira||[])].filter(c=>(!servico||c.setor_id===servico)&&[c.name,c.phone,c.protocolo,numberOf(c.protocolo||''),c.linha].join(' ').toLowerCase().includes(q.toLowerCase()));
+  const lista=d?.paging?channelsAvailable:channelsAvailable.filter(x=>(!servico||x.setor_id===servico)
+    &&(!monitorId||x.atendente_id===monitorId)
+    &&inPeriod(x.aberto_em,de,ate)
+    &&(!origemId||(origemId==='none'?!x.campaign:(x.campaign_id||x.campaign)===origemId))
+    &&[x.name,x.username,x.phone,x.campaign,x.code,x.protocolCode,x.linha].join(' ').toLowerCase().includes(q.toLowerCase()))
   const ativas=lista.filter(c=>!!c.protocolo&&!c.finalizada_em);
   const minhas=ativas.filter(c=>c.atendente_id===d?.eu&&!c.pendente);
   const fila=ativas.filter(c=>!c.atendente_id);
@@ -64,25 +101,30 @@ export function PainelOperacional({nome,sair}:{nome:string;sair:()=>void}){
   const meu=c && c.atendente_id===d?.eu;
   const url='/api/contacts/'+id+'/';
   const autorizado=Boolean(c&&(supervisor||meu));
-  const contexto=[id,c?.protocolo,c?.setor_id,c?.atendente_id].join(':');
-  const msgs=autorizado&&mensagens?.id===contexto?mensagens.lista:[];
+  const contexto=[id,c?.channel_type,c?.channel_id,c?.protocolo,c?.setor_id,c?.atendente_id].join(':');
+  const history=autorizado&&mensagens?.id===contexto?mensagens.lista:[]
+  const msgs=history.filter(m=>!m.protocolo_id||m.protocolo_id===c?.protocolo)
+  const quick=d?.quickReplies?.filter(x=>(x.service==='*'||x.service===c?.setor_id)&&(x.channel==='*'||x.channel===c?.canal?.toLowerCase())).map(x=>x.text)??d?.replies??[]
+
+  const origem=msgs.find(m=>m.openingOrigin&&m.protocolo_id===c?.protocolo)?.campaignOrigin;
   const normalizePhrase=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[.!?,]+$/g,'').trim()
   const suggestedEnd=msgs.at(-1)?.sender==='client'&&setor?.synonyms?.some(x=>normalizePhrase(x)===normalizePhrase(msgs.at(-1)?.body||''))
-  const chave=contexto+(nota?':nota':':whatsapp');
+  const chave=contexto+(nota?':nota':':resposta');
   const attachment=upload?.context===chave?upload.file:null
   const conversa=base+id+'/atendimento';
   useEffect(()=>{
-    let vivo=true;
+    let vivo=true,sequence=0;
     const carregar=async()=>{
+      const token=++sequence
       try {
         if(aba==='Equipe' && filtro){const j=await api(base+'equipe?setor='+encodeURIComponent(filtro));if(vivo)mostrar(j)}
         else if(c&&autorizado){
-          const j=await api(url+'messages?notas=1');if(vivo)ler({id:contexto,lista:j});
-          if(aba==='Histórico'){const h=await api(url+'messages/protocolos');if(vivo)mostrar(h)}
+          const j=await api(url+'messages?notas=1'+(aba==='Histórico'?'&history=1':''));if(vivo&&sequence===token)ler({id:contexto,lista:j});
+          if(aba==='Histórico'){const h=await api(url+'messages/protocolos');if(vivo&&sequence===token)mostrar(h)}
         }
-      }catch(e){if(vivo){ler(undefined);mostrar([]);avisar((e as Error).message)}}
+      }catch(e){if(vivo&&sequence===token){ler(undefined);mostrar([]);avisar((e as Error).message)}}
     };
-    mostrar([]);carregar();const t=setInterval(carregar,online?25000:4500);return ()=>{vivo=false;clearInterval(t)};
+    carregar();const t=setInterval(carregar,online?25000:4500);return ()=>{vivo=false;clearInterval(t)};
   },[contexto,autorizado,aba,filtro,versao,online]);
   useEffect(()=>{fim.current?.scrollIntoView({block:'nearest'})},[id,msgs.length]);
   const [alerta,alertar]=useState('')
@@ -91,7 +133,7 @@ export function PainelOperacional({nome,sair}:{nome:string;sair:()=>void}){
   useEffect(()=>{
     const antes=anterior.current
     anterior.current=d
-    if(!antes||!d||antes.eu!==d.eu)return
+    if(!antes||!d||antes.eu!==d.eu||antes.queryKey!==d.queryKey)return
     const anteriores=new Map(antes.contatos.map(x=>[x.protocolo,x]))
     const avisos:string[]=[]
     for(const x of d.contatos){
@@ -109,6 +151,13 @@ export function PainelOperacional({nome,sair}:{nome:string;sair:()=>void}){
     const t=setTimeout(()=>alertar(''),5500)
     return ()=>clearTimeout(t)
   },[alerta])
+  const lastStatus=useRef('')
+  useEffect(()=>{
+   if(!d?.presence)return
+   const status=d.presence.status
+   if(lastStatus.current&&lastStatus.current!==status)alertar('Seu estado mudou para '+statusName(d.presence))
+   lastStatus.current=status
+  },[d?.presence?.status])
   function digitar(texto:string){
     editar({...rascunhos,[chave]:texto})
     if(nota||!meu||!c?.protocolo||fechada)return
@@ -129,7 +178,7 @@ export function PainelOperacional({nome,sair}:{nome:string;sair:()=>void}){
     document.addEventListener('visibilitychange',marcar)
     return ()=>document.removeEventListener('visibilitychange',marcar)
   },[id,autorizado,aba,ultima,c?.protocolo,c?.naoLidas])
-  function selecionar(x:string){resumir('');ler(undefined);abrir(x);trocar('');anotar(false);avisar('');mostrar([])}
+  function selecionar(x:string){menu(false);if(x&&(!id||menus.includes(aba)))back(aba);details(false);resumir('');ler(undefined);abrir(x);trocar('');anotar(false);avisar('');mostrar([])}
   async function enviar(destino:string,body:object,fechar=false){
     if(ocupado)return;
     ocupar(true);avisar('');
@@ -139,7 +188,7 @@ export function PainelOperacional({nome,sair}:{nome:string;sair:()=>void}){
       if(destino===url+'attachment')chooseUpload(undefined)
       if(destino===base+'contato'){buscar('');selecionar(j.id)}
       if(j.sent===false||j.sentViaWhatsApp===false||j.wa?.sent===false)avisar(j.wa?.reason||j.reason||'Registrado localmente. Entrega no WhatsApp não confirmada.');
-      if(destino===url+'send'||destino===url+'notas')editar(r=>({...r,[chave]:''}));
+      if(destino===url+'send'||destino===url+'notas')editar(r=>r[chave]===rascunhos[chave]?{...r,[chave]:''}:r);
       if(fechar)selecionar('');
       if(aba!=='Equipe')trocar('');
       atualizar(n=>n+1);
@@ -158,65 +207,102 @@ export function PainelOperacional({nome,sair}:{nome:string;sair:()=>void}){
     reader.onload=()=>void enviar(url+'attachment',{filename:file.name,dataUrl:reader.result})
     reader.readAsDataURL(file)
   }
+  if(!d&&loading)return <div role="status">Carregando atendimentos…</div>
   if(!d)return <div className="op">{erro||'Abrindo atendimentos…'}{erro&&<button onClick={sair}>Sair</button>}</div>;
-  const painel=aba||(!c?(supervisor?'Monitoramento':'Meus atendimentos'):'');
-  const baseLista=painel==='Fila'?fila:painel==='Pendentes'?pendentes:painel==='Contatos'?lista:painel==='Monitoramento'?ativas.filter(a=>!monitorId||a.atendente_id===monitorId):status==='pending'?pendentes.filter(x=>x.atendente_id===d.eu):minhas;
-  const linhas=baseLista.filter(x=>status==='all'||(status==='unread'&&x.naoLidas)||(status==='late'&&x.sla?.late)||
-    (status==='waiting'&&x.ultimo==='client'&&!x.finalizada_em)||(status==='pending'&&x.pendente))
+  const painel=(!c&&['Ficha','Histórico','Classificar','Transferir','Finalizar','Agendar HSM'].includes(aba)?'':aba)||(!c?(supervisor?'Monitoramento':'Meus atendimentos'):'');
+  const thread=!!c&&!menus.includes(painel)&&!['Equipe','Agendamentos','Disparos','Indicadores','Agendar HSM'].includes(painel)
+  const area=thread?returnTo|| (supervisor?'Monitoramento':'Meus atendimentos'):painel
+  const baseLista=area==='Fila'?fila:area==='Pendentes'?pendentes:area==='Contatos'?lista:area==='Monitoramento'?ativas:status==='pending'?pendentes.filter(x=>x.atendente_id===d.eu):status==='queue'?fila:minhas
+
+  const results=baseLista.filter(x=>status==='all'||(status==='unread'&&x.naoLidas)||(status==='late'&&x.sla?.late)||
+    (status==='waiting'&&x.lastSender==='client'&&!x.finalizada_em)||(status==='pending'&&x.pendente)||(status==='queue'&&!x.atendente_id&&x.protocolo)||(status==='assigned'&&x.atendente_id&&!x.pendente))
     .sort((a,b)=>(sort==='oldest'?1:-1)*((Date.parse(a.last_message_at)||0)-(Date.parse(b.last_message_at)||0)))
-  const opcoes=(s:string)=>{if(s==='Fila'||s==='Pendentes')situacao('all');trocar(aba===s?'':s);mostrar([]);avisar('')};
+  const linhas=loading?[]:results.filter(x=>!canal||where(x)===canal)
+  const total=d.paging?.total??linhas.length
+  const pager=<div className="it-tools" aria-live="polite">{loading?'Carregando…':total+' atendimentos'}{total>50&&<><button disabled={page<=1} onClick={()=>move(page-1)}>Anterior</button><span>{page} / {Math.ceil(total/50)}</span><button disabled={page*50>=total} onClick={()=>move(page+1)}>Próxima</button></>}</div>
+  const opcoes=(s:string)=>{menu(false);details(false);if(s==='Fila'||s==='Pendentes')situacao('all');trocar(aba===s?'':s);mostrar([]);avisar('')};
   const manage=supervisor&&['Agentes','Perfis'].includes(aba)
+  const search=<label className="oc-search"><Search size={16}/><input aria-label="Buscar conversas" placeholder={thread?'Buscar conversas':'Código, nome, telefone, perfil ou protocolo'} value={q} onChange={e=>buscar(e.target.value)}/></label>
+  const channelButtons=<div className="oc-tabs" role="group" aria-label="Filtrar por canal">
+    {['',...channels].map(k=><button type="button" key={k} aria-pressed={canal===k} aria-label={k||'Todos os canais'} title={k||'Todos os canais'} onClick={()=>porCanal(k)}>
+    {k?<ChannelBadge name={k} compact/>:<AllChats/>}<span>{k||'Todos'}</span><b>{results.filter(x=>!k||where(x)===k).length}</b></button>)}
+  </div>
   const sidebar=supervisor&&<aside className="nx-super-menu">
     <div className="nx-brand"><NexoLogo size={24}/></div>
-    <AdminMenu company="Supervisão" supervision={{Fila:fila.length,Pendentes:pendentes.length}} tab={painel||'Monitoramento'}
+    <AdminMenu company="Supervisão" supervision={{Fila:d.paging?.counts.waiting??fila.length,Pendentes:d.paging?.counts.pending??pendentes.length}} tab={painel||'Monitoramento'}
      go={item=>{if(item!==painel){abrir('');opcoes(item)}}}/>
     <button className="nx-logout" onClick={sair}><LogOut size={16}/>Sair</button>
   </aside>
-  return <div className={supervisor?'nx-super':'nx-agent'}>{sidebar}{manage?<AgentDesk key={aba} page={aba==='Agentes'?'directory':'profiles'} supervised open={()=>{}}/>:<main className="op">
-    <header><button onClick={()=>selecionar('')}><NexoLogo size={20}/><i className={online?'op-live ativo':'op-live'} title={online?'Tempo real':'Atualização periódica'}/> {supervisor?'Supervisor':'Agente'}</button>
-      {!supervisor&&<>
+  return <div className={'oc-root '+(supervisor?'nx-super':'nx-agent')+(drawer?' oc-open':'')}>{sidebar}{manage?<AgentDesk key={aba} page={aba==='Agentes'?'directory':'profiles'} supervised open={()=>{}}/>:<main className="op" onKeyDown={e=>{if(e.key==='Escape'){menu(false);details(false)}}}>
+    <header><button aria-label={supervisor?"Menu de supervisão":"Menu de atendimento"} className="oc-menu" aria-expanded={drawer} onClick={()=>menu(!drawer)}><Menu/></button><button className="oc-brand" aria-label="Início do NEXO" onClick={()=>selecionar('')}><NexoLogo size={20}/><b>NEXO</b><i className={online?'op-live ativo':'op-live'} title={online?'Tempo real':'Atualização periódica'}/> <span className="oc-role">{supervisor?'Supervisor':'Agente'}</span></button>
+      {!supervisor&&<div className="oc-tools">
       <button aria-pressed={aba==='Contatos'} onClick={()=>opcoes('Contatos')}><Users/> Contatos</button>
       <button aria-pressed={aba==='Equipe'} onClick={()=>opcoes('Equipe')}><MessageCircle/> Equipe</button>
       <button aria-pressed={aba==='Agendamentos'} onClick={()=>opcoes('Agendamentos')}><Calendar/> Agenda</button>
-      <button className="op-right" aria-pressed={aba==='Fila'} onClick={()=>opcoes('Fila')}><Clock/> Fila {fila.length}</button>
-      <button aria-pressed={aba==='Pendentes'} onClick={()=>opcoes('Pendentes')}><Hourglass/> Pendentes {pendentes.length}</button>
-      </>}
-      <button onClick={()=>enviar(base+'presenca',{disponivel:!d.disponivel})}><i className={d.disponivel?'op-live ativo':'op-live'}/> {nome} · {d.disponivel?'Disponível':'Ausente'}</button>
-      <button title="Sair" onClick={sair}><LogOut/></button>
+      <button className="op-right" aria-pressed={aba==='Fila'} onClick={()=>opcoes('Fila')}><Clock/> Fila {d.paging?.counts.waiting??fila.length}</button>
+      <button aria-pressed={aba==='Pendentes'} onClick={()=>opcoes('Pendentes')}><Hourglass/> Pendentes {d.paging?.counts.pending??pendentes.length}</button>
+      </div>}
+      <AgentStatus name={nome} presence={d.presence??{status:d.disponivel?'online':'unavailable'}} types={d.pauseTypes||[]} send={body=>enviar(base+'presenca',body)}/>
+      <button aria-label="Sair" title="Sair" onClick={sair}><LogOut/></button>
     </header>
     {d.rules?.onDuty===false&&<div className="op-off">Fora do turno · Você pode concluir atendimentos já iniciados.</div>}
     {alerta&&<div className="op-alerta" role="status">{alerta}</div>}
-    <section className={c&&!supervisor&&!aba?"op-body nx-thread":"op-body"}>
-      {painel!=='Disparos'&&painel!=='Indicadores'&&<><div className="op-search">{c&&!aba&&<button className="op-back" onClick={()=>selecionar('')}><ArrowLeft/>Voltar à lista</button>}<Search/><input placeholder="Buscar cliente, telefone ou protocolo" value={q} onChange={e=>buscar(e.target.value)}/>
-        <select aria-label="Serviço" value={servico} onChange={e=>{monitorar('');filtrar(e.target.value);selecionar('')}}>
-          <option value="">Todos os serviços</option>{d.setores.map(s=><option key={s.id} value={s.id}>{s.nome}</option>)}
-        </select></div>
-      {c&&!aba&&minhas.length>0&&<nav aria-label="Alternar atendimento">{minhas.map(x=><button key={x.id} aria-pressed={x.id===id} onClick={()=>selecionar(x.id)}>
-        <b><Initials name={x.name||x.phone}/>{x.name||x.phone} {!!x.naoLidas&&<em className="op-count">{x.naoLidas}</em>}</b><span><Channel name={x.canal||(x.linha?'WhatsApp':'Canal não identificado')}/>{x.linha&&x.linha+' · '}{x.ultimo==='client'?'Aguardando resposta':x.canal||'Atendimento'}</span>
-        <small>Atendimento {tempo(x.atendente_em||x.aberto_em)}</small>{x.sla&&<strong className={x.sla.late?'sla-late':''}>SLA {x.sla.minutes}/{x.sla.target} min</strong>}<small>Última mensagem {tempo(x.last_message_at)}</small>
-      </button>)}</nav>}</>}
+    <section className={'op-body '+(thread?'oc-thread':'')+(showInfo?' oc-expanded':'')}>
+      {thread&&<nav className="oc-inbox" aria-label="Alternar atendimento">
+        <button type="button" className="oc-back" onClick={()=>{selecionar('');trocar(returnTo)}}><ArrowLeft/> {area}</button>
+        {search}{channelButtons}
+        <div className="oc-contacts">
+          {linhas.map(x=><button key={x.id} aria-pressed={x.id===id} onClick={()=>selecionar(x.id)}>
+           <Initials name={x.name||x.phone}/>
+           <span className="oc-preview"><b>{x.name||x.phone}</b><span>{preview(x)}</span>
+           <small><ChannelBadge name={where(x)} compact/>{d.setores.find(s=>s.id===x.setor_id)?.nome}{x.sla?.late&&<strong>SLA</strong>}</small></span>
+           <span className="oc-when">{initialsTime(x.last_message_at)}{!!x.naoLidas&&<em>{x.naoLidas}</em>}</span>
+          </button>)}
+          {!linhas.length&&<p>Nenhuma conversa neste filtro.</p>}
+        </div>
+      </nav>}
+      {thread&&<div className="oc-thread-back"><button type="button" onClick={()=>{selecionar('');trocar(returnTo)}}><ArrowLeft/>Voltar</button></div>}
+      {painel==='Equipe'&&<select aria-label="Serviço da equipe" value={filtro} onChange={e=>filtrar(e.target.value)}>{d.setores.map(s=><option key={s.id} value={s.id}>{s.nome}</option>)}</select>}
       {erro&&<p role="alert">{erro}</p>}
       {!d.setores.length?<p>Nenhum serviço vinculado. Solicite o vínculo ao administrador.</p>:
       ['Meus atendimentos','Monitoramento','Contatos','Fila','Pendentes'].includes(painel)?<div className="op-scroll op-list">
-        <h2>{painel} <span className="op-count">{linhas.length}</span></h2>
-        <InboxViews criteria={{status,sort,service:servico}} services={d.setores.map(s=>s.id)} apply={v=>{
-          if(v.service!==servico)monitorar('')
-          situacao(v.status);ordenar(v.sort);filtrar(v.service)
-          if(v.status==='all'&&!v.service&&v.sort==='newest'){buscar('');monitorar('')}
-        }}/>
-        {painel==='Contatos'&&d.rules?.onDuty!==false&&d.rules?.outbound!==0&&<details><summary>Novo atendimento</summary>
+        <div className="oc-title"><h2>{painel} <span className="op-count">{total}</span></h2>{search}</div>
+        {channelButtons}
+        <div className="oc-controls">
+        <select aria-label="Serviço" value={servico} onChange={e=>{monitorar('');filtrar(e.target.value)}}>
+          <option value="">Todos os serviços</option>{d.setores.map(s=><option key={s.id} value={s.id}>{s.nome}</option>)}
+        </select>
+        <button aria-expanded={expand} aria-controls="oc-advanced" onClick={()=>showFilters(!expand)}><SlidersHorizontal/>Filtros {extraCount||''}</button>
+        <InboxViews criteria={{status,sort,service:servico,channel:canal,agent:monitorId,from:de,to:ate,campaign:origemId}} services={d.setores.map(s=>s.id)} apply={v=>{
+          situacao(v.status);ordenar(v.sort);filtrar(v.service);monitorar(v.agent||'');porCanal(v.channel||'')
+          inicio(v.from||'');final(v.to||'');porOrigem(v.campaign||'')
+          if(!('channel' in v))buscar('')
+        }}/></div>
+        <div className="oc-advanced" id="oc-advanced" hidden={!expand}>
+          {supervisor&&<label>Agente<select value={monitorId} onChange={e=>monitorar(e.target.value)}><option value="">Todos os agentes</option>{d.equipe.filter(a=>!servico||d.setores.find(s=>s.id===servico)?.membros.includes(a.id)).map(a=><option key={a.id} value={a.id}>{a.nome}</option>)}</select></label>}
+          <label>Abertura de<input type="date" value={de} max={ate||undefined} onChange={e=>inicio(e.target.value)}/></label>
+          <label>Até<input type="date" value={ate} min={de||undefined} onChange={e=>final(e.target.value)}/></label>
+          <label>Campanha de origem<select value={origemId} onChange={e=>porOrigem(e.target.value)}><option value="">Todas as origens</option><option value="none">Sem campanha</option>{Array.from(campaigns).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+        </div>
+        {painel==='Contatos'&&d.rules?.onDuty!==false&&d.rules?.outbound!==0&&<details><summary><ChevronRight aria-hidden="true" className="oc-disclosure"/>Novo atendimento</summary>
           <form onSubmit={e=>{e.preventDefault();enviar(base+'contato',Object.fromEntries(new FormData(e.currentTarget)))}}>
             <input required name="nome" placeholder="Nome do contato"/><input required name="telefone" placeholder="Telefone com DDD"/>
             <select name="setor" defaultValue={filtro}>{d.setores.filter(s=>s.active!==false).map(s=><option key={s.id} value={s.id}>{s.nome}</option>)}</select>
             <button disabled={ocupado}>Cadastrar e abrir</button>
           </form></details>}
-        {['Monitoramento','Meus atendimentos'].includes(painel)&&d.indicadores.filter(i=>!servico||i.setor_id===servico).map(i=><p className="op-metric" key={i.setor_id}>{d.setores.find(s=>s.id===i.setor_id)?.nome} · {i.encerrados} encerrados hoje · Duração média {i.tma==null?'—':i.tma+'s'} · Primeira resposta humana {i.primeira===null?'—':i.primeira+'s'}</p>)}
-        {painel==='Monitoramento'&&<>{linhas.some(x=>x.sla?.alert)&&<p role="alert">Sem primeira resposta acima do limite de alerta · {linhas.filter(x=>x.sla?.alert).length}</p>}<div className="it-tools"><label>Agente <select value={monitorId} onChange={e=>monitorar(e.target.value)}><option value="">Todos os agentes</option>{d.equipe.filter(a=>a.perfil==='agente'&&d.setores.some(s=>(!servico||s.id===servico)&&s.membros.includes(a.id))).map(a=><option key={a.id} value={a.id}>{a.nome} · {a.online?'Online':'Offline'} · {ativas.filter(c=>c.atendente_id===a.id).length} abertos</option>)}</select></label></div><table><thead><tr><th>Serviço</th><th>Na fila</th><th>Em atendimento</th><th>Pendentes</th><th>Equipe disponível</th></tr></thead><tbody>
+        {['Monitoramento','Meus atendimentos'].includes(painel)&&!!d.indicadores.length&&<details className="oc-metrics"><summary><ChevronRight aria-hidden="true" className="oc-disclosure"/><ChartColumn/>Indicadores de hoje</summary>{d.indicadores.filter(i=>!servico||i.setor_id===servico).map(i=><p className="op-metric" key={i.setor_id}>{d.setores.find(s=>s.id===i.setor_id)?.nome} · {i.encerrados} encerrados hoje · Duração média {i.tma==null?'—':i.tma+'s'} · Primeira resposta humana {i.primeira===null?'—':i.primeira+'s'}</p>)}</details>}
+        {painel==='Monitoramento'&&<>{linhas.some(x=>x.sla?.alert)&&<p role="alert">Sem primeira resposta acima do limite de alerta · {linhas.filter(x=>x.sla?.alert).length}</p>}<details className="oc-metrics"><summary><ChevronRight aria-hidden="true" className="oc-disclosure"/><Users/>Distribuição por serviço</summary><table><thead><tr><th>Serviço</th><th>Na fila</th><th>Em atendimento</th><th>Pendentes</th><th>Equipe disponível</th></tr></thead><tbody>
           {d.setores.filter(s=>!servico||s.id===servico).map(s=><tr key={s.id}><td>{s.nome}</td><td>{fila.filter(x=>x.setor_id===s.id).length}</td><td>{ativas.filter(x=>x.setor_id===s.id&&x.atendente_id&&!x.pendente).length}</td><td>{pendentes.filter(x=>x.setor_id===s.id).length}</td><td>{d.equipe.filter(a=>s.membros.includes(a.id)&&a.perfil==='agente'&&a.online).map(a=>a.nome).join(', ')||'—'}</td></tr>)}
-        </tbody></table><h2>Conversas</h2></>}
-        {!!linhas.length&&<div className="op-columns"><span>Cliente</span><span>Serviço</span><span>Responsável ou situação</span><span>Protocolo e última interação</span></div>}
-        {linhas.map(x=><button key={x.id} className="op-row" onClick={()=>selecionar(x.id)}><b><Initials name={x.name||x.phone}/><Channel name={x.canal||(x.linha?'WhatsApp':'Canal não identificado')}/>{x.name||x.phone}{x.linha&&' · '+x.linha} {!!x.naoLidas&&<em className="op-count" aria-label={x.naoLidas+' não lidas'}>{x.naoLidas}</em>}</b><span>{d.setores.find(s=>s.id===x.setor_id)?.nome}</span><span>{x.digitando?'Digitando…':x.finalizada_em?'Finalizado':!x.protocolo?'Carteira':x.pendente?'Pendente':x.atendente_nome||'Na fila'}</span><small>{x.protocolo?numberOf(x.protocolo)+' · '+tempo(x.last_message_at):x.phone.startsWith('social:')?x.canal:x.phone}{x.sla&&<strong className={x.sla.late?'sla-late':''}> · {x.sla.alert?'Alerta · ':''}SLA {x.sla.minutes}/{x.sla.target} min</strong>}</small></button>)}
-        {!linhas.length&&<EmptyPanel icon={Inbox} title="Nenhuma conversa nesta seleção">{q||status!=='all'||servico||monitorId?'Altere os filtros ou limpe a busca.':'Novos atendimentos aparecerão aqui automaticamente.'}</EmptyPanel>}
+        </tbody></table></details></>}
+        {pager}{!!linhas.length&&<div className="op-columns"><span>Contato e última mensagem</span><span>Canal</span><span>Serviço</span><span>Situação e agente</span><span>Última interação</span></div>}
+        {linhas.map(x=><button key={x.id} className="op-row" onClick={()=>selecionar(x.id)}>
+          <span className="oc-person"><Initials name={x.name||x.phone}/><span className="oc-preview"><b>{x.name||x.phone}{!!x.naoLidas&&<em className="op-count">{x.naoLidas}</em>}</b><span>{preview(x)}</span></span></span>
+          <span className="oc-channel"><ChannelBadge name={where(x)}/><small>{x.username?'@'+x.username:x.linha}</small></span>
+          <span className="oc-area">{d.setores.find(s=>s.id===x.setor_id)?.nome||'Triagem'}{x.campaign&&<small title={x.campaign}><Megaphone/>{x.campaign}</small>}</span>
+          <span className="oc-state" data-state={situation(x)}><b>{situation(x)}</b><small>{x.atendente_nome||'Sem responsável'}</small></span>
+          <span className="oc-time"><time title={data(x.last_message_at)}>{initialsTime(x.last_message_at)}</time>{x.sla&&<small className={x.sla.late?'sla-late':''}>SLA {x.sla.minutes}/{x.sla.target} min</small>}<small>{x.protocolo?numberOf(x.protocolCode):''}</small></span>
+        </button>)}
+        {!loading&&!linhas.length&&<EmptyPanel icon={Inbox} title="Nenhuma conversa nesta seleção">{q||status!=='all'||servico||extraCount||canal?'Altere os filtros ou limpe a busca.':'Novos atendimentos aparecerão aqui automaticamente.'}</EmptyPanel>}
       </div>:painel==='Equipe'?<div className="op-scroll"><h2>Chat do serviço · {d.setores.find(s=>s.id===filtro)?.nome}</h2>
         {!itens.length&&<EmptyPanel icon={MessageCircle} title="Conversa interna">Envie uma mensagem para a equipe deste serviço.</EmptyPanel>}
         {itens.map(m=><p key={m.id}><b>{m.nome}</b> {m.texto}</p>)}
@@ -228,31 +314,37 @@ export function PainelOperacional({nome,sair}:{nome:string;sair:()=>void}){
         e.preventDefault()
         const f=new FormData(e.currentTarget)
         if(confirm('Agendar mensagem de utilidade para este contato?'))enviar(base+'campanha',{setor:c.setor_id,modelo:f.get('modelo'),data:new Date(String(f.get('data'))).toISOString(),ids:[id]})
-      }}><h2>Agendar HSM · {c.name}</h2>
+      }}><button type="button" onClick={()=>opcoes('Agendar HSM')}><ArrowLeft/> Voltar à conversa</button><h2>Agendar HSM · {c.name}</h2>
       <select required name="modelo" aria-label="Modelo de utilidade" defaultValue=""><option disabled value="">Selecione um modelo aprovado</option>{(d.utilities?.[c.wa_numero_id||'']||[]).map(model=><option key={model}>{model}</option>)}</select>{!d.utilities?.[c.wa_numero_id||'']?.length&&<p>Sincronize os modelos de utilidade em português sem variáveis no menu Meta.</p>}<input name="data" type="datetime-local" required/><button disabled={ocupado}>Agendar</button></form>:
       c&&<>
-        <div className="op-info"><span><Channel name={c.canal||(c.linha?'WhatsApp':'Canal não identificado')}/>Cliente <b>{c.name}</b></span>{c.phone.startsWith('social:')?<span>Canal <b>{c.canal}</b></span>:<span>Telefone <b>{c.phone}</b></span>}{c.linha&&<span>Linha <b>{c.linha}</b></span>}<span>Serviço <b>{setor?.nome}</b></span><span>Protocolo <b>{numberOf(c.protocolo||'—')}</b></span><span>Agente <b>{c.atendente_nome||(c.protocolo?'Na fila':'Carteira')}</b></span><span>Classificação <b>{c.classificacao||'—'}</b></span><span>Categoria <b>{c.categoria||'—'}</b></span></div>
-        <div className="op-scroll">
-        {!autorizado?<p>{c.protocolo?'Assuma o atendimento para consultar as mensagens.':'Inicie o atendimento para acessar a conversa.'}</p>:aba==='Ficha'&&(meu||supervisor)?<ConversationFile id={id} key={id}/>:aba==='Histórico'?itens.map(p=><p key={p.id}>{numberOf(p.id)} · {data(p.aberto_em)} · {p.resultado||'Aberto'}</p>):msgs.map(m=><article key={m.id} className={m.sender}><small>{m.sender==='client'?c.name:m.agent_name||m.sender} · {data(m.created_at)}{m.entrega&&' · '+m.entrega}{m.falha&&' · '+m.falha}{!m.entrega&&m.sender!=='client'&&(m.meta?.sent===false||m.meta?.wa?.sent===false)&&' · '+(m.meta?.state==='queued'?'Na fila de envio':m.meta?.reason||m.meta?.wa?.reason||'Envio não confirmado')}</small>{m.body}
-          {m.meta?.fileUrl?.startsWith('/api/media/')&&<a href={m.meta.fileUrl} download={m.meta.fileName}>Baixar {m.meta.fileName}</a>}
-          {m.meta?.audioUrl?.startsWith('/api/media/')&&<audio controls preload="none" src={m.meta.audioUrl}/>}
-          {m.meta?.videoUrl?.startsWith('/api/media/')&&<video controls preload="metadata" style={{maxWidth:'100%'}} src={m.meta.videoUrl}/>}
-          {(m.meta?.imageUrl?.startsWith('/api/media/')||m.meta?.imageUrl?.startsWith('data:image/'))&&<img loading="lazy" src={m.meta.imageUrl} alt="Anexo"/>}
-          {!!setor?.recipients?.length&&(m.meta?.fileUrl||m.meta?.imageUrl||m.meta?.audioUrl)&&<button type="button" title="Baixar o rascunho com o anexo e os destinatários do serviço para revisar no Outlook" onClick={()=>void prepararEmail(setor.recipients!,numberOf(c.protocolo||''),m.meta?.fileUrl||m.meta?.imageUrl||m.meta?.audioUrl||'').catch(e=>avisar(e.message))}>Preparar e-mail com anexo</button>}
-          {m.meta?.audioUrl&&/^\/api\/(audio|media)\//.test(m.meta.audioUrl)&&<audio controls src={m.meta.audioUrl}/>}</article>)}<div ref={fim}/></div>
+        <div className="oc-head">
+         <Initials name={c.name||c.phone}/>
+         <div><strong>{c.name||c.phone}</strong><small>{[c.username?'@'+c.username:c.linha,setor?.nome].filter(Boolean).join(' · ')}</small></div>
+         <ChannelBadge name={where(c)}/>
+         <button className="oc-details-toggle" aria-label="Detalhes e ações" aria-expanded={showInfo} onClick={()=>details(!showInfo)}><PanelRight/></button>
+        </div>
+        <div className="op-scroll oc-log" role="region" aria-label={aba==='Histórico'?'Histórico':'Conversa'}>
+        {!autorizado?<p>{c.protocolo?'Assuma o atendimento para consultar as mensagens.':'Inicie o atendimento para acessar a conversa.'}</p>:aba==='Ficha'&&(meu||supervisor)?<ConversationFile id={id} key={id}/>:aba==='Histórico'?itens.map(p=>{
+            const lista=history.filter(m=>m.protocolo_id===p.id);
+            const resumo=<><ChannelBadge name={p.canal||where(c)}/>{numberOf(p.code)} · {data(p.aberto_em)} · {p.resultado||'Aberto'}{p.campaign&&' · '+p.campaign}</>;
+            return <details key={p.id}><summary><ChevronRight aria-hidden="true" className="oc-disclosure"/>{resumo}</summary>{!lista.length&&<p>Nenhuma mensagem disponível.</p>}{lista.map(m=><Bubble key={m.id} client={c.name} m={m}/>)}</details>
+          }):msgs.map(m=><Bubble key={m.id} m={m} client={c.name}>
+          {!!setor?.recipients?.length&&(m.meta?.fileUrl||m.meta?.imageUrl||m.meta?.audioUrl)&&<button type="button" title="Baixar o rascunho com o anexo e os destinatários do serviço para revisar no Outlook" onClick={()=>void prepararEmail(setor.recipients!,numberOf(c.protocolCode),m.meta?.fileUrl||m.meta?.imageUrl||m.meta?.audioUrl||'').catch(e=>avisar(e.message))}>Preparar e-mail com anexo</button>}
+          </Bubble>)}<div ref={fim}/></div>
         {suggestedEnd&&meu&&!c.finalizada_em&&d.rules?.finish!==false&&aba!=='Finalizar'&&<div className="it-tools">A última mensagem indica encerramento.<button onClick={()=>opcoes('Finalizar')}>Classificar e finalizar</button></div>}
         {aba==='Transferir'&&<div>{setor?.direct!==false&&<select value="" aria-label="Transferir para agente" onChange={e=>enviar(conversa,{acao:'transferir',userId:e.target.value},true)}><option value="" disabled>Transferir para agente</option>{d.equipe.filter(a=>a.perfil!=='supervisor'&&setor?.membros.includes(a.id)&&a.id!==c.atendente_id).map(a=><option key={a.id} value={a.id}>{a.nome}</option>)}</select>}
         <input maxLength={500} placeholder="Resumo para o destino (opcional)" aria-label="Resumo para o serviço de destino" value={resumo} onChange={e=>resumir(e.target.value)}/> <select value="" aria-label="Transferir serviço" onChange={e=>enviar(conversa,{acao:'setor',setorId:e.target.value,resumo},true)}><option value="" disabled>Transferir serviço</option>{d.setores.filter(s=>s.id!==c.setor_id&&(!setor?.destinations?.length||setor.destinations.includes(s.id))).map(s=><option key={s.id} value={s.id}>{s.nome}</option>)}</select></div>}
         {aba==='Classificar'&&<form onSubmit={e=>{e.preventDefault();enviar(base+id+'/estado',{...Object.fromEntries(new FormData(e.currentTarget)),pendente:c.pendente})}}><datalist id="lm-classes">{d.classes?.map(v=><option key={v} value={v}/>)}</datalist><datalist id="lm-categories">{d.categories?.map(v=><option key={v} value={v}/>)}</datalist><select name="contatoClasse"><option value="">Manter classificação do contato</option>{d.contactClasses?.map(x=><option key={x}>{x}</option>)}</select><input list="lm-classes" name="classificacao" placeholder="Classificação" defaultValue={c.classificacao}/><input list="lm-categories" name="categoria" placeholder="Categoria" defaultValue={c.categoria}/><button>Salvar</button></form>}
         {c.digitando&&<small role="status">{c.atendente_nome} está digitando…</small>}
         {meu&&fechada&&c.protocolo&&<small>Janela de 24 horas fechada. {c.provedor==='meta'&&d.rules?.hsm!==false?'Use Agendar HSM para enviar um modelo aprovado.':'Aguarde uma nova mensagem do cliente.'}</small>}
-        {meu&&!c.finalizada_em&&!c.pendente&&<form className="op-compose" onSubmit={e=>{e.preventDefault();if(attachment){sendAttachment(attachment);return}enviar(url+(nota?'notas':'send'),nota?{texto:rascunhos[chave]}:{text:rascunhos[chave],mode:'human'})}}>
-          {!nota&&!!d.replies?.length&&<select style={{maxWidth:'30%'}} aria-label="Mensagens pré-definidas" value="" onChange={e=>editar({...rascunhos,[chave]:[rascunhos[chave],e.target.value.replaceAll('{nome}',c.name?.split(' ')[0]||'')].filter(Boolean).join('\n').slice(0,4000)})}><option value="">Respostas rápidas</option>{d.replies.map(x=><option key={x}>{x}</option>)}</select>}
+        {!aba&&meu&&!c.finalizada_em&&!c.pendente&&<form className={nota?"op-compose oc-note":"op-compose"} onSubmit={e=>{e.preventDefault();if(attachment){sendAttachment(attachment);return}enviar(url+(nota?'notas':'send'),nota?{texto:rascunhos[chave]}:{text:rascunhos[chave],mode:'human'})}}>
+          {!attachment&&<textarea ref={editor} aria-label={nota?'Nota interna':'Mensagem'} disabled={!nota&&fechada} rows={2} maxLength={4000} placeholder={nota?'Nota interna · somente equipe':'Escreva uma mensagem'} value={rascunhos[chave]||''} onChange={e=>digitar(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.nativeEvent.isComposing&&rascunhos[chave]?.trim()){e.preventDefault();e.currentTarget.form?.requestSubmit()}}}/>}
           {attachment&&<div role="status" className="nx-attachment"><Paperclip size={16}/><strong>{attachment.name}</strong><span>{Math.ceil(attachment.size/1024)} KB</span><button type="button" disabled={ocupado} onClick={()=>chooseUpload(undefined)}>Remover</button></div>}
-          {!attachment&&<textarea maxLength={4000} placeholder={nota?'Nota interna · somente equipe':'Escreva uma mensagem'} value={rascunhos[chave]||''} onChange={e=>digitar(e.target.value)}/>}
-          <div><button type="button" onClick={()=>anotar(!nota)}>{nota?'Voltar à conversa':'Nota interna'}</button>
-          {!nota&&!fechada&&<label title="Até 5 MB · JPG, PNG, PDF, MP3, OGG, M4A ou MP4"><Paperclip/> {attachment?'Trocar':'Anexar'}<input type="file" disabled={ocupado} hidden accept=".jpg,.jpeg,.png,.pdf,.mp3,.ogg,.m4a,.mp4" onChange={e=>{attach(e.target.files?.[0]);e.target.value=''}}/></label>}
-          <button disabled={ocupado||(!nota&&fechada)||(!attachment&&!rascunhos[chave]?.trim())}><Send/>{nota?'Salvar nota':attachment?'Enviar anexo':'Enviar'}</button></div></form>}
+          <div className="oc-compose-actions">
+          {!nota&&!attachment&&!fechada&&!!quick.length&&<select aria-label="Respostas rápidas" value="" onChange={e=>{digitar([rascunhos[chave],e.target.value.replaceAll('{nome}',c.name?.split(' ')[0]||'')].filter(Boolean).join('\n').slice(0,4000));editor.current?.focus()}}><option value="">Respostas rápidas</option>{quick.map((x,i)=><option key={i} value={x}>{x}</option>)}</select>}
+          <button type="button" onClick={()=>anotar(!nota)}><NotebookPen/>{nota?'Voltar à conversa':'Nota interna'}</button>
+          {!nota&&!fechada&&<label className="oc-upload" title="Até 5 MB · JPG, PNG, PDF, MP3, OGG, M4A ou MP4"><Paperclip/> {attachment?'Trocar':'Anexar'}<input type="file" aria-label="Anexar arquivo" disabled={ocupado} className="oc-visually-hidden" accept=".jpg,.jpeg,.png,.pdf,.mp3,.ogg,.m4a,.mp4" onChange={e=>{attach(e.target.files?.[0]);e.target.value=''}}/></label>}
+          <button title="Enviar (Ctrl + Enter)" disabled={ocupado||(!nota&&fechada)||(!attachment&&!rascunhos[chave]?.trim())}><Send/>{nota?'Salvar nota':attachment?'Enviar anexo':'Enviar'}</button></div></form>}
         {aba==='Finalizar'&&!c.finalizada_em&&(supervisor||(meu&&d.rules?.finish!==false))&&<form key={c.protocolo} className="it-tools" onSubmit={e=>{e.preventDefault();enviar(conversa,{acao:'finalizar',...Object.fromEntries(new FormData(e.currentTarget))},true)}}>
  <strong>{c.respondeu?'Encerrar atendimento':'Sem resposta humana'}</strong>
  <select name="categoria" required defaultValue={c.categoria||''}><option value="">Categoria</option>{d.categories?.map(v=><option key={v}>{v}</option>)}</select>
@@ -262,14 +354,29 @@ export function PainelOperacional({nome,sair}:{nome:string;sair:()=>void}){
  <input required={setor?.requireNote} name="observacao" placeholder={setor?.requireNote?'Observação obrigatória':'Observação'} maxLength={1000}/>
  <select name="resultado"><option value="resolvido">Resolvido</option><option value="encerrado">Sem resolução confirmada</option></select>
  <button disabled={ocupado}>Confirmar encerramento</button></form>}
-        <footer>{(meu||supervisor)&&<button aria-pressed={aba==='Ficha'} onClick={()=>opcoes('Ficha')}><Users/> {aba==='Ficha'?'Voltar à conversa':'Ficha do cliente'}</button>}{autorizado&&<button aria-pressed={aba==='Histórico'} onClick={()=>opcoes('Histórico')}><History/> Histórico</button>}
+        <footer className="oc-context">
+         <div className="oc-details"><h3>Atendimento</h3>
+          <dl>
+           <dt>Código do contato</dt><dd>{numberOf(c.code)}</dd><dt>Protocolo</dt><dd>{numberOf(c.protocolCode)}</dd>
+           <dt>Serviço</dt><dd>{setor?.nome||'Triagem'}</dd>
+           <dt>Agente</dt><dd>{c.atendente_nome||'Na fila'}</dd>
+           {!c.phone.startsWith('social:')&&<><dt>Telefone</dt><dd>{c.phone}</dd></>}
+           {c.username&&<><dt>Perfil</dt><dd>@{c.username}</dd></>}
+           {c.categoria&&<><dt>Categoria</dt><dd>{c.categoria}</dd></>}
+           {c.classificacao&&<><dt>Classificação</dt><dd>{c.classificacao}</dd></>}
+           {c.aberto_em&&<><dt>Tempo aberto</dt><dd>{tempo(c.aberto_em)}</dd></>}
+          </dl>
+          {(origem||c.campaign)&&<div className="oc-campaign"><Megaphone/>Campanha de origem<b>{origem?.campaign||c.campaign}</b>{origem?.batch}</div>}
+          <h3>Ações</h3>
+         </div>
+         {(meu||supervisor)&&<button aria-pressed={aba==='Ficha'} onClick={()=>opcoes('Ficha')}><Users/> {aba==='Ficha'?'Voltar à conversa':'Ficha do cliente'}</button>}{autorizado&&<button aria-pressed={aba==='Histórico'} onClick={()=>opcoes('Histórico')}><History/> Histórico</button>}
         {!c.finalizada_em&&<>{!c.atendente_id&&d.rules?.onDuty!==false&&(c.protocolo?d.rules?.pickup!==false:d.rules?.outbound!==0)&&<button onClick={()=>enviar(conversa,{acao:'assumir'})}>{c.protocolo?'Assumir':'Iniciar atendimento'}</button>}
         {c.protocolo&&(supervisor||(meu&&d.rules?.transfer!==false))&&<button aria-pressed={aba==='Transferir'} onClick={()=>opcoes('Transferir')}><ArrowRightLeft/> Transferir</button>}
         {meu&&<><button onClick={()=>enviar(base+id+'/estado',{...c,pendente:!c.pendente},!c.pendente)}><Hourglass/>{c.pendente?'Retomar':'Pendência'}</button>
         <button aria-pressed={aba==='Classificar'} onClick={()=>opcoes('Classificar')}><Tag/> Classificar</button>
         {c.provedor==='meta'&&d.rules?.hsm!==false&&<button aria-pressed={aba==='Agendar HSM'} onClick={()=>opcoes('Agendar HSM')}><Calendar/> Agendar HSM</button>}
         <button onClick={()=>confirm('Retomar respostas automáticas?')&&enviar(url+'automation',{paused:false})}><Bot/> Automático</button>
-        <button onClick={()=>enviar(conversa,{acao:'liberar'},true)}>Devolver à fila</button></>}
+        <button onClick={()=>enviar(conversa,{acao:'liberar'},true)}><Undo2/>Devolver à fila</button></>}
         {c.protocolo&&(supervisor||(meu&&d.rules?.finish!==false))&&<button className="op-end" onClick={()=>opcoes('Finalizar')}><Power/> Finalizar</button>}</>}
         </footer>
       </>}

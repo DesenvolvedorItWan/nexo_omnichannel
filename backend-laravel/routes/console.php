@@ -1,15 +1,23 @@
 <?php
 
-use App\Jobs\SendCampaign;
 use App\Jobs\SendUtility;
+use App\Services\CampaignDispatch;
 use App\Services\Channels\ChannelCatalog;
 use App\Services\Distribution;
+use App\Services\Flows\Engine;
+use App\Services\Flows\LegacyImport;
+use App\Services\Media;
+use App\Services\MediaOutbox;
 use App\Services\Nexo;
+use App\Services\QueueWatch;
 use App\Services\ServiceClock;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 Artisan::command('itwan:entra {tenant} {object} {user} {--disable}', function () {
     $tenant = strtolower($this->argument('tenant'));
@@ -38,22 +46,22 @@ Artisan::command('itwan:entra {tenant} {object} {user} {--disable}', function ()
     return 0;
 })->purpose('Vincula ou desativa uma identidade Microsoft Entra sem alterar o perfil local');
 
-Schedule::call(function () {
-    if (! config('nexo.dispatch') || ! config('nexo.campaigns')) {
-        return;
-    }
-    DB::table('nexo_painel_envios as e')
-        ->join('nexo_marketing_batches as b', fn ($j) => $j->on('b.scope_id', '=', 'e.scope_id')->on('b.id', '=', 'e.lote'))
-        ->where('e.status', 'agendado')->where('b.state', 'agendada')->where('e.id', 'like', 'hsm[_]%')
-        ->where('e.data', '<=', Nexo::now())->select('e.id', 'e.scope_id')->orderBy('e.data')->orderBy('e.id')
-        ->chunk(250, function ($rows) {
-            foreach ($rows as $row) {
-                SendCampaign::dispatch($row->scope_id, $row->id)->onQueue('campaigns');
-            }
-        });
-})->name('nexo:campanhas')->everyMinute()->withoutOverlapping(5);
+Artisan::command('nexo:campanhas-reconciliar', function () {
+    $this->info('Corrigidos: '.CampaignDispatch::reconcile());
+})->purpose('Concilia envios HSM sem transmitir mensagens');
 
+Schedule::call(fn () => MediaOutbox::recover())->name('nexo:media-outbox')->everyMinute()->withoutOverlapping(5);
+Schedule::command('nexo:campanhas-reconciliar')->everyMinute()->withoutOverlapping(10);
+Schedule::call(fn () => CampaignDispatch::pump())->name('nexo:campanhas')->everyMinute()->withoutOverlapping(10);
+
+Artisan::command('nexo:monitor-campaigns', function () {
+    $queue = Queue::connection('redis');
+    $size = $queue->size('campaigns');
+    QueueWatch::check($size, $queue->pendingSize('campaigns') + $queue->reservedSize('campaigns'));
+});
 if (config('queue.default') === 'redis') {
+    Schedule::command('nexo:monitor-campaigns')->everyMinute()->withoutOverlapping(5);
+    Schedule::command('queue:monitor redis:replies,redis:media,redis:default --max=100')->everyMinute();
     Schedule::command('horizon:snapshot')->everyFiveMinutes();
 }
 
@@ -95,3 +103,98 @@ Artisan::command('nexo:channels-backfill {--unit=}', function () {
 
     return 0;
 })->purpose('Insere apenas canais ainda ausentes no catálogo do NEXO');
+
+Artisan::command('nexo:media-webchat {unit} {--apply}', function () {
+    $n = new Nexo($this->argument('unit'));
+    $n->company();
+    $q = $n->table('messages')->where('sender', 'client')->whereNotNull('protocolo_id')
+        ->where(fn ($query) => $query->where('channel_type', 'webchat')->orWhereNull('channel_type'))
+        ->where('meta_json', 'like', '%data:image%');
+    $this->info('Candidatas: '.$q->count());
+    if (! $this->option('apply')) {
+        return;
+    }
+    $done = 0;
+    $skipped = 0;
+    foreach ($q->select('id')->lazyById(50) as $item) {
+        try {
+            $ok = DB::transaction(function () use ($n, $item) {
+                $m = $n->table('messages')->where('id', $item->id)->lockForUpdate()->first();
+                $meta = json_decode($m->meta_json ?? '{}', true);
+                if (! $m || isset($meta['media']) || ! preg_match('~^data:image/(jpeg|webp|png);base64,~', $meta['imageUrl'] ?? '') ||
+                    (! $m->channel_type && strtolower($meta['canal'] ?? '') !== 'webchat')) {
+                    return false;
+                }
+                $p = $n->table('atendimento_protocolos')->where(['id' => $m->protocolo_id, 'contact_id' => $m->contact_id])->first();
+                if (! $p || ($p->channel_type && $p->channel_type !== 'webchat') || ($m->channel_binding && $m->channel_binding !== $p->channel_binding)) {
+                    return false;
+                }
+                $media = Media::save($n, $m->contact_id, $m->protocolo_id, $meta['imageUrl'], 'webchat');
+                Media::bind($n, $media, $m, 'webchat');
+                unset($meta['imageUrl']);
+                $n->table('messages')->where('id', $m->id)->update(['meta_json' => json_encode($media + $meta, JSON_THROW_ON_ERROR)]);
+
+                return true;
+            });
+            if ($ok) {
+                $done++;
+            } else {
+                $skipped++;
+            }
+        } catch (HttpExceptionInterface $e) {
+            if (! in_array($e->getStatusCode(), [409, 422], true)) {
+                throw $e;
+            }
+            $skipped++;
+        }
+    }
+    $this->info("Migradas: $done. Ignoradas: $skipped.");
+});
+
+Artisan::command('nexo:flows-resume', function () {
+    $count = 0;
+    DB::table('nexo_flow_sessions')->where('is_open', 1)->where('wait_until', '<=', now()->format('Ymd H:i:s'))->chunkById(100, function ($items) use (&$count) {
+        foreach ($items as $s) {
+            try {
+                $n = new Nexo($s->scope_id);
+                $n->company();
+                if ((new Engine($n))->resume($s->protocol_id)) {
+                    $count++;
+                }
+            } catch (Throwable) {
+                Log::warning('nexo.flow.resume_failed', ['session' => $s->id]);
+            }
+        }
+    });
+    DB::table('nexo_flow_traces')->where('created_at', '<', now()->subDays(30)->format('Ymd H:i:s'))->delete();
+    $this->info("Sessões retomadas $count");
+});
+Schedule::command('nexo:flows-resume')->everyMinute()->withoutOverlapping(10);
+Artisan::command('nexo:flow-import {unit}', function () {
+    $n = new Nexo($this->argument('unit'));
+    $n->company();
+    $this->info((new LegacyImport($n))->publish());
+});
+
+Artisan::command('nexo:flow-purge', function () {
+    $until = 'flow_private_'.now()->utc()->subDays(29)->format('Ymd');
+    $removed = DB::table('nexo_settings')->where('key', 'like', 'flow[_]private[_]%')->where('key', '<', $until)->delete();
+    $this->info("Coletas removidas $removed");
+});
+Schedule::command('nexo:flow-purge')->dailyAt('00:05')->timezone('UTC')->withoutOverlapping();
+
+Artisan::command('nexo:flow-catalog {unit} {waba} {catalog} {--inventory-confirmed}', function () {
+    $n = new Nexo($this->argument('unit'));
+    $waba = $this->argument('waba');
+    $id = $this->argument('catalog');
+    $verified = collect((new ChannelCatalog($n))->all('whatsapp'))->contains(fn ($line) => $line->active() && (string) ($line->config()['wabaId'] ?? '') === $waba);
+    if (! $verified || ! $this->option('inventory-confirmed') || ! ctype_digit($waba) || ! preg_match('/^\d{1,40}$/D', $id)) {
+        $this->error('Confira a linha ativa, IDs e a confirmação manual de estoque e vínculo.');
+
+        return 1;
+    }
+    $entries = $n->settings('flow_verified_catalogs');
+    $entries[$waba] = ['id' => $id, 'inventory' => true, 'until' => time() + 86400];
+    $n->save('flow_verified_catalogs', $entries);
+    $this->info('Confirmação local por 24 horas. A flag de envio continua inalterada.');
+});

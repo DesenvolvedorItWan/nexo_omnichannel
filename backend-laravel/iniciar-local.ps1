@@ -28,7 +28,9 @@ $env:APP_URL="http://127.0.0.1:$Port"
 Write-Host "NEXO local em $env:APP_URL. Envio externo desabilitado."
 Set-Location (Join-Path $PSScriptRoot 'public')
 try {
-    & $Php -S "127.0.0.1:$Port" ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php
+    $mediaWorker=Start-Process -FilePath $Php -ArgumentList @('artisan','queue:work','--queue=media','--tries=1','--timeout=45','--sleep=2') -WorkingDirectory $PSScriptRoot -PassThru -WindowStyle Hidden
+    & $Php -d upload_max_filesize=100M -d post_max_size=102M -S "127.0.0.1:$Port" ../vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php
 } finally {
+    if ($mediaWorker -and !$mediaWorker.HasExited) { Stop-Process -InputObject $mediaWorker }
     if ($reverb -and !$reverb.HasExited) { Stop-Process -InputObject $reverb }
 }

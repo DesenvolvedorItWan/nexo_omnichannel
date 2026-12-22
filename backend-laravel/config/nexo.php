@@ -1,6 +1,18 @@
 <?php
 
 return [
+    'flow_catalog_enabled' => env('NEXO_FLOW_CATALOG_ENABLED', false),
+    'legacy_flow' => env('NEXO_LEGACY_FLOW', true),
+    'proxies' => env('NEXO_TRUSTED_PROXIES', ''),
+    'forwarded' => env('NEXO_TRUSTED_HEADERS', 'for,proto'),
+    'limits' => [
+        'hook_ip' => env('NEXO_HOOK_IP', 12000), 'hook_line' => env('NEXO_HOOK_LINE', 6000),
+        'hook_invalid' => env('NEXO_HOOK_INVALID', 1200), 'login' => env('NEXO_LOGIN_PAIR', 20),
+        'login_ip' => env('NEXO_LOGIN_IP', 120), 'media' => env('NEXO_MEDIA_TENANT', 2400),
+        'media_line' => env('NEXO_MEDIA_LINE', 1800), 'media_ip' => env('NEXO_MEDIA_IP', 600), 'chat' => env('NEXO_CHAT_IP', 180),
+    ],
+    'queue_stall' => env('NEXO_QUEUE_STALL', 180),
+    'queue_peak' => env('NEXO_QUEUE_PEAK', 1800),
     'dialogflow' => json_decode(env('NEXO_DIALOGFLOW_FILES', '{}'), true, flags: JSON_THROW_ON_ERROR),
     'realtime' => env('NEXO_REALTIME', false),
     'ws' => env('NEXO_WS_URL', 'ws://127.0.0.1:8185'),
@@ -10,6 +22,13 @@ return [
     'secret' => env('NEXO_META_APP_SECRET'),
     'verify' => env('NEXO_META_VERIFY_TOKEN'),
     'credentials' => json_decode(env('NEXO_CONNECTOR_SECRETS', '{}'), true, flags: JSON_THROW_ON_ERROR),
-    'campaigns' => env('NEXO_ALLOW_CAMPAIGNS', false),
-    'dispatch' => env('NEXO_ALLOW_DISPATCH',false),
+    'attribution_hours' => env('NEXO_ATTRIBUTION_HOURS', 72),
+    'audience_limit' => max(1400, min(5000, (int) env('NEXO_AUDIENCE_LIMIT', 5000))),
+    'campaign_queue_limit' => (int) env('NEXO_CAMPAIGN_QUEUE_LIMIT', 200),
+    'campaigns' => env('NEXO_ALLOW_CAMPAIGNS', false) === true,
+    'template_links' => env('NEXO_HSM_LINK_FALLBACK', false) === true,
+    'template_test' => env('NEXO_HSM_TEST', false) === true,
+    'template_recipient' => (string) env('NEXO_HSM_TEST_PHONE', ''),
+    'template_line' => (string) env('NEXO_HSM_TEST_LINE', ''),
+    'dispatch' => env('NEXO_ALLOW_DISPATCH', false) === true,
 ];

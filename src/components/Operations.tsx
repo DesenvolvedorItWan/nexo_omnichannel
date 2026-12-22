@@ -1,6 +1,7 @@
+import {RefreshCw} from 'lucide-react'
 import {useEffect,useState} from 'react'
 import {Activity} from 'lucide-react'
-import {DeskHeading} from './WorkspaceParts'
+import {IconAction,DeskHeading} from './WorkspaceParts'
 import {useEventosPainel} from './useEventosPainel'
 type Status={driver:string;redis:boolean;horizon:boolean;session:string;cache:string;queues:{name:string;count:number|null}[]}
 export function Operations(){
@@ -23,7 +24,7 @@ export function Operations(){
  },[version])
  return <div className="it-desk"><section>
   <DeskHeading icon={Activity} title="Filas e infraestrutura" hint="Ambiente compartilhado pelas empresas · atualização a cada 30 segundos"/>
-  <div className="it-tools"><button onClick={()=>refresh(v=>v+1)}>Atualizar</button>
+  <div className="it-tools"><IconAction icon={RefreshCw} label="Atualizar" onClick={()=>refresh(v=>v+1)}/>
   {data?.horizon&&<a href="/horizon" target="_blank" rel="noreferrer">Abrir Horizon</a>}</div>
   {error?<p role="alert">Não foi possível consultar a infraestrutura.</p>:!data?<p>Consultando serviços…</p>:<>
    <div className="it-table"><table><thead><tr><th>Serviço</th><th>Situação</th></tr></thead><tbody>

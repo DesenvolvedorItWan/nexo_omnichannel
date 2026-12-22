@@ -11,12 +11,19 @@ final readonly class Channel implements \JsonSerializable
     public function __construct(
         public string $scope, public string $id, public string $type, public string $name,
         public string $status, public ?string $service, public array $settings,
-        private array $config
+        private array $config, public array $timestamps = []
     ) {
         $this->adapter = match ($type) {
             'whatsapp' => new WhatsAppAdapter,
             'instagram' => new InstagramAdapter,
             'webchat' => new WebchatAdapter,
+        };
+    }
+
+    public function label(): string
+    {
+        return match ($this->type) {
+            'whatsapp' => 'WhatsApp','instagram' => 'Instagram','webchat' => 'Webchat'
         };
     }
 
@@ -27,9 +34,21 @@ final readonly class Channel implements \JsonSerializable
         };
     }
 
+    public function expired(): bool
+    {
+        $time = $this->timestamps['token_expires_at'] ?? null;
+
+        return $time && strtotime($time.' UTC') <= now()->timestamp;
+    }
+
+    public function usable(): bool
+    {
+        return ! $this->expired() && ! in_array($this->timestamps['health_result'] ?? null, ['revoked', 'mismatch', 'expired'], true);
+    }
+
     public function active(): bool
     {
-        return $this->status === 'active';
+        return $this->status === 'active' && empty($this->timestamps['archived_at']);
     }
 
     public function stored(): array
@@ -61,12 +80,45 @@ final readonly class Channel implements \JsonSerializable
     {
         $cfg = $this->config();
         $ready = $this->adapter->ready($this);
+        $missing = [];
+        if ($this->type === 'webchat') {
+            if (! $ready) {
+                $missing[] = 'Origem HTTPS';
+            }
+        } else {
+            foreach (['token' => 'Token', 'appSecret' => 'Segredo do aplicativo', 'verifyToken' => 'Token de verificação'] as $field => $label) {
+                if (empty($cfg[$field])) {
+                    $missing[] = $label;
+                }
+            }
+            if ($this->type === 'whatsapp') {
+                foreach (['wabaId' => 'ID da WABA', 'phoneNumberId' => 'ID da linha'] as $field => $label) {
+                    if (! ctype_digit((string) ($cfg[$field] ?? ''))) {
+                        $missing[] = $label;
+                    }
+                }
+            } elseif (! ctype_digit((string) ($this->settings['ref'] ?? ''))) {
+                $missing[] = 'ID do Instagram';
+            }
+        }
+        $result = $this->timestamps['health_result'] ?? null;
+        $connected = $this->active() && $ready && $this->usable() && ($this->type === 'webchat' ? ! empty($this->timestamps['last_webhook_at']) : $result === 'valid');
+        $lastOk = max($this->timestamps['checked_at'] ?? '', $this->timestamps['last_webhook_at'] ?? '');
+        $healthy = $connected && in_array($result, ['valid', 'local'], true) && (empty($this->timestamps['last_error_at']) || $lastOk >= $this->timestamps['last_error_at']);
         $out = [
+            'enabled' => $this->active(), 'configured' => $ready, 'connected' => $connected, 'healthy' => $healthy, 'missing' => $missing,
             'id' => $this->id, 'type' => $this->type, 'name' => $this->name, 'status' => $this->status,
             'provider' => $this->provider(), 'active' => $this->active(), 'service' => $this->service ?? '',
+            'timestamps' => Arr::except($this->timestamps, ['health_result', 'error_code']),
+            'health' => $this->expired() ? 'expired' : ($this->timestamps['health_result'] ?? 'unknown'),
+            'lastError' => $this->timestamps['error_code'] ?? null,
+            'archived' => ! empty($this->timestamps['archived_at']),
+            'inbound' => match ($this->type) {
+                'webchat','whatsapp','instagram' => ['text', 'image', 'audio', 'video', 'document']
+            },
             'capabilities' => $this->adapter->capabilities(), 'ready' => $ready,
             'api' => ['ready' => $ready, 'keys' => array_values($this->keys()), 'label' => $ready ? 'Configurado' : 'Configuração incompleta'],
-        ] + Arr::only($this->settings, ['ref', 'auto', 'sign', 'survey', 'phone']);
+        ] + Arr::only($this->settings, ['flow_id', 'ref', 'auto', 'sign', 'survey', 'phone']);
         if ($this->type === 'whatsapp') {
             $out['wa'] = $cfg['wabaId'] ?? '';
             $out['idPhone'] = $cfg['phoneNumberId'] ?? '';

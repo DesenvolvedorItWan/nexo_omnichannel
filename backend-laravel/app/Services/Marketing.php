@@ -2,6 +2,9 @@
 
 namespace App\Services;
 
+use App\Services\Channels\ChannelCatalog;
+use Illuminate\Support\Collection;
+
 final class Marketing
 {
     public function __construct(public Nexo $n) {}
@@ -17,52 +20,71 @@ final class Marketing
     public function record(string $phone, bool $allowed, string $source, string $actor): void
     {
         $this->n->table('marketing_choices')->lockForUpdate()->orderByDesc('id')->first();
+        if ($allowed) {
+            abort_if($this->n->table('marketing_choices')->where(['phone' => self::phone($phone), 'allowed' => 0])->exists(), 409, 'Descadastro protegido.');
+        }
         $this->n->add('marketing_choices', ['id' => 1 + $this->n->table('marketing_choices')->max('id'), 'phone' => self::phone($phone),
             'allowed' => (int) $allowed, 'source' => $source, 'actor' => $actor, 'changed' => Nexo::now()]);
     }
 
-    public function audience(string $service)
+    public function audience(string $service, ?string $contact = null, ?array $ids = null, ?int $page = null, string $query = '')
     {
-        $choices = $this->n->table('marketing_choices')->orderBy('id')->get()->keyBy('phone');
-        $interests = $this->n->table('estate_interests')->get()->groupBy('contact');
+        if ($ids !== null && count($ids) > 900) {
+            $out = collect();
+            foreach (array_chunk(array_unique($ids), 900) as $block) {
+                $out = $out->union($this->audience($service, null, $block));
+            }
 
-        return $this->n->table('contacts')->whereNull('cliente_id')->whereRaw('COALESCE(carteira_setor,setor_id)=?', [$service])
-            ->get()->filter(fn ($p) => preg_match('/^\d{10,15}$/D', $p->phone))->map(function ($p) use ($choices, $interests) {
-                $choice = $choices->get(self::phone($p->phone));
+            return $out;
+        }
+        $people = $this->n->table('contacts')->whereNull('cliente_id')->whereRaw('COALESCE(carteira_setor,setor_id)=?', [$service])
+            ->when($contact !== null, fn ($q) => $q->where('id', $contact))
+            ->when($ids !== null, fn ($q) => $q->whereIn('id', $ids))
+            ->when($query !== '', fn ($q) => $q->where(function ($f) use ($query) {
+                $s = '%'.$query.'%';
+                $f->where('name', 'like', $s)->orWhere('phone', 'like', $s)->orWhere('origin_source', 'like', $s)->orWhere('stage', 'like', $s)->orWhereRaw('CAST(code AS VARCHAR(30)) = ?', [$query]);
+            }))
+            ->when($page !== null, fn ($q) => $q->whereRaw("phone NOT LIKE '%[^0-9]%' AND LEN(phone) BETWEEN 10 AND 15")->orderBy('code')->offset(($page - 1) * 100)->limit(101))
+            ->get()->filter(fn ($p) => preg_match('/^\d{10,15}$/D', $p->phone));
+        if ($people->isEmpty()) {
+            return collect();
+        }
+        $choices = $this->n->table('marketing_choices')
+            ->when($people->count() <= 900, fn ($q) => $q->whereIn('phone', $people->map(fn ($p) => self::phone($p->phone))->all()))
+            ->orderBy('id')->get();
+        $choices = $choices->where('allowed', 0)->keyBy('phone')->union($choices->keyBy('phone'));
+        $interests = $this->n->table('estate_interests')
+            ->when($people->count() <= 900, fn ($q) => $q->whereIn('contact', $people->pluck('id')))
+            ->get()->groupBy('contact');
 
-                return ['id' => $p->id, 'name' => $p->name, 'phone' => $p->phone, 'origin' => $p->origin_source, 'stage' => $p->stage,
-                    'number' => $p->wa_numero_id, 'projects' => $interests->get($p->id, collect())->pluck('project')->all(),
-                    'consent' => $choice ? ['allowed' => (int) $choice->allowed, 'changed' => $choice->changed, 'source' => $choice->source] : null];
-            })->keyBy('id');
+        return $people->map(function ($p) use ($choices, $interests) {
+            $choice = $choices->get(self::phone($p->phone));
+
+            return ['id' => $p->id, 'code' => (string) $p->code, 'name' => $p->name, 'phone' => $p->phone, 'origin' => $p->origin_source, 'stage' => $p->stage,
+                'number' => $p->wa_numero_id, 'projects' => $interests->get($p->id, collect())->pluck('project')->all(),
+                'consent' => $choice ? ['allowed' => (int) $choice->allowed, 'changed' => $choice->changed, 'source' => $choice->source] : null];
+        })->keyBy('id');
     }
 
     public function numbers()
     {
-        return $this->n->lines()->where('ativo', 1)->values()->map(function ($line) {
-            $raw = $this->n->table('itwan_meta_catalog')->where(['number' => $line->id, 'config_version' => $line->atualizado_em])->value('models');
-            $models = collect(json_decode($raw ?? '[]', true))->where('status', 'APPROVED')->where('language', 'pt_BR')
-                ->where('category', 'MARKETING')->where('simple', true)->filter(function ($m) {
-                    preg_match_all('/\{\{(\d+)\}\}/', $m['body'], $matches);
-                    foreach ($matches[1] as $i => $key) {
-                        if ((int) $key !== $i + 1) {
-                            return false;
-                        }
-                    }
+        return (new ChannelCatalog($this->n))->lines()->where('ativo', 1)->values()->map(function ($line) {
+            $catalog = $this->n->table('itwan_meta_catalog')->where(['number' => $line->id, 'config_version' => $line->atualizado_em])->first(['models', 'synced', 'phone']);
+            $all = collect(json_decode($catalog->models ?? '[]', true))->where('language', 'pt_BR')->where('category', 'MARKETING');
+            $models = $all->where('status', 'APPROVED')->where('simple', true)->filter(fn ($model) => TemplateRules::compatible($model))->values();
 
-                    return $m['body'] && ! preg_match('/[{}]/', preg_replace('/\{\{\d+\}\}/', '', $m['body']));
-                })->values();
-
-            return ['id' => $line->id, 'name' => $line->nome, 'models' => $models];
+            return ['id' => $line->id, 'name' => $line->nome, 'models' => $models,
+                'synced' => $catalog?->synced, 'official' => json_decode($catalog->phone ?? '{}', true)['name'] ?? null,
+                'rejected' => $all->where('status', 'REJECTED')->pluck('name')->values()];
         });
     }
 
-    public function template(array $d): array
+    public function template(array $d, bool $verify = true): array
     {
         $line = $this->numbers()->firstWhere('id', $d['number']);
         $m = $line ? $line['models']->firstWhere('name', $d['model']) : null;
-        abort_unless($m && $m['body'] === $d['body'] && ($m['header'] ?? '') === ($d['header'] ?? '') && ($m['buttons'] ?? []) === ($d['buttons'] ?? []), 409, 'Sincronize e confira o modelo aprovado.');
-        abort_if(! empty($m['header']) && (! filter_var($d['media'] ?? '', FILTER_VALIDATE_URL) || ! str_starts_with($d['media'], 'https://')), 422);
-        abort_unless(substr_count($m['body'], '{{') === count($d['values']) && ! in_array(null, $d['values'], true), 422);
+        abort_unless($m, 409, 'Sincronize o modelo aprovado para esta linha.');
+        $m['asset'] = TemplateRules::approved($this->n, $m, $d, $verify);
 
         return $m;
     }
@@ -74,8 +96,16 @@ final class Marketing
             && (empty($d['stage']) || $p['stage'] === $d['stage']) && (empty($d['origin']) || $p['origin'] === $d['origin']);
     }
 
+    public function openContacts(): Collection
+    {
+        $open = $this->n->table('atendimento_protocolos')->whereNull('encerrado_em')->select('contact_id');
+        $parents = $this->n->table('contacts')->whereIn('id', clone $open)->whereNotNull('cliente_id')->pluck('cliente_id');
+
+        return $open->pluck('contact_id')->concat($parents)->flip();
+    }
+
     public function open(string $id): bool
     {
-        return $this->n->table('atendimento_protocolos')->where('contact_id', $id)->whereNull('encerrado_em')->exists();
+        return $this->n->table('atendimento_protocolos')->whereNull('encerrado_em')->where(fn ($q) => $q->where('contact_id', $id)->orWhereIn('contact_id', $this->n->table('contacts')->where('cliente_id', $id)->select('id')))->exists();
     }
 }

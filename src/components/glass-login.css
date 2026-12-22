@@ -1,31 +1,265 @@
-.it-login{display:grid;place-items:center;position:relative;isolation:isolate;width:100%;height:100dvh;overflow:auto;background:#004638;font:14px "Segoe UI",system-ui,sans-serif;color:#fff;color-scheme:light}
-.it-login::before{content:"";position:fixed;inset:0;z-index:-1;background:center/cover no-repeat url(/itwan-glass.webp);filter:hue-rotate(-49deg) saturate(.92) brightness(.91)}
-.glass-card{box-sizing:border-box;width:min(404px,94%);margin:26px auto;padding:40px 55px 44px;display:flex;flex-direction:column;border-radius:27px;background:linear-gradient(135deg,#d7fff61f,#00382c47);backdrop-filter:blur(13px);border:1px solid #dbfff946;box-shadow:inset 1px 1px #ffffff1c,0 24px 65px #002f282a}
-.glass-card .corp-marca{align-self:center;background:transparent;margin-bottom:32px;filter:brightness(0) invert(1);padding:0}
-.glass-card h1{font:650 23px/1.25 "Segoe UI",system-ui,sans-serif;letter-spacing:-.6px;color:white;margin:0 0 7px}
-.glass-card label{font-size:14px;font-weight:500;margin:17px 0 7px;color:#fff}
-.glass-card input,.glass-submit,.glass-entra{border:0;box-sizing:border-box;border-radius:7px;width:100%;height:42px;background:white;color:#15302a;padding:0 13px;font:inherit}
-.glass-card :is(input,button,a):focus-visible{outline:2px solid #d2fff2;outline-offset:3px}
-.glass-card input::placeholder{color:#697d78}
-.glass-password{position:relative}
-.glass-password input{padding-right:44px}
-.glass-password button,.glass-help{background:none;border:0;cursor:pointer;color:inherit}
-.glass-password button{position:absolute;right:0;top:0;height:100%;width:42px;display:grid;place-items:center;color:#47655f}
-.glass-help{padding:0;align-self:flex-start;font:inherit;font-size:13px;margin:11px 0 21px}
-.glass-help:hover{text-decoration:underline}
-.glass-submit,.glass-entra{display:flex;align-items:center;justify-content:center;gap:10px;text-decoration:none;cursor:pointer;font-weight:600;transition:background .15s}
-.glass-submit{color:white;background:#003b32;font-size:15px}
-.glass-submit:hover{background:#002c26}
-.glass-entra:hover{background:#e9f9f3}
-.glass-or{display:flex;align-items:center;gap:12px;font-size:13px;margin:19px 0}
-.glass-or:before,.glass-or:after{content:"";flex:1;height:1px;background:#ffffff4f}
-.glass-card p,.glass-error{font-size:13px;line-height:1.45;padding:11px 13px;background:#062f2d99;border-radius:8px;margin:0 0 16px}
-.glass-error{margin:10px 0 0;background:#fff0e7;color:#872c12}
+html:has(.it-login),
+body:has(.it-login),
+#root:has(> .it-login) {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #0c2927;
+}
+.it-login {
+  position: fixed;
+  inset: 0;
+  overscroll-behavior: contain;
+  display: grid;
+  overflow: auto;
+  color: #f6fffb;
+  background: radial-gradient(ellipse at 28% 45%, #104238 0%, transparent 60%), #0c2927;
+  font:
+    14px/1.45 'Plus Jakarta Sans Variable',
+    'Segoe UI',
+    sans-serif;
+  color-scheme: dark;
+}
+.it-login * {
+  box-sizing: border-box;
+}
+.login-layout {
+  margin: auto;
+  padding: 30px 0;
+  width: min(90%, 1030px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(342px, 29vw, 392px);
+  align-items: center;
+  gap: clamp(50px, 9vw, 142px);
+}
+.login-intro {
+  container-type: inline-size;
+}
+.login-intro h1 {
+  width: fit-content;
+  text-align: left;
+  margin: 0 auto clamp(24px, 4vh, 44px);
+  font:
+    800 clamp(40px, 10cqi, 56px)/1.1 'Plus Jakarta Sans Variable',
+    'Segoe UI',
+    sans-serif;
+  color: #fff;
+  letter-spacing: -0.04em;
+}
+.login-intro h1 span {
+  display: block;
+  margin-top: 9px;
+  font-size: min(5.25cqi, 29px);
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.035em;
+  color: #80f4c7;
+  white-space: nowrap;
+}
+.login-art {
+  position: relative;
+  width: min(100%, 56vh);
+  margin-inline: auto;
+  container-type: inline-size;
+}
+.login-art > svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.login-art .corp-marca {
+  position: absolute;
+  top: 65.6%;
+  left: 28%;
+  width: 20%;
+  transform: translate(-50%, -50%) skewX(10deg) rotate(2deg);
+  filter: brightness(0) invert(1);
+  display: flex;
+  padding: 0;
+  background: none;
+}
+.login-art .corp-marca img {
+  width: 100% !important;
+}
+.glass-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 22px;
+  background: #193f39;
+  box-shadow: 0 21px 52px #02131159;
+  border: 1px solid #a1ffdc10;
+  padding: clamp(30px, 4.8vh, 48px) clamp(30px, 3vw, 42px);
+}
+.glass-card h2 {
+  font:
+    800 30px/1.25 'Plus Jakarta Sans Variable',
+    'Segoe UI',
+    sans-serif;
+  text-align: center;
+  text-transform: uppercase;
+  color: #39efac;
+  margin: 0 0 2px;
+}
+.glass-card label {
+  font-size: 14px;
+  font-weight: 550;
+  margin: 19px 0 8px;
+}
+.glass-card input {
+  display: block;
+  width: 100%;
+  height: 49px;
+  font: inherit;
+  color: white;
+  background: #30544e;
+  border: 1px solid #ffffff0a;
+  border-radius: 10px;
+  padding: 0 15px;
+  box-shadow: 0 6px 14px #061c181c;
+}
+.glass-card input::placeholder {
+  color: #c3d6d1;
+}
+.glass-card :is(input, button, a):focus-visible {
+  outline: 2px solid #67edbc;
+  outline-offset: 3px;
+}
+.glass-card button,
+.glass-card a {
+  cursor: pointer;
+  font: inherit;
+}
+.glass-card button {
+  border: 0;
+}
+.glass-password {
+  position: relative;
+}
+.glass-password input {
+  padding-right: 46px;
+}
+.glass-password button {
+  position: absolute;
+  right: 3px;
+  top: 4px;
+  width: 41px;
+  height: 41px;
+  display: grid;
+  place-items: center;
+  background: none;
+  color: #d5eae3;
+  border-radius: 8px;
+}
+.glass-card .glass-help {
+  align-self: flex-end;
+  font-size: 12px;
+  font-weight: 550;
+  padding: 0;
+  margin: 13px 0 22px;
+  background: none;
+  color: #9af3d3;
+}
+.glass-help:hover {
+  text-decoration: underline;
+}
+.glass-card p,
+.glass-error {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.glass-card p {
+  margin: -8px 0 18px;
+}
+.glass-error {
+  margin-top: 14px;
+  color: #ffe2df;
+  border-left: 3px solid #ffada2;
+  padding-left: 10px;
+}
+.glass-card .glass-submit,
+.glass-card .glass-entra {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 47px;
+  border-radius: 9px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.glass-card .glass-submit {
+  background: #25e49e;
+  color: #082f28;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  font-weight: 800;
+  font-size: 13px;
+  box-shadow: 0 8px 24px #00e8951f;
+}
+.glass-card .glass-submit:hover {
+  background: #51f1b4;
+}
+.glass-card .glass-submit:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  margin: 14px 0;
+  color: #b8d4cd;
+}
+.login-divider::before,
+.login-divider::after {
+  content: '';
+  height: 1px;
+  background: #ffffff26;
+  flex: 1;
+}
+.glass-card .glass-entra {
+  background: #f7fcfa;
+  color: #153c32;
+  font-size: 13px;
+}
+.glass-card .glass-entra:disabled {
+  background: #ffffff10;
+  color: #ccded9;
+  border: 1px solid #ffffff38;
+  cursor: not-allowed;
+}
+.glass-card #microsoft-info {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 12px;
+  color: #bfd6d0;
+}
+.glass-card .glass-entra:enabled:hover {
+  background: #d3f4e7;
+}
+@media (max-width: 800px) {
+  .login-layout {
+    display: flex;
+    flex-direction: column;
+    width: min(90%, 390px);
+    gap: 24px;
+  }
+  .login-intro,
+  .glass-card {
+    width: 100%;
+  }
+  .login-intro h1 {
+    margin: 0 auto;
+    font-size: 36px;
+  }
+  .login-art {
+    display: none;
+  }
+}
 
-.it-login .glass-card{width:min(790px,94%);display:grid;grid-template-columns:1fr 1fr;gap:32px;padding:clamp(18px,5vh,44px) 42px;margin:10px auto}
-.glass-local,.glass-company{display:flex;flex-direction:column;justify-content:center}
-.glass-company{padding-left:32px;border-left:1px solid #ffffff47;text-align:center;gap:12px}
-.glass-company strong{font-size:20px}
-.glass-company .glass-entra{margin-top:14px}
-.glass-local h1{font-size:28px;letter-spacing:1px}
-@media(max-width:700px){.it-login .glass-card{grid-template-columns:1fr;padding:24px;gap:16px}.glass-company{border:0;padding:0}.glass-company :is(span,strong,.corp-marca){display:none}}
+/* Edge oferece outro controle nativo quando a senha é digitada. */
+#login-password::-ms-reveal { display:none; width:0; height:0 }
+#login-password::-ms-clear { display:none; width:0; height:0 }
+.glass-password button:focus-visible { outline:2px solid #7ef4c6; outline-offset:2px }

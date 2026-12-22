@@ -2,7 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Services\Dialogflow;
 use App\Services\Nexo;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -83,7 +87,7 @@ class NexoNativeTest extends TestCase
         $this->postJson('/api/admin/company/services', ['unit' => 'uni'])->assertOk();
         $this->getJson('/api/admin/leal/flow')->assertOk()->assertJsonPath('ready', false);
         $this->postJson('/api/admin/leal/dialogflow', ['enabled' => true, 'project' => 'nexo-test'])->assertUnprocessable();
-        $this->getJson('/api/admin/operations')->assertOk()->assertJsonCount(3, 'queues');
+        $this->getJson('/api/admin/operations')->assertOk()->assertJsonCount(4, 'queues')->assertJsonFragment(['name' => 'Mídias']);
         $this->postJson('/api/admin/leal', ['enabled' => true, 'days' => [1, 2, 3, 4, 5]])->assertOk();
         $args = ['channel' => 'WhatsApp', 'day' => 1, 'time' => '18:00', 'text' => 'boleto'];
         $this->postJson('/api/admin/leal/test', $args)->assertOk()->assertJsonPath('service', 'Relacionamento')->assertJsonPath('open', false);
@@ -143,5 +147,78 @@ class NexoNativeTest extends TestCase
         $this->get('/api/auth/microsoft')->assertRedirect()->assertSessionHas('nexo_oidc');
         $this->get('/api/auth/microsoft/callback?code=fake&state=invalid')->assertRedirect('/?acesso=negado')
             ->assertSessionMissing('nexo_user')->assertSessionMissing('nexo_oidc');
+    }
+
+    public function test_scoped_connector_retry_and_contract(): void
+    {
+        $this->fixture();
+        $this->withSession(['nexo_user' => 'user']);
+        $n = new Nexo('uni');
+        $n->add('wa_setores', ['id' => 's', 'nome' => 'SDR']);
+        $n->save('itwan_connectors', [['id' => 'x', 'name' => 'CV', 'type' => 'cvcrm', 'ref' => 'https://example.cvcrm.com.br', 'service' => 's']]);
+        $keys = ['ITWAN_CVCRM_X_TENANT' => 'example', 'ITWAN_CVCRM_X_EMAIL' => 'example@example.invalid', 'ITWAN_CVCRM_X_TOKEN' => 'synthetic-private'];
+        $body = ['connector' => 'x', 'unit' => 'uni', 'page' => 1];
+        $url = '/api/admin/company/preview';
+        Http::preventStrayRequests();
+        config(['nexo.credentials' => ['units' => ['other' => ['services' => ['s' => $keys]]]]]);
+        $this->postJson($url, $body)->assertStatus(409);
+        Http::assertNothingSent();
+        config(['nexo.credentials' => ['units' => ['uni' => ['services' => ['s' => $keys]]]]]);
+        $i = 0;
+        Http::fake(function ($r) use (&$i) {
+            $this->assertTrue($r->hasHeader('token', 'synthetic-private'));
+            $this->assertStringStartsWith('https://example.cvcrm.com.br/api/v1/cvdw/leads?', $r->url());
+
+            return match (++$i) {
+                1 => throw new ConnectionException('synthetic-private'),
+                2 => Http::response(['dados' => [['idlead' => 12, 'nome' => 'Teste', 'telefone' => '91999999999']]]),
+                3 => Http::response(['error' => 'synthetic-private'], 401),
+                default => Http::response([], 503),
+            };
+        });
+        $data = $this->postJson($url, $body)->assertOk()->assertDontSee('synthetic-private')->json();
+        $this->postJson('/api/admin/company/import', $body + $data)->assertOk()->assertJsonPath('created', 1);
+        $this->assertSame('s', $n->table('contacts')->value('setor_id'));
+        $this->postJson($url, $body)->assertStatus(502)->assertDontSee('synthetic-private');
+        $this->assertSame(3, $i);
+        $this->postJson($url, $body)->assertStatus(502);
+        $this->assertSame(5, $i);
+    }
+
+    public function test_service_dialogflow_timeout_is_not_replayed(): void
+    {
+        $this->fixture();
+        $this->withSession(['nexo_user' => 'user']);
+        $n = new Nexo('uni');
+        $n->add('wa_setores', ['id' => 's', 'nome' => 'SDR']);
+        $file = tempnam(sys_get_temp_dir(), 'nxdf');
+        try {
+            file_put_contents($file, json_encode(['type' => 'service_account', 'project_id' => 'synthetic', 'client_email' => 'bot@example.invalid', 'private_key' => 'not-a-key']));
+            config(['nexo.dialogflow' => ['uni' => ['s' => $file]]]);
+            $args = ['unit' => 'uni', 'enabled' => true, 'service' => 's', 'project' => 'synthetic'];
+            $this->postJson('/api/admin/leal/dialogflow', $args)->assertOk()->assertJsonPath('ready', true)->assertDontSee('not-a-key');
+            $this->postJson('/api/admin/leal/dialogflow', ['service' => 'unknown'] + $args)->assertStatus(422);
+            $this->postJson('/api/admin/leal/dialogflow', ['project' => 'wrong'] + $args)->assertStatus(422);
+            $cache = 'df:'.hash('sha256', 'uni|s|bot@example.invalidnot-a-key');
+            Cache::put($cache, Crypt::encryptString('fake-token'), 60);
+            $i = 0;
+            Http::preventStrayRequests();
+            Http::fake(function ($r) use (&$i) {
+                $i++;
+                if ($i === 2) {
+                    throw new ConnectionException('fake-token');
+                }
+
+                return Http::response(['queryResult' => ['intentDetectionConfidence' => 0.9, 'intent' => ['displayName' => 'Comercial']]]);
+            });
+            $df = new Dialogflow;
+            $this->assertNull($df->intent($n, 'a', 'Teste'));
+            $this->assertSame('comercial', $df->intent($n, 'a', 'Teste', 's'));
+            Http::assertSent(fn ($r) => $r->hasHeader('Authorization', 'Bearer fake-token') && str_contains($r->url(), '/projects/synthetic/') && $r['queryInput']['text']['languageCode'] === 'pt-BR');
+            $this->assertNull($df->intent($n, 'a', 'Teste', 's'));
+            $this->assertSame(2, $i);
+        } finally {
+            unlink($file);
+        }
     }
 }

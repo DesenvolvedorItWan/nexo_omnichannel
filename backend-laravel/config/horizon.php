@@ -99,6 +99,7 @@ return [
 
     'waits' => [
         'redis:default' => 60,
+        'redis:media' => 60, 'redis:campaigns' => 120, 'redis:replies' => 30,
     ],
 
     /*
@@ -200,6 +201,7 @@ return [
     'defaults' => [],
     'environments' => [
         '*' => [
+            'midias' => ['connection' => 'redis', 'queue' => ['media'], 'balance' => 'auto', 'minProcesses' => 1, 'maxProcesses' => 2, 'tries' => 1, 'timeout' => 45],
             'atendimento' => ['connection' => 'redis', 'queue' => ['replies'], 'balance' => 'auto', 'minProcesses' => 1, 'maxProcesses' => 4, 'tries' => 1, 'timeout' => 45],
             'marketing' => ['connection' => 'redis', 'queue' => ['campaigns'], 'balance' => 'auto', 'minProcesses' => 1, 'maxProcesses' => 2, 'tries' => 1, 'timeout' => 50],
             'sistema' => ['connection' => 'redis', 'queue' => ['default'], 'balance' => 'simple', 'maxProcesses' => 1, 'tries' => 2, 'timeout' => 60],

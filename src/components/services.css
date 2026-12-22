@@ -37,3 +37,9 @@
 .nx-services p[role=status]{color:var(--corp-focus);background:var(--acao-suave)}
 .nx-services .nx-confirm strong{margin-right:auto}
 @media(max-height:650px){.app-shell .it-desk.nx-services>section{max-height:none}}
+
+.app-shell .it-desk.nx-services .nx-tabs{height:auto;max-height:none;overflow:visible;flex-flow:row wrap;gap:2px;padding:4px 12px}
+.app-shell .it-desk.nx-services .nx-tabs button{flex:0 0 auto;width:auto;max-width:100%;white-space:normal;height:auto;min-height:40px;padding:9px 10px}
+.app-shell .it-desk.nx-services>section{min-width:0;overflow:auto}
+.nx-services td small{display:block;white-space:nowrap}
+.nx-services .it-table td small.nx-breach{color:#a83918;font-weight:600}

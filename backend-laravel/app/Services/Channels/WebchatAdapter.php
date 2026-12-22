@@ -2,14 +2,18 @@
 
 namespace App\Services\Channels;
 
+use App\Services\Inbox;
+use App\Services\Media;
 use App\Services\Nexo;
+use App\Services\Realtime;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 final class WebchatAdapter implements ChannelAdapter
 {
     public function capabilities(): array
     {
-        return ['text', 'image', 'attachments', 'polling'];
+        return ['text', 'image', 'attachments', 'realtime', 'polling'];
     }
 
     public function ready(Channel $channel): bool
@@ -17,36 +21,98 @@ final class WebchatAdapter implements ChannelAdapter
         return str_starts_with($channel->settings['ref'] ?? '', 'https://');
     }
 
+    public function cors(Channel $channel, Request $request): array
+    {
+        if (! $channel->active() || ! $this->ready($channel) || rtrim($channel->settings['ref'], '/') !== $request->header('Origin')) {
+            return [];
+        }
+
+        return ['Access-Control-Allow-Origin' => $request->header('Origin'), 'Access-Control-Allow-Headers' => 'Content-Type', 'Access-Control-Allow-Methods' => 'POST, OPTIONS', 'Vary' => 'Origin', 'Cache-Control' => 'no-store'];
+    }
+
     public function verifyWebhook(Channel $channel, Request $request): void
     {
-        abort_unless($channel->active() && $this->ready($channel)
-            && rtrim($channel->settings['ref'], '/') === $request->header('Origin'), 403);
+        $headers = $this->cors($channel, $request);
+        $request->attributes->set('webchat_cors', $headers);
+        abort_unless($headers, 403);
     }
 
     public function normalize(Channel $channel, array $payload): iterable
     {
-        if (empty($payload['text']) && empty($payload['file'])) {
+        if (($payload['text'] ?? '') === '' && empty($payload['file'])) {
             return;
         }
         abort_unless(isset($payload['event']), 422);
         $meta = [];
         if (! empty($payload['file'])) {
-            abort_unless(preg_match('/^data:image\/(png|jpeg|webp);base64,/', $payload['file'], $match), 422);
-            $bytes = base64_decode(substr($payload['file'], strlen($match[0])), true);
-            abort_unless($bytes && strlen($bytes) <= 3145728 && (@getimagesizefromstring($bytes)['mime'] ?? null) === 'image/'.$match[1], 422);
+            abort_unless(strlen($payload['file']) <= 4194400 && preg_match('~^data:[^,]{1,90};base64,~', $payload['file'], $prefix) && strlen(substr($payload['file'], strlen($prefix[0]))) <= 4194304, 422);
             $meta['imageUrl'] = $payload['file'];
+            $meta['uploadName'] = $payload['filename'] ?? 'webchat';
         }
-        yield [hash('sha256', $payload['session']), $payload['event'], $payload['text'] ?? 'Imagem', $payload['name'] ?? '', $meta];
+        yield new InboundMessage($channel, hash('sha256', $payload['session']), $payload['event'], ($payload['text'] ?? '') ?: '[Anexo]', $payload['name'] ?? '', $meta);
     }
 
-    public function send(Nexo $n, Channel $channel, object $contact, object $message, array $meta): string
+    public function send(Nexo $n, OutboundMessage $message): string
     {
-        abort_unless($n->unit === $channel->scope && $channel->active() && $n->table('nx_social')
-            ->where(['contact' => $contact->id, 'connector' => $channel->id, 'source' => $channel->settings['ref']])->exists(), 409);
-        $n->add('messages', ['id' => $message->id, 'protocolo_id' => $message->protocolo_id, 'contact_id' => $contact->id,
-            'sender' => $message->sender, 'body' => $message->body, 'agent_name' => $message->agent_name,
-            'meta_json' => json_encode($meta, JSON_THROW_ON_ERROR), 'created_at' => $message->created_at]);
+        $channel = $message->channel;
+        $row = $message->row;
+        abort_unless($row && $channel->type === 'webchat' && $n->unit === $channel->scope && $channel->active() &&
+            $n->table('nx_social')->where(['contact' => $row->contact_id, 'connector' => $channel->id, 'remote' => $message->recipient, 'source' => $channel->settings['ref']])->exists(), 409);
+        abort_unless(($row->channel_binding ?? null) === ChannelOrigin::fields($channel, $message->recipient)['channel_binding'], 409);
+        $n->add('messages', (array) $row);
+        Realtime::visitorChanged($row->channel_binding);
 
-        return $message->id;
+        return $row->id;
+    }
+
+    public function receive(Nexo $n, Request $r, ?string $connector = null)
+    {
+        $catalog = new ChannelCatalog($n);
+        $channel = $catalog->find('webchat', $connector);
+        abort_unless($channel, 403);
+        $catalog->verify($channel, $r);
+        $headers = $r->attributes->get('webchat_cors');
+        if ($r->isMethod('OPTIONS')) {
+            return response('', 204, $headers);
+        }
+        $v = $r->validate(['session' => 'required|string|regex:/^[a-f0-9]{64}$/D', 'socket_id' => 'nullable|string|max:64|regex:/^\d+\.\d+$/D', 'anchor' => 'nullable|string|max:148', 'event' => 'nullable|uuid', 'name' => 'nullable|string|max:80', 'cursor' => 'nullable|integer|min:0', 'text' => 'nullable|string|max:3000', 'filename' => 'nullable|string|max:255', 'file' => 'nullable|string|max:4250000']);
+        $remote = hash('sha256', $v['session']);
+        $binding = ChannelOrigin::fields($channel, $remote)['channel_binding'];
+        if (isset($v['socket_id'])) {
+            return response()->json(Realtime::visitorTicket($binding, $v['socket_id']), 200, $headers);
+        }
+        foreach ($channel->adapter->normalize($channel, $v) as $incoming) {
+            (new Inbox($n))->accept($incoming);
+            $catalog->record($channel, 'last_webhook_at');
+        }
+        $contact = $n->table('nx_social')->where(['remote' => $remote, 'connector' => $connector, 'source' => $channel->settings['ref']])->value('contact');
+        $cursor = (int) ($v['cursor'] ?? 0);
+        $messages = collect();
+        $reset = false;
+        if ($contact) {
+            $json = DB::connection()->getQueryGrammar()->wrap('m.meta_json');
+            $valid = "CASE WHEN ISJSON($json) = 1 THEN $json ELSE N'{}' END";
+            $history = MessageScope::history($n, $contact)
+                ->where(fn ($q) => $q->where(fn ($bound) => $bound->where('p.channel_binding', $binding)->where('p.channel_id', $channel->id)->where('p.channel_type', 'webchat'))
+                    ->orWhere(fn ($legacy) => $legacy->whereNull('p.channel_binding')->whereNull('p.channel_id')->whereNull('p.channel_type')->whereNull('m.channel_id')
+                        ->whereRaw("LOWER(JSON_VALUE($valid, '$.canal')) = 'webchat'")
+                        ->whereRaw("COALESCE(JSON_VALUE($valid, '$.numeroId'), ?) COLLATE Latin1_General_100_BIN2 = ?", [$channel->id, $channel->id])))
+                ->whereIn('m.sender', ['human', 'client', 'ai', 'bot'])
+                ->orderBy('m.created_at')->orderByRaw("CASE WHEN sender='client' THEN 0 ELSE 1 END")->orderBy('m.id');
+            if ($cursor > 0 && isset($v['anchor']) && (clone $history)->offset($cursor - 1)->first()?->id !== $v['anchor']) {
+                $reset = true;
+                $cursor = 0;
+            }
+            $rows = $history->offset($cursor)->limit(21)->get();
+            $messages = $rows->take(20)->map(function ($row, $i) use ($cursor, $n) {
+                $meta = Media::present($n, $row, json_decode($row->meta_json, true) ?? []);
+
+                return ['id' => $row->id, 'at' => $row->created_at, 'status' => $row->delivery_status, 'channel_id' => $row->channel_id, 'file' => $meta['fileUrl'] ?? null, 'mediaStatus' => $meta['files'][0]['status'] ?? null, 'kind' => $meta['kind'] ?? null, 'seq' => $cursor + $i + 1, 'sender' => $row->sender, 'body' => $row->body, 'image' => $meta['imageUrl'] ?? null];
+            });
+        }
+        $more = isset($rows) && $rows->count() > 20;
+        $realtime = Realtime::visitorTicket($binding);
+
+        return response()->json(compact('messages', 'reset', 'more', 'realtime'), 200, $headers);
     }
 }

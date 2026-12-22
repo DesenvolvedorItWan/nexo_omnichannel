@@ -1,15 +1,20 @@
+import {Pencil} from 'lucide-react'
+import {CampaignRecipients} from './CampaignRecipients'
+import {WhatsAppPreview,type Sample} from './WhatsAppPreview'
+import {TemplateUpload} from './TemplateUpload'
 import {CompanySelect} from './CompanySelect'
 import {csv} from './AdminReports'
-import {DeskHeading, EmptyPanel} from './WorkspaceParts'
+import {IconAction,DeskHeading, EmptyPanel} from './WorkspaceParts'
 import {useEffect,useRef,useState} from 'react'
 import {ArrowLeft,Megaphone,Plus,RefreshCw,Save} from 'lucide-react'
 import './campaigns.css'
 
-type Person={stage?:string;id:string;name:string;phone:string;origin?:string;number?:string;projects:string[];consent:null|{allowed:number;source:string;changed:string}}
-type Model={header?:string;name:string;body:string;buttons:string[]}
-type Draft={copies?:Record<string,number>;names?:Record<string,string>,file?:string,byCode?:boolean,duplicate?:string,updateName?:boolean,shift?:string;campaign?:string;skipOpen?:boolean;notify?:boolean;exportLog?:boolean;personalized?:boolean;header?:string;media?:string;origin?:string;stage?:string;projectName?:string;title:string;kind:string;number:string;project:string;date:string;model:string;values:string[];body:string;buttons:string[];targets:{id:string;copies:number;skipped:boolean;statuses:string[];reply?:string}[]}
-type Batch={service:string;contacts:number;planned:number;ended?:string,changed:string;answered:number;id:string;total:number;revision:number;state:string;title:string;draft:Draft;counts:{status:string;total:number}[]}
-type Data={dispatch?:boolean;company?:string;shifts:{id:string,name:string}[];campaigns:{id:string,name:string,description:string}[];unit:string;service:string;services:{id:string;nome:string;active:boolean}[];numbers:{id:string;name:string;models:Model[]}[];projects:{id:string;name:string}[];people:Person[];batches:Batch[]}
+export type Person={code:string;stage?:string;id:string;name:string;phone:string;origin?:string;number?:string;projects:string[];consent:null|{allowed:number;source:string;changed:string}}
+type Model={status:string;language:string;category:string;simple:boolean;header?:string;footer?:string;name:string;body:string;buttons:string[]}
+type Draft={columns?:Record<string,Record<string,string>>;mapping?:string[];import?:string;copies?:Record<string,number>;names?:Record<string,string>,file?:string,byCode?:boolean,duplicate?:string,updateName?:boolean,shift?:string;campaign?:string;skipOpen?:boolean;notify?:boolean;exportLog?:boolean;personalized?:boolean;header?:string;footer?:string;media?:string;origin?:string;stage?:string;projectName?:string;title:string;kind:string;number:string;project:string;date:string;model:string;values:string[];body:string;buttons:string[];targets:{id:string;copies:number;skipped:boolean;statuses:string[];reply?:string}[]}
+type Funnel={sent:number;delivered:number;read:number;responses:number;answeredSends:number;opened:number;active:number;closed:number;responseRate:number|null;conversionRate:number|null;outcomes:{name:string;total:number}[]}
+type Batch={funnel:Funnel;service:string;contacts:number;planned:number;ended?:string,changed:string;answered:number;id:string;total:number;revision:number;state:string;title:string;draft:Draft;counts:{status:string;total:number}[]}
+type Data={limit?:number;more?:boolean;connectors?:{id:string;type:string;name?:string}[];attribution?:{attributed:number;unattributed:number;opened:number;closed:number;rate:number|null;reasons:Record<string,number>};dispatch?:boolean;company?:string;shifts:{id:string,name:string}[];campaigns:{id:string,name:string,description:string}[];unit:string;service:string;services:{id:string;nome:string;active:boolean}[];numbers:{id:string;name:string;official?:string;synced?:string;rejected?:string[];models:Model[]}[];projects:{id:string;name:string}[];people:Person[];batches:Batch[]}
 const empty:Draft={exportLog:true,duplicate:'keep',title:'',kind:'Divulgação',number:'',project:'',date:'',model:'',body:'',buttons:[],values:[],targets:[]}
 const when=(s:string)=>s?new Date(s).toLocaleString('pt-BR',{timeZone:'America/Belem',dateStyle:'short',timeStyle:'short'}):'Sem data'
 const local=(s:string)=>s?new Date(Date.parse(s)-3*3600000).toISOString().slice(0,16):''
@@ -19,6 +24,8 @@ const fields=new Map([['{primeiro_nome}','Primeiro nome'],['{nome}','Nome comple
 function render(d:Draft,p:Person|undefined,project?:string){
  const name=(p&&d.updateName&&d.names?.[p.id]||p?.name)?.trim().replace(/\s+/g,' ')||''
  return d.body.replace(/\{\{(\d+)\}\}/g,(m,n)=>{
+  const column=d.mapping?.[Number(n)-1]
+  if(column)return p&&d.columns?.[p.id]?.[column]||'«'+column+'»'
   const value=d.values[Number(n)-1]
   if(d.personalized===false)return value||m
   if(value==='{nome}')return name||'«nome»'
@@ -29,13 +36,23 @@ function render(d:Draft,p:Person|undefined,project?:string){
 }
 function Results({batch:b}:{batch:Batch}){
  const sum=(...states:string[])=>b.counts.reduce((s,c)=>s+(states.includes(c.status)?c.total:0),0)
- const metrics:[string,number][]=[['Entregues',sum('Entregue','Lida')],['Lidas',sum('Lida')],['Respostas',b.answered],['Falhas',sum('Falhou','recusado','erro')]]
- return <div className="cm-results">{metrics.map(([label,n])=><div key={label}>{label}<b>{n} <small>{b.total?Math.round(1000*n/b.total)/10:0}%</small></b></div>)}</div>
+ const f=b.funnel
+ const metrics:[string,number][]=[['Enviadas',f.sent],['Entregues',f.delivered],['Lidas',f.read],['Respostas atribuídas',f.responses],['Atendimentos iniciados',f.opened],['Em aberto',f.active],['Encerrados',f.closed],['Falhas',sum('Falhou','recusado','erro')]]
+ return <><div className="cm-results">{metrics.map(([label,n])=><div key={label}>{label}<b>{n}</b></div>)}</div>
+ <p>{f.answeredSends} envios com resposta · Taxa de resposta {percent(f.responseRate)} · Conversão em atendimento {percent(f.conversionRate)}</p>
+ {f.outcomes.map(item=><span key={item.name}>{item.name} · {item.total} </span>)}</>
+}
+function percent(rate:number|null){return rate===null?'—':rate.toLocaleString('pt-BR')+'%'}
+function Attribution({a}:{a:NonNullable<Data['attribution']>}){
+ const labels:Record<string,string>={unsupported:'Evento sem resposta reconhecida',organic:'Sem disparo elegível',missing_context:'Sem referência ao HSM',ambiguous:'Ambígua',outside_window:'Fora da janela',unknown_context:'Referência sem correspondência',invalid_time:'Horário inválido',referral:'Anúncio',template_mismatch:'Modelo divergente',unconfirmed:'Envio não confirmado'}
+ return <details className="cm-legend"><summary>WhatsApp da unidade · {a.attributed} mensagens atribuídas · {a.unattributed} sem atribuição · Taxa {percent(a.rate)}</summary>
+ <p>Todos os serviços desde a implantação, independentemente dos filtros. Sem campanha de origem, {a.opened} atendimentos iniciados e {a.closed} encerrados.</p>
+ {Object.entries(a.reasons).map(([k,v])=><div key={k}>{labels[k]||k} · {v}</div>)}</details>
 }
 async function api(url:string,body?:object){
  const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'})
  const j=await r.json().catch(()=>null)
- if(!r.ok||!j)throw Error(j?.error||'Não foi possível consultar as campanhas.')
+ if(!r.ok||!j)throw Error(j?.message||j?.error||'Não foi possível consultar as campanhas.')
  return j
 }
 
@@ -82,9 +99,9 @@ function CampaignCatalog({company}:{company:string}){
    <label className="cm-wide">Descrição<textarea rows={4} maxLength={2000} name="description" defaultValue={editing.description}/></label>
    <div className="it-actions"><button type="button" disabled={busy} onClick={()=>{edit(undefined);warn('')}}>Cancelar</button><button className="primary" disabled={!data||busy}><Save size={15}/>Salvar campanha</button></div>
   </form>:<>
-   <div className="it-tools"><input type="search" value={q} placeholder="Buscar campanha" aria-label="Buscar campanha" onChange={e=>search(e.target.value)}/><CompanySelect/><span>{rows.length} campanha(s)</span></div>
+   <div className="it-tools"><input type="search" value={q} placeholder="Buscar campanha" aria-label="Buscar campanha" onChange={e=>{search(e.target.value)}}/><CompanySelect/><span>{rows.length} campanha(s)</span></div>
    {!data&&!error?<p>Carregando campanhas…</p>:rows.length?<div className="it-table"><table><thead><tr><th>Campanha</th><th>Conta</th><th>Descrição</th><th>Ações</th></tr></thead>
-    <tbody>{rows.map(c=><tr key={c.id}><td>{c.name}</td><td>{data?.company||company}</td><td className="cm-description">{c.description||'—'}</td><td><div className="it-actions"><button onClick={()=>{edit(c);tell('');warn('')}}>Editar</button><button onClick={()=>{schedule(c.id);tell('')}}>Agendar disparo HSM</button></div></td></tr>)}</tbody>
+    <tbody>{rows.map(c=><tr key={c.id}><td>{c.name}</td><td>{data?.company||company}</td><td className="cm-description">{c.description||'—'}</td><td><div className="it-actions"><IconAction icon={Pencil} label={'Editar '+c.name} onClick={()=>{edit(c);tell('');warn('')}}/><button onClick={()=>{schedule(c.id);tell('')}}>Agendar disparo HSM</button></div></td></tr>)}</tbody>
    </table></div>:<EmptyPanel icon={Megaphone} title="Nenhuma campanha encontrada">{q?'Revise a busca.':'Cadastre uma campanha para vincular seus disparos.'}</EmptyPanel>}
   </>}
  </section></div>
@@ -96,12 +113,16 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
  const [data,set]=useState<Data>(),[service,select]=useState(''),[version,refresh]=useState(0)
  const [error,warn]=useState(''),[message,tell]=useState(''),[busy,lock]=useState(false)
  const [screen,show]=useState<'list'|'edit'|'review'|'people'>(initial?'edit':'list')
+ const [catalogError,failedCatalog]=useState(false)
+ const [fileSample,asset]=useState<Sample>(),[issue,alertModel]=useState('')
  const [draft,change]=useState<Draft>({...empty,campaign:initial}),[batch,choose]=useState<Batch>()
  const [sample,preview]=useState(''),[target,loadTarget]=useState('')
  const [ids,mark]=useState<string[]>([]),[q,search]=useState(''),[person,focus]=useState<Person>()
  const [pending,confirmAction]=useState<Pending>(),[filter,filterBy]=useState(''),[status,setStatus]=useState(''),[group,groupBy]=useState(''),[term,find]=useState('')
  const [seen,dismiss]=useState<string[]>([])
- const [importError,failImport]=useState(false)
+ const [page,go]=useState(1),[directory,listPage]=useState<Person[]>(),[more,nextPage]=useState(false)
+ const limit=data?.limit||5000
+ const columnOptions=[...new Set(Object.values(draft.columns||{}).flatMap(row=>Object.keys(row)))]
  const [importing,reading]=useState(false)
  const area=useRef<HTMLDivElement>(null)
  const jump=()=>{area.current?.scrollTo({top:0});area.current?.querySelector('header')?.scrollIntoView({block:'nearest'})}
@@ -131,7 +152,8 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
   return ()=>{live=false;clearInterval(timer)}
  },[endpoint,target,version,screen])
  function back(){
-  set(undefined);show('list');failImport(false);preview('');focus(undefined);warn('');tell('');search('');choose(undefined);confirmAction(undefined);loadTarget('');mark([]);jump()
+  listPage(undefined);go(1);failedCatalog(false);asset(undefined);alertModel('')
+  set(undefined);show('list');preview('');focus(undefined);warn('');tell('');search('');choose(undefined);confirmAction(undefined);loadTarget('');mark([]);jump()
  }
  function start(b?:Batch,review=false){
   back();select(b?.service||filter);loadTarget(b?.id||'');change({...empty,campaign:group});show(review?'review':'edit')
@@ -141,7 +163,7 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
   lock(true);warn('');tell('')
   try{
    const result=await api(url,{action,service:item?.service||data.service,unit:data.unit,id:item?.id,revision:item?.revision,...body})
-   if(action==='consent')focus(undefined)
+   if(action==='consent'||action==='mergeAudience'){focus(undefined);listPage(undefined);go(1)}
    else if(action==='reopen')start(item)
    else if(action==='save'){
     set(undefined);select(data.service);loadTarget(result.id);show('review');jump()
@@ -159,61 +181,61 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
    const result=await api(endpoint+'&export='+encodeURIComponent(batch.id))
    if(result.unit!==data.unit)throw Error('A conta mudou. Atualize a página.')
    if(!result.rows.length){tell('Nenhum protocolo associado a uma resposta direta neste serviço.');jump();return}
-   csv(result.rows,Object.keys(result.rows[0]),'Atendimentos-'+batch.id)
+   const rows=result.rows.map((r:Record<string,string>)=>({Protocolo:r.protocolCode,Código:r.contactCode,Campanha:r.campaign_name,Agendamento:r.batch_name,Modelo:r.template_name,Situação:r.status,Resposta:r.created_at,Encerramento:r.encerrado_em,Resultado:r.resultado}))
+   csv(rows,Object.keys(rows[0]),'Atendimentos')
   }catch(e){warn((e as Error).message);jump()}finally{lock(false)}
  }
  const patch=(fields:Partial<Draft>)=>change(d=>({...d,...fields}))
  const channel=data?.numbers.find(n=>n.id===draft.number)
- const matching=(p:Person)=>norm([p.name,p.phone,p.origin].join(' ')).includes(norm(q))
+ const matching=(p:Person)=>norm([p.code,p.name,p.phone,p.origin].join(' ')).includes(norm(q))
+ const approved=channel?.synced?channel.models.filter(m=>m.status==='APPROVED'&&m.language==='pt_BR'&&m.category==='MARKETING'&&m.simple):[]
+ const current=approved.find(m=>m.name===draft.model)
+ const stale=!!(data&&draft.model&&(!current||current.body!==draft.body||(current.header||'NONE')!==(draft.header||'NONE')||(current.footer||'')!==(draft.footer||'')||JSON.stringify(current.buttons)!==JSON.stringify(draft.buttons)))
+ const reason=channel?.rejected?.includes(draft.model)?'Modelo rejeitado pela Meta.':'Modelo desatualizado ou indisponível nesta linha.'
+ const needsFile=!!draft.header&&draft.header!=='NONE'&&!draft.media?.startsWith('tm_')
+ useEffect(()=>{
+  if(screen!=='edit'||!stale)return
+  alertModel(reason+' Selecione outro HSM aprovado. A mídia e as variáveis anteriores foram desvinculadas.')
+  asset(undefined)
+  change(d=>({...d,model:'',mapping:[],header:'',footer:'',media:'',buttons:[],values:[]}))
+ },[screen,stale,reason])
+ useEffect(()=>{
+  if(screen!=='edit'&&screen!=='review')return
+  let live=true,revision=0
+  const refresh=()=>{
+   const request=++revision
+   void api(endpoint).then((next:Data)=>{
+    if(!live||request!==revision)return
+    if(next.unit!==data?.unit){failedCatalog(true);return}
+    failedCatalog(false)
+    set(old=>old&&old.unit===next.unit?{...old,numbers:next.numbers,dispatch:next.dispatch}:old)
+   }).catch(()=>{if(live&&request===revision)failedCatalog(true)})
+  }
+  window.addEventListener('focus',refresh)
+  return ()=>{live=false;window.removeEventListener('focus',refresh)}
+ },[screen,endpoint,data?.unit])
  const eligible=(data?.people||[]).filter(p=>(!draft.origin||p.origin===draft.origin)&&(!draft.stage||p.stage===draft.stage)&&p.consent?.allowed===1&&(!draft.project||p.projects.includes(draft.project))&&(!draft.number||!p.number||p.number===draft.number))
- const visible=eligible.filter(matching)
+ const eligibleIds=new Set(eligible.map(p=>p.id))
+ const visible=directory?directory.filter(p=>eligibleIds.has(p.id)):eligible.filter(matching).slice(0,100)
+ useEffect(()=>{
+  if(!data?.service||!['edit','people'].includes(screen))return
+  let live=true
+  const timer=setTimeout(()=>{void api(url+'?directory=1&service='+encodeURIComponent(data.service)+'&page='+page+'&q='+encodeURIComponent(q)).then(res=>{
+   if(!live||!Array.isArray(res.people))return
+   listPage(res.people);nextPage(res.more)
+   set(old=>old?{...old,people:[...new Map([...old.people.filter(p=>ids.includes(p.id)),...res.people].map(p=>[p.id,p])).values()]}:old)
+  }).catch(()=>{if(live)warn('Não foi possível atualizar os contatos.')})},350)
+  return ()=>{live=false;clearTimeout(timer)}
+ },[data?.service,screen,url,q,page,ids,version])
+ const pager=<div className="it-actions"><button type="button" disabled={page===1} onClick={()=>go(page-1)}>Página anterior</button>Página {page}<button type="button" disabled={!more} onClick={()=>go(page+1)}>Próxima página</button></div>
+
+ const missingColumn=draft.mapping?.find(k=>k&&ids.some(id=>!draft.columns?.[id]?.[k]?.trim()))
+ const clearMappings=()=>draft.values.map((value,i)=>draft.mapping?.[i]?'':value)
  const countFor=(id:string)=>draft.duplicate==='keep'?draft.copies?.[id]||1:1
  const messages=ids.reduce((n,id)=>n+countFor(id),0)
  function clearPeople(next:string[]=[]){
-  mark(next);warn('');failImport(false);patch({names:{},copies:{},file:'',updateName:false});tell('')
+  mark(next);warn('');patch({names:{},copies:{},file:'',values:clearMappings(),columns:{},mapping:[],import:undefined,updateName:false});tell('')
  }
- async function importPeople(file:File){
-  warn('');tell('');failImport(true)
-  if(file.size>1000000)return warn('O arquivo deve ter até 1 MB.')
-  if(!/\.csv$/i.test(file.name))return warn('Selecione um arquivo CSV.')
-  const key=(v:string)=>draft.byCode?v.trim():v.replace(/\D/g,'').replace(/^55(?=\d{10,11}$)/,'')
-  const options=new Map<string,Person[]>()
-  for(const p of eligible){
-   const k=key(draft.byCode?p.id:p.phone)
-   options.set(k,[...options.get(k)||[],p])
-  }
-  try{
-   reading(true)
-   const lines=(await file.text()).split(/\r?\n/).filter(x=>x.trim())
-   const selected=new Set<string>(),names:Record<string,string>={}
-   const copies:Record<string,number>={}
-   let ignored=0,total=0
-   if(/^(telefone|codigo|código|id)(;|$)/i.test(lines[0]?.replaceAll('"','').trim()||''))lines.shift()
-   for(const line of lines){
-    const row=line.match(/^(?:"((?:[^"]|"")*)"|([^;"]*))(?:;(?:"((?:[^"]|"")*)"|([^;"]*)))?;?$/)
-    if(!row)return warn('Formato inválido. Use uma coluna de identificação e uma coluna opcional de nome, separadas por ponto e vírgula.')
-    const value=(row[1]??row[2]).trim(),name=(row[3]??row[4]??'').replaceAll('""','"').trim()
-    if(!draft.byCode&&!/^[+() 0-9.-]+$/.test(value)){ignored++;continue}
-    const found=options.get(key(value))
-    if(!found||found.length!==1){ignored++;continue}
-    const p=found[0]
-    if(selected.has(p.id)&&draft.duplicate!=='keep'){
-     if(draft.duplicate==='reject')return warn('Há contatos repetidos. Corrija o arquivo e tente novamente.')
-     ignored++;continue
-    }
-    if(++total>900)return warn('O arquivo ultrapassa 900 mensagens com as repetições. Revise a lista.')
-    copies[p.id]=(copies[p.id]||0)+1
-    selected.add(p.id)
-    if(name&&draft.duplicate==='keep'&&names[p.id]&&names[p.id]!==name)return warn('Um contato repetido tem nomes diferentes. Revise o arquivo.')
-    if(name.length>120)return warn('O nome de um contato ultrapassa 120 caracteres. Revise o arquivo.')
-    if(name)names[p.id]=name
-   }
-   if(!selected.size||selected.size>900)return warn('Selecione de 1 a 900 contatos com autorização no serviço.')
-   failImport(false);mark([...selected]);patch({file:file.name,names,copies,updateName:false})
-   tell(selected.size+' contatos selecionados · '+total+' mensagens · '+ignored+' linhas ignoradas.')
-  }catch{warn('Erro na leitura do CSV. Confira a codificação UTF-8.')}finally{reading(false)}
- }
-
  const people=new Map(data?.people.map(p=>[p.id,p]))
  const recipient=people.get(ids.includes(sample)?sample:ids[0])
  const project=reviewing?draft.projectName:data?.projects.find(p=>p.id===draft.project)?.name
@@ -222,18 +244,20 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
     {!ids.length&&<option value="">Selecione o público</option>}
     {ids.map(id=><option key={id} value={id}>{people.get(id)?.name}</option>)}
    </select></label>
-   {draft.media&&/^https:\/\//i.test(draft.media)&&<a href={draft.media} target="_blank" rel="noopener noreferrer">Abrir {draft.header==='IMAGE'?'imagem':'PDF'} do convite</a>}
-   <blockquote>{render({...draft,personalized:!reviewing||!!draft.personalized},recipient,project)}{draft.buttons.length>0&&<strong>{draft.buttons.join(' · ')}</strong>}</blockquote>
+   <WhatsAppPreview admin={admin} sample={fileSample} unit={data?.unit||''} sender={channel?.official||channel?.name} model={{...draft,body:render({...draft,personalized:!reviewing||!!draft.personalized},recipient,project)}}/>
+   {catalogError&&<p role="alert">Falha ao atualizar modelos. Verifique a conexão e reabra o disparo antes de agendar.</p>}
+   {stale&&<p className="hsm-warning" role="alert">{reason} Revise o disparo antes de agendar.</p>}
+   <small>Esta prévia não gera cobrança. O envio real pode gerar tarifas da Meta por mensagem entregue. Apenas modelos aprovados e sincronizados podem ser agendados.</small>
  </div>
  const account=data?.company||company
  const active=data?.services.find(s=>s.id===data.service)?.active
  const campaignName=(b:Batch)=>data?.campaigns.find(c=>c.id===b.draft.campaign)?.name||'—'
- const filtered=(listing&&data?data.batches:[]).filter(b=>(!filter||b.service===filter)&&(!status||b.state===status)&&(!group||b.draft.campaign===group)&&norm([b.title,b.id,b.draft.model,campaignName(b)].join(' ')).includes(norm(term)))
+ const filtered=(listing&&data?data.batches:[]).filter(b=>(!filter||b.service===filter)&&(!status||b.state===status)&&(!group||b.draft.campaign===group)&&norm([b.title,b.draft.model,campaignName(b)].join(' ')).includes(norm(term)))
  const schedules=filtered.map(b=>{
   const total=(...states:string[])=>b.counts.reduce((n,c)=>n+(states.includes(c.status)?c.total:0),0)
   const sent=total('Enviada','Entregue','Lida','enviado','Enviado'),delivered=total('Entregue','Lida')
   const pct=(v:number)=>b.total?(100*v/b.total).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—'
-  return {'Cód.':b.id,'Nome agendamento':b.title,'Data inicial':when(b.draft.date),'Qtd. mensagens':b.total,'Qtde. mensagens enviadas':sent,'% Enviadas':pct(sent),'% Entregues':pct(delivered),
+  return {'Nome agendamento':b.title,'Data inicial':when(b.draft.date),'Qtd. mensagens':b.total,'Qtde. mensagens enviadas':sent,'% Enviadas':pct(sent),'% Entregues':pct(delivered),
    Conta:account,Campanha:campaignName(b),Tipo:b.draft.kind,Status:b.state,'Data encerramento':b.state==='cancelada'?when(b.changed):b.ended?when(b.ended):'—',
    Serviço:data?.services.find(s=>s.id===b.service)?.nome||'—',Notificação:b.draft.notify?'Painel':'Não',Exportar:b.draft.exportLog?'Sim':'Não',
    'Atendimento aberto':b.draft.skipOpen?'Ignorar contato':'Manter envio','Repetição de contato':repetition(b.draft.duplicate),'Atualizar contato':b.draft.updateName?'Sim':'Não',
@@ -243,7 +267,7 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
  const campaignOptions=data?.campaigns.map(c=><option key={c.id} value={c.id}>{c.name}</option>)
  const excluded=batch?.draft.targets.reduce((n,t)=>n+(t.skipped?t.copies:0),0)||0
  const missing=batch&&ids.length<batch.contacts
- const canSchedule=data?.dispatch!==false&&!!(active&&draft.campaign&&draft.date&&Date.parse(draft.date)>Date.now()&&ids.length&&!missing&&batch&&batch.planned>excluded&&draft.model&&channel?.models.some(m=>m.name===draft.model&&m.body===draft.body&&(m.header||'')===(draft.header||''))&&ids.every(id=>eligible.some(c=>c.id===id)))
+ const canSchedule=!catalogError&&(!draft.header||draft.header==='NONE'||draft.media?.startsWith('tm_'))&&data?.dispatch!==false&&!!(active&&draft.campaign&&draft.date&&Date.parse(draft.date)>Date.now()&&ids.length&&!missing&&batch&&batch.planned>excluded&&draft.model&&current&&!stale&&ids.every(id=>eligibleIds.has(id)))
  return <div ref={area} className="it-desk campaigns"><section>
   <DeskHeading icon={Megaphone} hint={listing?account+' · WhatsApp oficial':reviewing?account+' · '+(data?.services.find(s=>s.id===data.service)?.nome||''):account} title={screen==='people'?'Permissões de marketing':screen==='edit'?'Agendamento de disparo HSM':reviewing?'Revisar disparo':'Disparos agendados'}>
    {!listing?<button disabled={busy||importing} onClick={initial&&!target&&exit?exit:back}><ArrowLeft size={15}/>Voltar</button>:exit?<button onClick={exit}><ArrowLeft size={15}/>Campanhas</button>:null}
@@ -255,11 +279,11 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
    {pending&&<div className="cm-confirm" role="group" aria-label="Confirmar ação">
     <div><strong>{pending.item.title}</strong><div>{pending.prompt}</div></div>
     <button disabled={busy} onClick={()=>confirmAction(undefined)}>Voltar</button>
-    <button className={pending.action==='cancel'?'danger':'primary'} disabled={busy} onClick={()=>post(pending.action,{confirm:true,confirmCopies:pending.item.planned},pending.item)}>{pending.action==='cancel'?'Confirmar cancelamento':pending.action==='reopen'?'Retirar da fila':'Confirmar envio'}</button>
+    <button className={pending.action==='cancel'?'danger':'primary'} disabled={busy||(pending.action==='approve'&&(!canSchedule||pending.item.revision!==batch?.revision))} onClick={()=>post(pending.action,{confirm:true,confirmCopies:pending.item.planned},pending.item)}>{pending.action==='cancel'?'Confirmar cancelamento':pending.action==='reopen'?'Retirar da fila':'Confirmar envio'}</button>
    </div>}
    {listing&&<>
     <div className="it-tools">
-     <input type="search" placeholder="Nome, código ou modelo" aria-label="Buscar disparos" value={term} onChange={e=>find(e.target.value)}/>
+     <input type="search" placeholder="Nome, campanha ou modelo" aria-label="Buscar disparos" value={term} onChange={e=>find(e.target.value)}/>
      <select aria-label="Filtrar serviço" value={filter} onChange={e=>filterBy(e.target.value)}><option value="">Todos os serviços</option>{serviceOptions}</select>
      <select aria-label="Filtrar campanha" value={group} onChange={e=>groupBy(e.target.value)}><option value="">Todas as campanhas</option>{campaignOptions}</select>
      <select aria-label="Filtrar status" value={status} onChange={e=>setStatus(e.target.value)}><option value="">Todos os status</option>{['rascunho','agendada','pausada','concluída','cancelada'].map(s=><option key={s} value={s}>{s}</option>)}</select>
@@ -271,6 +295,7 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
     </div>
     {filtered.filter(b=>b.draft.notify&&b.state==='concluída'&&!seen.includes(b.id)).map(b=><div key={b.id} className="cm-notice" role="status">Processamento concluído · {b.title}<button onClick={()=>dismiss([...seen,b.id])}>Dispensar</button></div>)}
     {filtered.length>0&&<small className="cm-legend">Os percentuais usam o total de mensagens do lote. O aceite inicial da Meta aguarda confirmação de envio. Role a tabela para ver todas as colunas.</small>}
+    {data.attribution&&<Attribution a={data.attribution}/>}
     {!filtered.length?<EmptyPanel icon={Megaphone} title="Nenhum disparo encontrado">{data.batches.length?'Revise os filtros de busca.':!data.campaigns.length
        ?admin?'Em Campanhas, cadastre uma campanha para esta conta antes de agendar o primeiro disparo.':'Solicite ao administrador o cadastro de uma campanha nesta conta para preparar o primeiro disparo.'
        :admin?'Crie um agendamento e revise os destinatários antes da aprovação.':'Prepare um rascunho para aprovação do administrador.'}</EmptyPanel>:
@@ -280,17 +305,27 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
        const unstarted=queued&&b.counts.every(c=>c.status==='agendado')
        return <tr key={b.id}><td><div className="it-actions">
         <button disabled={busy} onClick={()=>start(b,true)}>{editable?'Revisar':'Detalhes'}</button>
-        {editable&&<button disabled={busy} onClick={()=>start(b)}>Editar</button>}
+        {editable&&<IconAction icon={Pencil} label={'Editar '+b.title} disabled={busy} onClick={()=>start(b)}/>}
         {admin&&unstarted&&<button disabled={busy} onClick={()=>operate('reopen','Retirar da fila para editar? O disparo exigirá nova aprovação.',b)}>Editar</button>}
         {(editable||queued)&&<button className="danger" disabled={busy} onClick={()=>operate('cancel','Cancelar este disparo? As mensagens já em processamento podem ser entregues.',b)}>Cancelar</button>}</div></td>
         {Object.entries(schedules[i]).map(([k,v])=><td key={k}>{k==='Status'?<span className={v==='agendada'||v==='concluída'?'online':'it-badge'}>{v}</span>:v}</td>)}</tr>
       })}</tbody></table></div>}
    </>}
    {screen==='people'&&<div className="it-tools"><label>Serviço<select disabled={busy} value={data.service} onChange={e=>{focus(undefined);select(e.target.value);search('');tell('');warn('')}}>{serviceOptions}</select></label></div>}
-   {screen==='people'&&<>
-    {!person?<><div className="it-tools"><input type="search" aria-label="Buscar contato" placeholder="Nome, telefone ou origem" value={q} onChange={e=>search(e.target.value)}/><span>Somente contatos autorizados entram nas campanhas. SAIR cancela a autorização.</span></div>
-    <div className="it-table"><table><thead><tr><th>Contato</th><th>Telefone</th><th>Permissão</th><th>Origem da decisão</th><th>Ação</th></tr></thead>
-     <tbody>{data.people.filter(matching).map(p=><tr key={p.id}><td>{p.name}</td><td>{p.phone}</td><td>{!p.consent?'Não registrada':p.consent.allowed?'Autorizado':'Descadastrado'}</td>
+   {screen==='people'&&<>{pager}
+    {admin&&!person&&<details><summary>Unificar cadastros duplicados</summary>
+     <form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget)
+      if(confirm('Vincular o duplicado ao principal? O histórico será mantido e o duplicado sairá das listas de campanha.'))void post('mergeAudience',{primary:f.get('primary'),alias:f.get('alias'),confirm:true})
+     }}>
+      <label>Código principal<input name="primary" required pattern="[1-9][0-9]*"/></label>
+      <label>Código duplicado<input name="alias" required pattern="[1-9][0-9]*"/></label>
+      <small>Os dois registros devem ter o mesmo telefone, linha e serviço. Esta ação fica registrada.</small>
+      <button disabled={busy}>Unificar contatos</button>
+     </form>
+    </details>}
+    {!person?<><div className="it-tools"><input type="search" aria-label="Buscar contato" placeholder="Código, nome, telefone ou origem" value={q} onChange={e=>{go(1);search(e.target.value)}}/><span>Somente contatos autorizados entram nas campanhas. SAIR cancela a autorização.</span></div>
+    <div className="it-table"><table><thead><tr><th>Código</th><th>Contato</th><th>Telefone</th><th>Permissão</th><th>Origem da decisão</th><th>Ação</th></tr></thead>
+     <tbody>{(directory||data.people.filter(matching)).map(p=><tr key={p.id}><td>{p.code}</td><td>{p.name}</td><td>{p.phone}</td><td>{!p.consent?'Não registrada':p.consent.allowed?'Autorizado':'Descadastrado'}</td>
       <td>{p.consent? p.consent.source+' · '+when(p.consent.changed):'—'}</td><td><button onClick={()=>{focus(p);tell('')}}>Registrar</button></td></tr>)}</tbody></table>
      <p className="empty">Nenhum contato encontrado.</p></div></>:
     <form onSubmit={e=>{
@@ -298,12 +333,17 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
      void post('consent',{contact:person.id,phone:person.phone,previous:person.consent?.changed,allowed:f.get('allowed')==='yes',source:f.get('source')})
     }}><h3>{person.name} · {person.phone}</h3>
      <label>Decisão do cliente<select name="allowed" required defaultValue=""><option disabled value="">Selecione</option>
-      <option value="no">Não quer receber</option>{(admin||person.consent?.allowed!==0)&&<option value="yes">Autorizou mensagens de marketing</option>}</select></label>
+      <option value="no">Não quer receber</option>{(person.consent?.allowed!==0)&&<option value="yes">Autorizou mensagens de marketing</option>}</select></label>
      <label>Origem e data da decisão<input name="source" minLength={3} maxLength={160} placeholder="Ex. formulário da visita, 12/12/2026" required/></label>
      <div className="it-actions"><button className="primary" disabled={busy}>Salvar decisão</button><button type="button" onClick={()=>focus(undefined)}>Cancelar</button></div>
     </form>}
    </>}
-   {screen==='edit'&&<form className="cm-editor" onSubmit={e=>{e.preventDefault();void post('save',{...draft,targets:undefined,ids})}}>
+   {screen==='edit'&&<form className="cm-editor" onSubmit={e=>{e.preventDefault();if(stale||needsFile||busy||importing||missingColumn)return;if(!draft.byCode){void post('save',{...draft,targets:undefined,ids,names:Object.fromEntries(ids.flatMap(id=>draft.names?.[id]?[[id,draft.names[id]]]:[])),copies:Object.fromEntries(ids.map(id=>[id,countFor(id)]))});return}
+    const codes=ids.map(id=>people.get(id)?.code)
+    if(codes.some(code=>!code))return warn('Revise os contatos do serviço.')
+    const copies=Object.fromEntries(ids.map((id,i)=>[codes[i]!,countFor(id)]))
+    const names=Object.fromEntries(ids.flatMap((id,i)=>draft.names?.[id]?[[codes[i]!,draft.names[id]]]:[]))
+    void post('save',{...draft,targets:undefined,codes,copies,names})}}>
     {!active&&<span role="alert" className="cm-wide">O serviço está inativo. É necessário um serviço ativo para salvar o agendamento.</span>}
     {missing&&<span className="cm-wide" role="alert">Há contatos fora do serviço. Ao salvar, a lista ficará restrita à seleção atual.</span>}
     <label className="cm-wide"><span>Nome do Agendamento {required}</span><input required maxLength={100} placeholder="Nome do Agendamento" value={draft.title} onChange={e=>patch({title:e.target.value})}/></label>
@@ -315,52 +355,64 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
     <label className="cm-wide"><span>Se existir atendimento aberto para o contato {required}</span><select required value={draft.skipOpen===undefined?'':draft.skipOpen?'skip':'include'} onChange={e=>patch({skipOpen:e.target.value==='skip'})}><option value="" disabled>Selecione</option><option value="include">Manter envio de mensagem</option><option value="skip">Ignorar contato na aprovação e no envio</option></select></label>
     <label className="cm-wide"><span>Se existir repetição de um contato no agendamento {required}</span><select required disabled={importing} value={draft.duplicate} onChange={e=>{if(draft.file)clearPeople();patch({duplicate:e.target.value})}}>{['keep','skip','reject'].map(rule=><option value={rule} key={rule}>{repetition(rule)}</option>)}</select></label>
     <h3>Campanha e horário</h3>
-    <label><span>Campanha {required}</span><select required value={draft.campaign||''} onChange={e=>patch({campaign:e.target.value})}><option value="">Selecione</option>{campaignOptions}</select></label>
+    <label><span>Campanha {required}</span><select required disabled={importing} value={draft.campaign||''} onChange={e=>{if(draft.import)clearPeople();patch({campaign:e.target.value})}}><option value="">Selecione</option>{campaignOptions}</select></label>
     <label>Tipo<select value={draft.kind} onChange={e=>patch({kind:e.target.value})}>{['Divulgação','Convite','Lançamento'].map(k=><option key={k}>{k}</option>)}</select></label>
     <label>Data inicial · horário de Belém<input type="datetime-local" value={local(draft.date)} onChange={e=>patch({date:iso(e.target.value)})}/></label>
     <label>Grupo de horário<select value={draft.shift||''} onChange={e=>patch({shift:e.target.value})}><option value="">Sem restrição</option>{data.shifts.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
     {draft.shift&&<small className="cm-wide">Fora do horário selecionado, a fila aguarda o próximo período disponível.</small>}
     <h3>Modelo HSM</h3>
-    <label>WhatsApp oficial<select disabled={importing} value={draft.number} onChange={e=>{clearPeople();patch({number:e.target.value,header:'',media:'',model:'',values:[],buttons:[]})}}><option value="">Definir depois</option>{data.numbers.map(n=><option value={n.id} key={n.id}>{n.name}</option>)}</select></label>
-    <label>Modelo de marketing<select disabled={!channel} value={draft.model} onChange={e=>{
-     const m=channel?.models.find(x=>x.name===e.target.value)
-     patch({header:m?.header||'',media:'',model:m?.name||'',body:m?.body||draft.body,values:Array(m?.body.match(/\{\{\d+\}\}/g)?.length||0).fill(''),buttons:m?.buttons||[]})
-    }}><option value="">Texto de rascunho</option>{channel?.models.map(m=><option key={m.name} value={m.name}>{m.name}{m.header==='IMAGE'?' · Imagem':m.header==='DOCUMENT'?' · PDF':''}</option>)}</select></label>
-    {draft.header&&<label className="cm-wide">Link HTTPS público · {draft.header==='IMAGE'?'JPG ou PNG':'PDF'}<input type="url" required maxLength={2048} value={draft.media||''} onChange={e=>patch({media:e.target.value})} placeholder="Link direto do material de divulgação"/></label>}
+    <label>WhatsApp oficial<select disabled={importing||busy} value={draft.number} onChange={e=>{clearPeople();alertModel('');asset(undefined);patch({number:e.target.value,header:'',footer:'',media:'',model:'',body:draft.model?'':draft.body,values:[],buttons:[]})}}><option value="">Definir depois</option>{data.numbers.map(n=><option value={n.id} key={n.id}>{n.name}</option>)}</select></label>
+    <label>Modelo de marketing<select disabled={!approved.length||busy||importing} value={draft.model} onChange={e=>{
+     alertModel('');asset(undefined);const m=approved.find(x=>x.name===e.target.value)
+     patch({mapping:[],header:m?.header||'',footer:m?.footer||'',media:'',model:m?.name||'',body:m?.body||draft.body,values:Array(m?.body.match(/\{\{\d+\}\}/g)?.length||0).fill(''),buttons:m?.buttons||[]})
+    }}><option value="">Texto de rascunho</option>{approved.map(m=><option key={m.name} value={m.name}>{m.name}{m.header==='IMAGE'?' · Imagem':m.header==='DOCUMENT'?' · PDF':m.header==='VIDEO'?' · Vídeo':''}</option>)}</select></label>
+    {issue&&<p role="alert" className="cm-wide hsm-warning">{issue}</p>}
+    {channel&&!approved.length&&<p className="cm-wide hsm-warning" role="status">{!channel.synced?'Linha sem sincronização. Sincronize em Templates HSM.':'Nenhum modelo de marketing aprovado e compatível em português do Brasil.'}</p>}
+    {!!channel?.rejected?.length&&<small className="cm-wide">Rejeitados pela Meta e indisponíveis para envio: {channel.rejected.join(', ')}</small>}
+    {draft.header&&draft.header!=='NONE'&&<TemplateUpload sample={asset} key={draft.number+draft.model+draft.header} unit={data.unit} kind={draft.header} lock={lock} token={draft.media?.startsWith('tm_')?draft.media:''} onChange={media=>patch({media})}/>}
+    {draft.footer&&<small>{draft.footer}</small>}
     <label className="cm-wide">Mensagem<textarea required maxLength={1024} readOnly={!!draft.model} rows={4} value={draft.body} placeholder="Escreva a mensagem para revisar com a equipe." onChange={e=>patch({body:e.target.value})}/></label>
     {draft.values.map((v,i)=><label key={i}>Variável {i+1}
-     <select aria-label={'Origem da variável '+(i+1)} value={fields.has(v)?v:''} onChange={e=>patch({values:draft.values.map((x,j)=>i===j?e.target.value:x)})}>
-      <option value="">Texto fixo</option>{[...fields].map(([key,label])=><option key={key} value={key}>{label}</option>)}
+     <select aria-label={'Origem da variável '+(i+1)} value={draft.mapping?.[i]?'col:'+draft.mapping[i]:fields.has(v)?v:''} onChange={e=>{
+      const value=e.target.value,column=value.startsWith('col:')?value.slice(4):''
+      patch({mapping:draft.values.map((_,j)=>j===i?column:draft.mapping?.[j]||''),values:draft.values.map((x,j)=>i===j?column?'['+column+']':value:x)})
+     }}>
+      <option value="">Texto fixo</option>{columnOptions.map(k=><option key={k} value={'col:'+k}>Coluna · {k}</option>)}{[...fields].map(([key,label])=><option key={key} value={key}>{label}</option>)}
      </select>
-     {!fields.has(v)&&<input required maxLength={200} value={v} placeholder="Texto para todos" onChange={e=>patch({values:draft.values.map((x,j)=>i===j?e.target.value:x)})}/>}</label>)}
+     {!draft.mapping?.[i]&&!fields.has(v)&&<input required maxLength={200} value={v} placeholder="Texto para todos" onChange={e=>patch({values:draft.values.map((x,j)=>i===j?e.target.value:x)})}/>}</label>)}
     {!draft.model&&<small className="cm-wide">O envio exige um modelo de marketing aprovado em português, sincronizado em Meta → Templates HSM.</small>}
+    {draft.body&&sampleView}
     <h3>Destinatários</h3>
     <label>Empreendimento<select disabled={importing} value={draft.project} onChange={e=>{clearPeople();patch({project:e.target.value})}}><option value="">Todos</option>{data.projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
     {(['origin','stage'] as const).map(k=><label key={k}>{k==='origin'?'Origem do contato':'Etapa comercial'}
       <select disabled={importing} value={draft[k]||''} onChange={e=>{clearPeople();patch({[k]:e.target.value})}}>
         <option value="">Todas</option>{[...new Set(data.people.map(p=>p[k]).filter(Boolean))].sort().map(v=><option key={v} value={v}>{v}</option>)}
       </select></label>)}
-    <label>Identificação do contato<select value={draft.byCode?'code':'phone'} disabled={importing} onChange={e=>{clearPeople();patch({byCode:e.target.value==='code'})}}><option value="phone">Telefone com DDD</option><option value="code">Código do contato</option></select></label>
-    <label>Arquivo CSV<input type="file" accept=".csv,text/csv" disabled={importing} onChange={e=>{const file=e.target.files?.[0];if(file)void importPeople(file).finally(jump);e.target.value=''}}/></label>
-    <small className="cm-wide">CSV UTF-8 de até 1 MB, com {draft.byCode?'código':'telefone'} e nome opcional separados por ponto e vírgula. Importar substitui a seleção. Alterar filtros ou regras de importação limpa a lista importada.</small>
-    {importError&&<span className="cm-wide" role="alert">O arquivo não foi importado. Escolha outro arquivo ou limpe a seleção para continuar.</span>}
+    <label>Identificação do contato<select value={draft.byCode?'code':'phone'} disabled={importing} onChange={e=>{clearPeople();patch({byCode:e.target.value==='code'})}}><option value="phone">Telefone com DDI</option><option value="code">Código do contato</option></select></label>
+    <CampaignRecipients key={[data.unit,data.service,draft.campaign,draft.number,draft.model,draft.duplicate].join(':')} url={url} unit={data.unit} service={data.service} campaign={draft.campaign||''} number={draft.number} model={draft.model} variables={draft.values.length} connectors={data.connectors||[]} duplicate={draft.duplicate||'skip'} limit={limit} busy={importing||busy} lock={reading} apply={(result,file)=>{
+     set({...data,people:[...new Map([...data.people,...result.people].map(p=>[p.id,p])).values()]})
+     go(1);search('');listPage(result.people.slice(0,100));mark(result.people.map(p=>p.id))
+     patch({import:result.import,file,names:result.names,copies:result.copies,columns:result.columns,values:clearMappings(),mapping:[],updateName:false,origin:'',stage:'',project:''})
+     preview('');warn('')
+    }}/>
     {draft.file&&<label className="cm-wide cm-switch"><input type="checkbox" role="switch" checked={!!draft.updateName} onChange={e=>patch({updateName:e.target.checked})}/>Atualizar nomes na aprovação · {draft.file}</label>}
+    {missingColumn&&<p className="cm-wide" role="alert">A coluna {missingColumn} não está preenchida para todos os destinatários. Corrija a planilha ou altere a origem da variável.</p>}
     {messages>ids.length&&<span className="cm-wide" role="alert">{messages-ids.length} repetições incluídas. Cada linha repetida gera uma nova mensagem.</span>}
     <fieldset><legend>{messages} mensagens · {ids.length} de {eligible.length} contatos autorizados</legend>
-     <input type="search" placeholder="Nome, telefone ou origem" aria-label="Buscar destinatário" className="cm-find" value={q} onChange={e=>search(e.target.value)}/>
-     <button disabled={importing||!visible.length||visible.length>900} type="button" onClick={()=>clearPeople(visible.map(p=>p.id))}>Selecionar resultados</button>
-     <button type="button" disabled={importing} onClick={()=>clearPeople()}>Limpar seleção</button>
-     <div className="cm-people">{visible.map(p=><label key={p.id}><input type="checkbox" checked={ids.includes(p.id)} disabled={importing||messages+countFor(p.id)>900&&!ids.includes(p.id)} onChange={e=>mark(e.target.checked?[...ids,p.id]:ids.filter(x=>x!==p.id))}/>{p.name} · {p.phone} {p.origin} {countFor(p.id)>1?' × '+countFor(p.id):''}</label>)}
+     <input type="search" placeholder="Código, nome, telefone ou origem" aria-label="Buscar destinatário" className="cm-find" value={q} onChange={e=>{go(1);search(e.target.value)}}/>
+     <button disabled={importing||!visible.length||visible.length>limit} type="button" onClick={()=>clearPeople(visible.map(p=>p.id))}>Selecionar resultados</button>
+     {pager}<button type="button" disabled={importing} onClick={()=>clearPeople()}>Limpar seleção</button>
+     <div className="cm-people">{visible.map(p=><label key={p.id}><input type="checkbox" checked={ids.includes(p.id)} disabled={importing||messages+countFor(p.id)>limit&&!ids.includes(p.id)} onChange={e=>mark(e.target.checked?[...ids,p.id]:ids.filter(x=>x!==p.id))}/>{p.code} · {p.name} · {p.phone} {p.origin} {countFor(p.id)>1?' × '+countFor(p.id):''}</label>)}
       {!visible.length&&<span>Nenhum contato autorizado para este filtro. Revise as permissões de marketing.</span>}
-      {visible.length>900&&<span>Refine a busca para selecionar até 900 pessoas.</span>}
-      {ids.some(id=>!eligible.some(p=>p.id===id))&&<span role="alert">O público mudou. Limpe a seleção e revise os contatos.</span>}
+
+      {ids.some(id=>!eligibleIds.has(id))&&<span role="alert">O público mudou. Limpe a seleção e revise os contatos.</span>}
      </div>
     </fieldset>
-    {draft.body&&sampleView}
-    <div className="it-actions cm-wide"><button className="primary" disabled={busy||importing||importError||!active||messages>900}><Save size={15}/>Salvar e revisar rascunho</button><button type="button" disabled={busy||importing} onClick={back}>Cancelar</button></div>
+    <div className="it-actions cm-wide"><button className="primary" disabled={stale||needsFile||!!missingColumn||busy||importing||!active||messages>limit}><Save size={15}/>Salvar e revisar rascunho</button><button type="button" disabled={busy||importing} onClick={back}>Cancelar</button></div>
    </form>}
    {reviewing&&batch&&<div className="cm-review">
     <h3>{draft.title} · {batch.state}</h3>
+    {batch.counts.some(c=>c.status==='bloqueado'&&c.total>0)&&<div className="cm-notice" role="alert">Há envios bloqueados. Confira as permissões de disparo, sincronize o modelo e verifique a mídia e a linha. Antes de reagendar, exclua os destinatários já atendidos pelo lote.</div>}
     <div>{campaignName(batch)} · {batch.total} mensagens · {batch.contacts} contatos na seleção original</div>
     <div>{repetition(draft.duplicate)} · {draft.skipOpen?'Ignorar quem tiver atendimento aberto':'Manter envio com atendimento aberto'} · {data.shifts.find(s=>s.id===draft.shift)?.name||'Sem restrição de horário'}</div>
     {batch.planned>batch.contacts&&<div role="alert">A seleção contém {batch.planned-batch.contacts} mensagens repetidas.</div>}
@@ -369,13 +421,13 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
     <div>{channel?.name||'Número pendente'} · {draft.model||'Modelo pendente'}</div>
     <div>Origem · {draft.origin||'Todas'} &nbsp; Etapa · {draft.stage||'Todas'}</div>
     {sampleView}
-    {batch.counts.length>0&&<><Results batch={batch}/><small>Percentuais sobre as mensagens agendadas. As entregas incluem as leituras. Respostas contabilizam os contatos que responderam diretamente ao convite.</small></>}
+    {batch.counts.length>0&&<><Results batch={batch}/><small>Funil desde a implantação. Entregas incluem leituras. As taxas usam envios distintos sobre o total enviado. Conversão significa abertura de atendimento.</small></>}
     {draft.targets.some(t=>t.reply)&&<div>Respostas vinculadas · {draft.targets.filter(t=>t.reply).length}</div>}
     {draft.updateName&&<details><summary>Atualizações de nome ao aprovar</summary>{Object.entries(draft.names||{}).map(([id,name])=><p key={id}>{people.get(id)?.name} → {name}</p>)}</details>}
-    {draft.exportLog&&<div className="it-actions"><button disabled={busy||!batch.answered} onClick={exportTickets}>Exportar atendimentos</button><button onClick={()=>csv(draft.targets.map(t=>({Contato:people.get(t.id)?.name||'—',Mensagens:t.copies,Situação:t.skipped?'Atendimento aberto':t.statuses.join(' / ')||batch.state,Resposta:t.reply||'—'})),['Contato','Mensagens','Situação','Resposta'],'Destinatários')}>Exportar destinatários</button></div>}
+    {draft.exportLog&&<div className="it-actions"><button disabled={busy||!batch.funnel.responses} onClick={exportTickets}>Exportar atendimentos</button><button onClick={()=>csv(draft.targets.map(t=>({Código:people.get(t.id)?.code||'—',Contato:people.get(t.id)?.name||'—',Mensagens:t.copies,Situação:t.skipped?'Atendimento aberto':t.statuses.join(' / ')||batch.state,Resposta:t.reply||'—'})),['Código','Contato','Mensagens','Situação','Resposta'],'Destinatários')}>Exportar destinatários</button></div>}
     <details><summary>Público no serviço ({ids.length} de {batch.contacts})</summary><div className="cm-people">{draft.targets.map(({id,reply,statuses,copies,skipped})=>{
      const p=data.people.find(x=>x.id===id)
-     return <span key={id}>{p?p.name+' · '+p.phone+' × '+copies+(skipped?' · Atendimento aberto':statuses.length?' · '+statuses.join(' / '):'')+(reply?' · '+reply:''):'Fora do serviço'}</span>
+     return <span key={id}>{p?p.code+' · '+p.name+' · '+p.phone+' × '+copies+(skipped?' · Atendimento aberto':statuses.length?' · '+statuses.join(' / '):'')+(reply?' · '+reply:''):'Fora do serviço'}</span>
     })}</div></details>
     {batch.counts.length>0&&<div>{batch.counts.map(c=>c.status+' · '+c.total).join(' / ')}</div>}
     {batch.state==='rascunho'&&data.dispatch===false&&<p>Envios externos desativados. Você pode preparar e revisar rascunhos.</p>}

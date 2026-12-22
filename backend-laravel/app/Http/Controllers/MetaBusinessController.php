@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Channels\ChannelCatalog;
+use App\Services\Flows\FlowStore;
 use App\Services\MetaGraph;
 use App\Services\Nexo;
 use Illuminate\Http\Request;
@@ -107,6 +108,57 @@ final class MetaBusinessController
         $a = $n->settings(self::ACCOUNT);
         $id = (string) $r->input('waba');
         $uid = $r->attributes->get('actor')->id;
+        if (in_array($action, ['health', 'activate', 'disable', 'archive', 'restore', 'reconnect', 'audit'], true)) {
+            $data = $r->validate(['type' => 'required|in:whatsapp,instagram,webchat', 'id' => 'required|string|max:220']);
+            $catalog = new ChannelCatalog($n);
+            $channel = $catalog->find($data['type'], $data['id']);
+            abort_unless($channel, 404);
+
+            $where = ['type' => $channel->type, 'id' => $channel->id];
+            $archived = ! empty($channel->timestamps['archived_at']);
+            if ($action === 'audit') {
+                return ['events' => $n->table('channel_audit')->where(['type' => $channel->type, 'channel_id' => $channel->id])->orderByDesc('id')->limit(30)->get(['action', 'actor_id', 'occurred_at'])];
+            }
+            abort_if($archived !== ($action === 'restore'), 409);
+            if ($action === 'health') {
+                $result = $catalog->health($channel);
+                $catalog->audit($channel, $uid, 'health.'.$result['result']);
+
+                return $result;
+            }
+            if ($action === 'reconnect') {
+                $cfg = $channel->stored();
+                abort_unless($channel->type === 'whatsapp' && ! empty($a['token']) && ($a['id'] ?? null) === ($cfg['wabaId'] ?? '') && collect($a['phones'] ?? [])->containsStrict('id', $cfg['phoneNumberId']), 409, 'Conecte a mesma conta e linha no Meta Business.');
+                abort_if(! empty($a['expires']) && strtotime($a['expires'].' UTC') <= time(), 409, 'Renove a autorização no Meta Business.');
+                $r->merge(['line' => $channel->id, 'token' => $a['token'], 'name' => $channel->name]);
+                DB::transaction(function () use ($n, $r, $a, $where) {
+                    $this->line($n, $r, $a);
+                    $n->table('channels')->where($where)->update(['token_expires_at' => $a['expires'] ?? null]);
+                });
+
+                return $catalog->health($catalog->find($channel->type, $channel->id));
+            }
+            if ($action === 'archive') {
+                abort_unless($r->input('confirm') === true, 422, 'Confirme a remoção.');
+            }
+            if ($action === 'activate') {
+                abort_unless($channel->usable() && $channel->adapter->ready($channel), 409, 'Configure e teste as credenciais.');
+            }
+
+            return DB::transaction(function () use ($n, $channel, $where, $action, $catalog, $uid) {
+                $catalog->save($channel, true);
+                $active = $action === 'activate';
+                $n->table('channels')->where($where)->update(['status' => $active ? 'active' : 'disabled', 'archived_at' => $action === 'archive' ? DB::raw('GETUTCDATE()') : null, 'updated_at' => DB::raw('GETUTCDATE()')]);
+                if ($channel->type === 'whatsapp') {
+                    $n->table('wa_numeros')->where('id', $channel->id)->update(['ativo' => (int) $active]);
+                } else {
+                    $n->save('itwan_connectors', collect($n->settings('itwan_connectors'))->map(fn ($row) => $row['id'] === $channel->id && $row['type'] === $channel->type ? array_replace($row, ['active' => $active]) : $row)->values()->all());
+                }
+                $catalog->audit($channel, $uid, $action);
+
+                return ['message' => 'Estado do canal atualizado. Histórico preservado.'];
+            });
+        }
         if ($action === 'start') {
             abort_if($this->missing(), 409);
             $state = bin2hex(random_bytes(24));
@@ -123,7 +175,7 @@ final class MetaBusinessController
                 $token = $t['access_token'] ?? '';
             } else {
                 $token = ($a['id'] ?? null) === $id ? $a['token'] : '';
-                foreach ($n->lines() as $line) {
+                foreach ((new ChannelCatalog($n))->lines() as $line) {
                     $cfg = $n->config($line);
                     if (! $token && ($cfg['wabaId'] ?? null) === $id) {
                         $token = $cfg['token'] ?? '';
@@ -131,6 +183,9 @@ final class MetaBusinessController
                 }
             }
             $account = (new MetaGraph($token))->inventory($id);
+            if ($action === 'connect') {
+                $account['expires'] = ! empty($t['expires_in']) ? now()->utc()->addSeconds((int) $t['expires_in'])->format('Y-m-d\TH:i:s') : null;
+            }
             $n->save(self::ACCOUNT, $account + ['token' => $token] + (($a['id'] ?? null) === $id ? $a : array_intersect_key($a, ['page' => true])));
 
             return ['message' => 'Inventário atualizado. Escolha os números a importar.'];
@@ -174,7 +229,7 @@ final class MetaBusinessController
                 abort_unless($points->isNotEmpty() && $points->every(fn ($p) => is_numeric($p['cost'] ?? null)), 502);
                 $a['billing'] = ['total' => $points->sum('cost'), 'at' => Nexo::now()];
             } elseif ($action === 'subscribe') {
-                abort_unless($r->boolean('confirm') && ! $this->missing() && $n->lines()->contains(function ($l) use ($n, $id) {
+                abort_unless($r->boolean('confirm') && ! $this->missing() && (new ChannelCatalog($n))->lines()->contains(function ($l) use ($n, $id) {
                     $c = $n->config($l);
 
                     return $l->ativo && ($c['wabaId'] ?? null) === $id && ($c['appSecret'] ?? null) === config('nexo.secret') && ($c['verifyToken'] ?? null) === config('nexo.verify');
@@ -239,18 +294,54 @@ final class MetaBusinessController
         $service = $r->exists('service') ? ($r->input('service') ?? '') : ($old?->service ?? '');
         abort_if($service && ! $n->table('wa_setores')->where('id', $service)->exists(), 422);
         $id = $old?->id ?? Nexo::id('wan');
-        DB::transaction(function () use ($n, $r, $id, $old, $cfg, $import, $name, $service, $item, $catalog, $previous) {
+        DB::transaction(function () use ($n, $r, $id, $old, $cfg, $import, $name, $service, $item, $catalog, $previous, $a) {
             $n->put('wa_numeros', compact('id'), [
                 'nome' => $name, 'provedor' => 'meta', 'cor' => '#008966', 'config_json' => Crypt::encryptString(json_encode($cfg, JSON_THROW_ON_ERROR)),
                 'telefone' => $item['phone'] ?? $old?->settings['phone'], 'padrao' => $previous?->padrao ?? 0,
                 'resposta_automatica' => (int) $r->boolean('auto', $old?->settings['auto'] ?? true), 'assinar' => (int) $r->boolean('sign', $old?->settings['sign'] ?? false),
                 'ativo' => (int) (! $import && $r->boolean('active', $old?->active() ?? true)), 'criado_em' => $previous?->criado_em ?? Nexo::now(), 'atualizado_em' => Nexo::now(),
             ]);
-            $n->save('nx_channel_'.$id, ['service' => $service, 'survey' => $r->boolean('survey', $old?->settings['survey'] ?? true)]);
-            $catalog->save($catalog->whatsapp($n->table('wa_numeros')->where('id', $id)->first()));
+            abort_if($r->input('destination') === 'flow' && ! $r->filled('flow_id'), 422, 'Escolha um fluxo ativo.');
+            $n->save('nx_channel_'.$id, ['flow_id' => $r->exists('flow_id') ? (new FlowStore($n))->binding($r->input('flow_id')) : ($old?->settings['flow_id'] ?? null), 'service' => $service, 'survey' => $r->boolean('survey', $old?->settings['survey'] ?? true)]);
+            $channel = $catalog->whatsapp($n->table('wa_numeros')->where('id', $id)->first());
+            $catalog->save($channel);
+            $this->changed($n, $channel, $r, $old, $import ? ($a['expires'] ?? null) : null);
         });
 
         return ['id' => $id, 'message' => $import ? 'Número importado inativo.' : 'Canal salvo.'];
+    }
+
+    private function changed(Nexo $n, $channel, Request $r, $old, ?string $expires = null): void
+    {
+        $catalog = new ChannelCatalog($n);
+        $action = $old ? 'update' : 'create';
+        if ($old && $old->name !== $channel->name) {
+            $action .= '.name';
+        }
+        if ($old && $old->service !== $channel->service) {
+            $action .= '.service';
+        }
+        if ($old && Arr::except($old->settings, ['version']) !== Arr::except($channel->settings, ['version'])) {
+            $action .= '.settings';
+        }
+        if ($r->input('action') === 'reconnect') {
+            $action = 'reconnect';
+        }
+        if ($r->filled('token') || $r->filled('secret') || $r->filled('verify')) {
+            $action .= '.credentials';
+        }
+        if ($old && $old->active() !== $channel->active()) {
+            $action .= $channel->active() ? '.activate' : '.disable';
+        }
+        if ($r->filled('expiresAt') && $channel->type !== 'webchat' && $r->input('action') !== 'reconnect') {
+            $r->validate(['expiresAt' => 'date_format:Y-m-d\TH:i:s\Z']);
+            $expires = substr($r->input('expiresAt'), 0, 19);
+            $action .= '.expiry';
+        }
+        if ($expires) {
+            $n->table('channels')->where(['type' => $channel->type, 'id' => $channel->id])->update(['token_expires_at' => $expires]);
+        }
+        $catalog->audit($channel, $r->attributes->get('actor')->id, $action);
     }
 
     public function company(Request $r): array
@@ -258,17 +349,22 @@ final class MetaBusinessController
         $n = $r->attributes->get('nexo');
         $d = $n->table('wa_setores')->get(['id', 'nome']);
         $channels = (new ChannelCatalog($n))->all()->map(fn ($channel) => $channel->jsonSerialize());
-        $integrations = collect($n->settings('itwan_connectors'))->whereIn('type', ['cvcrm', 'sienge'])->values()->map(function ($item) {
+        $integrations = collect($n->settings('itwan_connectors'))->whereIn('type', ['cvcrm', 'sienge'])->values()->map(function ($item) use ($n) {
             $item = Arr::only($item, ['id', 'type', 'name', 'ref', 'service', 'active', 'survey']);
             $prefix = 'ITWAN_'.strtoupper($item['type']).'_'.strtoupper($item['id']).'_';
             $keys = array_map(fn ($k) => $prefix.$k, $item['type'] === 'sienge' ? ['TENANT', 'USER', 'PASSWORD'] : ['TENANT', 'EMAIL', 'TOKEN']);
             $tenant = SourcesController::tenant($item);
-            $ready = $tenant !== '' && collect($keys)->every(fn ($k) => ! empty(config('nexo.credentials')[$k])) && config('nexo.credentials')[$keys[0]] === $tenant;
+            $credentials = SourcesController::credentials($n->unit, $item);
+            $service = ($item['service'] ?? '') ?: $n->table('wa_setores')->where('nome', $item['type'] === 'cvcrm' ? 'Comercial' : 'Relacionamento')->value('id');
+            $destination = $service && $n->table('wa_setores')->where('id', $service)->exists();
+            $ready = ($item['active'] ?? true) && $destination && $tenant !== '' && collect($keys)->every(fn ($k) => ! empty($credentials[$k])) && $credentials[$keys[0]] === $tenant;
 
-            return $item + ['api' => compact('keys', 'ready', 'tenant') + ['label' => $ready ? 'Pronta para consulta' : 'Confira endereço e credenciais']];
+            return $item + ['api' => compact('keys', 'ready', 'tenant') + ['label' => $ready ? 'Configurada para consulta' : (! $destination ? 'Confira o serviço de destino' : 'Confira ativação, endereço e credenciais')]];
         });
 
         return ['company' => $n->company(), 'unit' => ['id' => $n->unit, 'nome' => $r->attributes->get('unit')->nome],
+            'flows' => $n->table('flows')->where(['active' => true, 'status' => 'published'])->whereNull('archived_at')->whereNotNull('current_version_id')->orderBy('name')->get(['id', 'name']),
+            'legacyFlow' => (bool) config('nexo.legacy_flow'),
             'destinations' => $d, 'services' => $d->pluck('nome'), 'channels' => $channels, 'integrations' => $integrations,
             'connectors' => $integrations->concat($channels->whereIn('type', ['instagram', 'webchat'])),
             'numbers' => $channels->where('type', 'whatsapp')->values()->map(fn ($x) => ['id' => $x['id'], 'name' => $x['name'], 'type' => 'meta'])];
@@ -292,7 +388,7 @@ final class MetaBusinessController
             abort_unless($n->table('wa_setores')->where('id', $data['service'])->exists(), 422);
         }
 
-        return Cache::lock('channels:'.$n->unit, 15)->block(3, fn () => DB::transaction(function () use ($n, $r, $data) {
+        return Cache::lock('meta:'.$n->unit, 240)->block(3, fn () => DB::transaction(function () use ($n, $r, $data) {
             $list = collect($n->settings('itwan_connectors'));
             $id = $r->input('id') ?: Nexo::id('conn');
             $catalog = new ChannelCatalog($n);
@@ -307,6 +403,8 @@ final class MetaBusinessController
             abort_if($others->where('type', $data['type'])->where('ref', $data['ref'] ?? '')->isNotEmpty(), 409);
             $item = compact('id') + $data;
             if ($social) {
+                abort_if($r->input('destination') === 'flow' && ! $r->filled('flow_id'), 422, 'Escolha um fluxo ativo.');
+                $item['flow_id'] = $r->exists('flow_id') ? (new FlowStore($n))->binding($r->input('flow_id')) : ($old?->settings['flow_id'] ?? null);
                 $item += ['service' => $old?->service ?? '', 'active' => $old?->active() ?? true, 'survey' => $old?->settings['survey'] ?? true];
                 $config = $old?->stored() ?? [];
                 if ($data['type'] === 'instagram') {
@@ -316,10 +414,11 @@ final class MetaBusinessController
                         }
                     }
                 }
-                $channel = $catalog->social($item,$config);
+                $channel = $catalog->social($item, $config);
                 $catalog->save($channel);
+                $this->changed($n, $channel, $r, $old);
             }
-            $n->save('itwan_connectors',$others->push($item)->values()->all());
+            $n->save('itwan_connectors', $others->push($item)->values()->all());
 
             return $social ? $channel->jsonSerialize() : $item;
         }));

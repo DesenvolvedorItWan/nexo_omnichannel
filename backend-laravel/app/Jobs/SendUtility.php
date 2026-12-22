@@ -2,15 +2,16 @@
 
 namespace App\Jobs;
 
+use App\Services\Channels\ChannelCatalog;
+use App\Services\Channels\Delivery;
+use App\Services\Channels\OutboundMessage;
 use App\Services\Distribution;
-use App\Services\MetaGraph;
 use App\Services\Nexo;
 use App\Services\Realtime;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\DB;
-use Throwable;
 
 final class SendUtility implements ShouldBeUnique, ShouldQueue
 {
@@ -37,9 +38,6 @@ final class SendUtility implements ShouldBeUnique, ShouldQueue
 
     public function handle(): void
     {
-        if (! config('nexo.dispatch')) {
-            return;
-        }
         $n = new Nexo($this->unit);
         $n->company();
         $job = DB::transaction(function () use ($n) {
@@ -47,7 +45,7 @@ final class SendUtility implements ShouldBeUnique, ShouldQueue
             if (! $item || ! str_starts_with($item->id, 'utility_')) {
                 return;
             }
-            $line = $n->lines()->where('ativo', 1)->firstWhere('id', $item->numero);
+            $line = (new ChannelCatalog($n))->lines()->where('ativo', 1)->firstWhere('id', $item->numero);
             $c = $n->table('contacts')->where(['id' => $item->contato, 'wa_numero_id' => $item->numero, 'setor_id' => $item->setor])->first();
             $a = (new Distribution($n))->policy($item->autor);
             $valid = $line && $c && $c->phone === $n->settings('utility_phone_'.$item->id, '') && ($a['enabled'] ?? true) && ($a['hsm'] ?? false)
@@ -55,26 +53,18 @@ final class SendUtility implements ShouldBeUnique, ShouldQueue
                 && DB::table('nexo_auth_users')->where(['id' => $item->autor, 'ativo' => 1])->exists()
                 && $n->table('wa_setor_membros')->where(['user_id' => $item->autor, 'setor_id' => $item->setor])->exists()
                 && self::models($n, $line)->containsStrict($item->modelo);
-            $n->table('painel_envios')->where('id', $item->id)->update(['status' => $valid ? 'processando' : 'bloqueado']);
-            if (! $valid) {
+            $delivery = Delivery::scheduled($n, $item, $line, $valid);
+            if (! $delivery) {
                 return;
             }
-            $n->add('meta_tentativa', ['envio' => $item->id, 'inicio' => now()->getTimestampMs(), 'despachado' => 1]);
 
-            return [$n->config($line), $c, $item];
+            return [$delivery, $c, $item];
         });
         if (! $job) {
             return;
         }
-        [$cfg,$c,$item] = $job;
-        try {
-            $response = (new MetaGraph($cfg['token']))->call($cfg['phoneNumberId'].'/messages', [
-                'messaging_product' => 'whatsapp', 'to' => $c->phone, 'type' => 'template',
-                'template' => ['name' => $item->modelo, 'language' => ['code' => 'pt_BR']]]);
-            $remote = $response['messages'][0]['id'] ?? null;
-        } catch (Throwable) {
-            $remote = null;
-        }
+        [[$attempt,$channel],$c,$item] = $job;
+        $remote = $attempt->transmit(new OutboundMessage($channel, $c->phone, '', template: ['name' => $item->modelo, 'language' => ['code' => 'pt_BR']]));
         DB::transaction(function () use ($remote, $n, $item) {
             if ($remote) {
                 $n->table('meta_tentativa')->where('envio', $item->id)->update(['mensagem' => $remote]);
@@ -84,5 +74,13 @@ final class SendUtility implements ShouldBeUnique, ShouldQueue
             $n->table('settings')->where('key', 'utility_phone_'.$item->id)->delete();
         });
         Realtime::changed($n->unit);
+        if (! $remote) {
+            $this->fail(new \RuntimeException('Falha de envio de modelo registrada no NEXO.'));
+        }
+    }
+
+    public function failed(\Throwable $error): void
+    {
+        Delivery::interrupted(new Nexo($this->unit), 'template', $this->send, $error);
     }
 }

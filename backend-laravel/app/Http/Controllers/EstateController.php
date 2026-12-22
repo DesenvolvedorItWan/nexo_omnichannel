@@ -23,7 +23,7 @@ final class EstateController
         $services = $n->table('wa_setores')->pluck('nome', 'id');
         $clients = $n->table('estate_clients')->get()->keyBy('contact');
         $people = $n->table('contacts')->when($id !== null, fn ($q) => $q->where('id', $id))->orderBy('name')->get()
-            ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'phone' => $c->phone, 'stage' => $c->stage, 'origin' => $c->origin_source,
+            ->map(fn ($c) => ['id' => $c->id, 'code' => (string) $c->code, 'name' => $c->name, 'phone' => str_starts_with((string) $c->phone, 'social:') ? '' : $c->phone, 'stage' => $c->stage, 'origin' => $c->origin_source,
                 'imported' => json_decode($c->dossier_json ?? '{}', true)['empreendimento'] ?? '', 'broker' => $clients->get($c->id)->broker ?? '',
                 'service' => $services->get($c->setor_id), 'agent' => $c->atendente_nome, 'last_message_at' => $c->last_message_at]);
         if ($id !== null) {
@@ -33,7 +33,9 @@ final class EstateController
             return $people->first() + ['notes' => $clients->get($id)->notes ?? '',
                 'interests' => $projects->only($interests->all())->values(),
                 'properties' => $properties->where('owner', $id)->values()->map(fn ($u) => ['name' => $projects->get($u->project)->name ?? '', 'number' => $u->number, 'tower' => $u->tower, 'contract' => $u->contract]),
-                'protocols' => $n->table('atendimento_protocolos')->where('contact_id', $id)->orderByDesc('aberto_em')->get(['id', 'aberto_em', 'resultado'])];
+                'protocols' => $n->table('atendimento_protocolos')->where('contact_id', $id)->orderByDesc('aberto_em')->get(['id', 'code', 'aberto_em', 'resultado'])->each(function ($row) {
+                    $row->code = (string) $row->code;
+                })];
         }
         foreach ($properties as $u) {
             $u->price = $u->cents === null ? null : $u->cents / 100;

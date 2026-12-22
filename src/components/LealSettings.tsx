@@ -1,12 +1,20 @@
+import {Clock3,MessagesSquare,Building2,Play,X,Network,TextQuote} from 'lucide-react'
+import {DeskHeading} from './WorkspaceParts'
+const triage=[
+ ['Sistema/Horário de Atendimento','Horário',Clock3],
+ ['Flow/Textos da triagem anterior','Mensagens',MessagesSquare],
+ ['Flow/Empreendimentos da triagem','Empreendimentos e variáveis',Building2],
+ ['Flow/Testar triagem anterior','Testar triagem',Play]
+] as const
 import {useEffect,useState} from 'react'
 export const lealPages=new Map(Object.entries({
  'Sistema/Horário de Atendimento':'hours','Sistema/Mensagens pré-definidas':'replies',
  'Sistema/Classificação de contatos':'contactClasses','Sistema/Categoria':'categories','Sistema/Ver/editar classificações':'classes',
- 'Flow/Edição de Mensagens':'texts','Flow/Emulador do Flow':'test','Flow/Variáveis Globais Flow':'projects'
+ 'Flow/Textos da triagem anterior':'texts','Flow/Testar triagem anterior':'test','Flow/Empreendimentos da triagem':'projects'
 }))
 type Config={enabled:boolean;start:string;end:string;days:number[];direct:string;[k:string]:string|boolean|number[]|string[]}
 const url='/api/admin/leal',days=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb']
-export function LealSettings({name,close}:{name:string;close:()=>void}){
+export function LealSettings({name,close,navigate}:{name:string;navigate:(name:string)=>void;close:()=>void}){
 
  const [c,set]=useState<Config>(),[msg,status]=useState(''),[stage,change]=useState('welcome')
  const [session,reset]=useState(()=>crypto.randomUUID?.()||Math.random().toString(36).slice(2))
@@ -43,8 +51,11 @@ export function LealSettings({name,close}:{name:string;close:()=>void}){
    }else{if(page==='hours')window.dispatchEvent(new Event('itwan:hours'));set(result);status('Configuração salva para esta empresa.')}
   }catch(e){status((e as Error).message)}
  }
- return <section className="it-report nx-inline lm-settings" aria-label={name}>
- <header>{page==='test'?'Testar Flow':page==='projects'?'Variáveis globais':page==='classes'?'Classificações de atendimento':name.replace('/',' › ')}<button onClick={close} aria-label="Fechar">×</button></header>
+ const legacy=triage.some(([key])=>key===name)
+ return <div className="it-desk"><section className="lm-settings" aria-label={name}>
+ <DeskHeading icon={legacy?Network:TextQuote} title={legacy?'Triagem anterior':'Mensagens pré-definidas'} hint={legacy?'Triagem Leal Moreira · independente do editor de fluxos.':'Respostas rápidas para a equipe.'}>
+ <button onClick={close} aria-label="Fechar" title="Fechar"><X size={17}/></button></DeskHeading>
+ {legacy&&<nav className="nx-tabs" aria-label="Triagem anterior">{triage.map(([key,label,Icon])=><button key={key} aria-pressed={key===name} onClick={()=>navigate(key)}><Icon size={16}/>{label}</button>)}</nav>}
  {c&&<form onSubmit={e=>{e.preventDefault();void submit(e.currentTarget)}}>
  {page==='projects'&&<>
  <p>Use as variáveis entre chaves nas respostas do Flow. Para a conta atual, o expediente é de {String(c.start)} às {String(c.end)}.</p>
@@ -54,7 +65,7 @@ export function LealSettings({name,close}:{name:string;close:()=>void}){
  </>}
  {page==='hours'?<>
  <label><input name="enabled" type="checkbox" defaultChecked={c.enabled}/> Ativar triagem Leal Moreira nesta empresa</label>
- <small>Ao ativar, a triagem assume as novas conversas automáticas sem agente ou serviço. Fuso de Belém.</small>
+ <small>Ao ativar, a triagem assume as novas conversas automáticas sem agente ou serviço. O fuso e o calendário padrão ficam em Grupos de horário.</small>
  <div>{days.map((d,i)=><label key={d}><input type="checkbox" name="days" value={i} defaultChecked={c.days.includes(i)}/>{d} </label>)}</div>
  <div><label>Início <input required type="time" name="start" defaultValue={c.start}/></label><label> Fim <input required type="time" name="end" defaultValue={c.end}/></label></div>
  <label><input name="escalate" type="checkbox" defaultChecked={!!c.escalate}/> Encaminhar após duas mensagens seguidas sem entendimento</label>
@@ -71,7 +82,8 @@ export function LealSettings({name,close}:{name:string;close:()=>void}){
  <button type="button" onClick={()=>{reset(crypto.randomUUID?.()||Math.random().toString(36).slice(2));change('welcome');log([]);status('')}}>Reiniciar conversa</button>
  </>:page==='texts'?Object.entries({welcome:'Boas-vindas',client:'Já sou cliente',handoff:'Transferência · {servico}',away:'Fora do horário · {inicio} e {fim}',fallback:'Não entendi'}).map(([k,label])=><label key={k}>{label}<textarea rows={3} required name={k} defaultValue={String(c[k])}/></label>):
  <label>{page==='projects'?'Empreendimentos do Comercial':page==='replies'?'Respostas rápidas · use {nome} para personalizar':'Sugestões para o agente'} · uma por linha<textarea rows={12} name={page} required={['classes','categories'].includes(page)} defaultValue={(c[page] as string[]).join('\n')}/></label>}
- <button className="btn btn-acao" disabled={msg==='Aguarde…'}>{page==='test'?'Simular':'Salvar'}</button>
+ {page==='replies'&&<small>Limite por serviço e canal no início da linha. Exemplo <code>[Comercial|WhatsApp] Olá, {'{nome}'}! Podemos agendar uma visita?</code> Use * para todos, como em <code>[*|Instagram]</code>. Sem prefixo, a resposta é geral.</small>}
+ <button className="primary" disabled={msg==='Aguarde…'}>{page==='test'?'Simular':'Salvar'}</button>
  </form>}
- <p style={{whiteSpace:'pre-wrap'}} role="status">{msg}</p></section>
+ <p style={{whiteSpace:'pre-wrap'}} role="status">{msg}</p></section></div>
 }

@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react'
 import {Briefcase,Plus,Download,Search,RotateCcw,Eye,Pencil,Trash2,ArrowLeft,Settings2,Clock,Network,Bot,Plug,Users,UserRound,Building2,Check,MessagesSquare} from 'lucide-react'
-import {DeskHeading,Initials} from './WorkspaceParts'
+import {IconAction,DeskHeading,Initials} from './WorkspaceParts'
 import {csv} from './AdminReports'
 import './services.css'
 
@@ -12,8 +12,9 @@ const defaults={
 }
 type Service=typeof defaults
 type Data={
+ queueStats?:Record<string,{waiting:number,pending:number,late:number,alerts:number}>
  unit:string;flow:boolean;channels:{name:string,type:string}[];bots:{id:string,name:string}[]
- distribution:{ligada:boolean,limite:number,voltaParaQuem:boolean}
+ distribution:{batchSize?:number,ligada:boolean,limite:number,voltaParaQuem:boolean}
  closing:{ligada:boolean,texto:string}
  rows:Service[];members:{id:string,nome:string,role:string|null}[]
  groups:{id:string,name:string,slots:{days:number[],start:string,end:string}[],exceptions:string[]}[]
@@ -56,15 +57,20 @@ export function Services({company}:{company?:string}){
    back();notify(message);set(undefined);refresh(n=>n+1)
   }catch(e){warn((e as Error).message)}finally{lock(false)}
  }
+ useEffect(()=>{
+  if(current||settings||removing)return
+  const timer=setInterval(()=>{if(!document.hidden)refresh(v=>v+1)},30000)
+  return ()=>clearInterval(timer)
+ },[current,settings,removing])
  const rows=(data?.rows||[]).filter(s=>(filter==='all'||s.active===(filter==='on'))&&norm([s.nome,s.ordem,s.code].join(' ')).includes(norm(q))).sort((a,b)=>b.ordem-a.ordem)
- const list=rows.map(s=>({Código:s.ordem,Serviço:s.nome,Ativo:s.active?'Sim':'Não',Cadastro:s.criado_em,'SLA (min)':s.target,'Alerta (min)':s.alert,Grupo:data?.groups.find(g=>g.id===s.shift)?.name||'Conta',Membros:s.membros.length,'Código externo':s.code,Conta:account}))
+ const list=rows.map(s=>({Código:s.ordem||'',Fila:data?.queueStats?.[s.id]?.waiting??0,Pendentes:data?.queueStats?.[s.id]?.pending??0,'SLA vencido':data?.queueStats?.[s.id]?.late??0,Serviço:s.nome,Ativo:s.active?'Sim':'Não',Cadastro:s.criado_em,'SLA (min)':s.target,'Alerta (min)':s.alert,Grupo:data?.groups.find(g=>g.id===s.shift)?.name||'Conta',Membros:s.membros.length,'Código externo':s.code,Conta:account}))
  const title=current?(view?'Detalhes do serviço':current.id?'Editar serviço':'Novo serviço'):settings?'Regras da conta':'Serviços'
  return <div className="it-desk nx-services"><section>
  <DeskHeading icon={Briefcase} title={title} hint={[account,current?.id&&current.nome].filter(Boolean).join(' · ')}>
  {current||settings?<><button disabled={busy} onClick={back}><ArrowLeft size={15}/>Voltar</button>
  {view&&current&&<button className="primary" onClick={()=>inspect(false)}><Pencil size={15}/>Editar</button>}</>:
  <><button disabled={!data||busy} onClick={()=>{back();preferences(true)}}><Settings2 size={16}/>Regras da conta</button>
- <button disabled={!rows.length} onClick={()=>csv(list,Object.keys(list[0]),'Serviços')}><Download size={16}/>Exportar CSV</button>
+ <IconAction icon={Download} label="Exportar CSV" disabled={!rows.length} onClick={()=>csv(list,Object.keys(list[0]),'Serviços')}/>
  <button className="primary" disabled={!data||busy} onClick={()=>start(defaults)}><Plus size={16}/>Adicionar serviço</button></>}
  </DeskHeading>
  {notice&&<p role="status">{notice}</p>}{error&&<p role="alert">{error}</p>}
@@ -76,17 +82,19 @@ export function Services({company}:{company?:string}){
  <div className="it-tools"><Search size={16}/><input aria-label="Pesquisar serviços" type="search" placeholder="Nome ou código" value={q} onChange={e=>search(e.target.value)}/>
  <select aria-label="Situação" value={filter} onChange={e=>status(e.target.value)}><option value="all">Todos os serviços</option><option value="on">Ativos</option><option value="off">Inativos</option></select>
  <button title="Limpar filtros" aria-label="Limpar filtros" onClick={()=>{search('');status('all')}}><RotateCcw size={15}/></button>
+ <button type="button" onClick={()=>refresh(v=>v+1)}>Atualizar fila</button>
  <span>{rows.length} de {data.rows.length} · Distribuição automática {data.distribution.ligada?'ativa':'desativada'}</span></div>
  {removing&&<div className="it-tools nx-confirm"><strong>Excluir {removing.nome}?</strong> Essa ação é permanente.
  <button disabled={busy} onClick={()=>remove(undefined)}>Cancelar</button>
  <button disabled={busy} className="danger" onClick={()=>commit(path+'/'+encodeURIComponent(removing.id)+'?unit='+encodeURIComponent(data.unit),'DELETE',undefined,'Serviço excluído.')}>Confirmar exclusão</button></div>}
- <div className="it-table"><table><thead><tr>{['Ações','Cód.','Serviço','Situação','Grupo de horário','SLA','Membros','Data de cadastro'].map(k=><th key={k}>{k}</th>)}</tr></thead>
+ <div className="it-table"><table><thead><tr>{['Ações','Cód.','Serviço','Situação','Grupo de horário','Fila','Pendentes','SLA','Membros','Data de cadastro'].map(k=><th key={k}>{k}</th>)}</tr></thead>
  <tbody>{rows.map(s=><tr key={s.id}><td><div className="it-actions">
  <button title="Visualizar" aria-label={'Ver '+s.nome} onClick={()=>start(s,true)}><Eye size={16}/></button>
  <button title="Editar" aria-label={'Editar '+s.nome} onClick={()=>start(s)}><Pencil size={15}/></button>
  <button disabled={busy} title="Excluir" aria-label={'Excluir '+s.nome} onClick={()=>{warn('');remove(s)}}><Trash2 size={15}/></button></div></td>
- <td>{s.ordem}</td><td><strong>{s.nome}</strong></td><td><span className={s.active?'online':'it-badge'}>{s.active?'Ativo':'Inativo'}</span></td>
- <td>{data.groups.find(g=>g.id===s.shift)?.name||'Conta'}</td><td>{s.target} min</td><td>{s.membros.length}</td><td>{date(s.criado_em)}</td></tr>)}</tbody></table>
+ <td>{s.ordem||'—'}</td><td><strong>{s.nome}</strong></td><td><span className={s.active?'online':'it-badge'}>{s.active?'Ativo':'Inativo'}</span></td>
+ <td>{data.groups.find(g=>g.id===s.shift)?.name||'Conta'}</td><td>{data.queueStats?.[s.id]?.waiting??0}</td><td>{data.queueStats?.[s.id]?.pending??0}</td><td>{s.target} min
+ <small className={(data.queueStats?.[s.id]?.late??0)>0?'nx-breach':''}>{data.queueStats?.[s.id]?.late??0} em atraso · {data.queueStats?.[s.id]?.alerts??0} alertas</small></td><td>{s.membros.length}</td><td>{date(s.criado_em)}</td></tr>)}</tbody></table>
  {!rows.length&&<p>{data.rows.length?'Nenhum serviço corresponde aos filtros.':'Adicione o primeiro serviço desta conta.'}</p>}</div></>}
  </section></div>
 }
@@ -95,11 +103,12 @@ type AccountProps={data:Data,busy:boolean,save:(route:string,body:object)=>void}
 function AccountRules({data,busy,save}:AccountProps){
  const [tab,go]=useState<'distribuicao'|'encerramento'>('distribuicao')
  const [d,change]=useState(data.distribution),[c,set]=useState(data.closing)
- return <><div className="nx-tabs">{(['distribuicao','encerramento'] as const).map(k=><button key={k} aria-pressed={tab===k} onClick={()=>go(k)}>{k==='distribuicao'?'Distribuição':'Encerramento'}</button>)}</div>
+ return <><div className="nx-tabs">{(['distribuicao','encerramento'] as const).map(k=><button key={k} aria-pressed={tab===k} onClick={()=>go(k)}>{k==='distribuicao'?<Network size={16}/>:<MessagesSquare size={16}/>}{k==='distribuicao'?'Distribuição':'Encerramento'}</button>)}</div>
  <form className="nx-form" onSubmit={e=>{e.preventDefault();save(tab,tab==='distribuicao'?d:c)}}>
  {tab==='distribuicao'?<>
  <label><input type="checkbox" checked={d.ligada} onChange={e=>change({...d,ligada:e.target.checked})}/>Distribuir automaticamente para agentes disponíveis</label>
  <label><input type="checkbox" checked={d.voltaParaQuem} onChange={e=>change({...d,voltaParaQuem:e.target.checked})}/>Priorizar o último atendente</label>
+ <label>Atendimentos avaliados por ciclo<input type="number" min={1} max={100} required value={d.batchSize??25} onChange={e=>change({...d,batchSize:+e.target.value})}/><small>Limita o trabalho em cada execução. A fila continua no próximo ciclo.</small></label>
  <label>Limite geral por agente<input type="number" min={0} max={99} required value={d.limite} onChange={e=>change({...d,limite:+e.target.value})}/><small>Zero remove o limite geral. O limite do perfil continua valendo.</small></label>
  </>:<>
  <label className="wide"><input type="checkbox" checked={c.ligada} onChange={e=>set({...c,ligada:e.target.checked})}/>Enviar mensagem ao finalizar manualmente</label>
@@ -132,14 +141,19 @@ function Editor({data,initial,readOnly,busy,company,cancel,save}:EditorProps){
   return <label>{label}<input type="number" min={sla?1:0} max={sla||k==='pendingMinutes'?1440:43200} required value={form[k]} onChange={e=>patch({[k]:Number(e.target.value)})}/></label>
  }
  return <>
- <div className="nx-tabs" aria-label="Configuração do serviço">{tabs.map(([k,Icon])=><button type="button" aria-pressed={tab===k} key={k} onClick={()=>{go(k);search('')}}><Icon size={15}/>{k}</button>)}</div>
+ <div className="nx-tabs" role="tablist" aria-label="Configuração do serviço">{tabs.map(([k,Icon],i)=><button type="button" role="tab" aria-selected={tab===k} tabIndex={tab===k?0:-1} id={'svc-'+i} aria-controls="service-panel" key={k} onKeyDown={e=>{
+ const i=tabs.findIndex(([name])=>name===k),n=tabs.length
+ const index=({ArrowLeft:(i+n-1)%n,ArrowRight:(i+1)%n,Home:0,End:n-1} as Record<string,number>)[e.key]
+ if(index===undefined)return
+ e.preventDefault();const b=document.getElementById('svc-'+index);b?.click();b?.focus()
+ }} onClick={()=>{go(k);search('')}}><Icon size={15}/>{k}</button>)}</div>
  {problem&&<p role="alert">{problem}</p>}
- <form className="nx-form" onSubmit={e=>{e.preventDefault();if(!readOnly)submit()}}>
+ <form id="service-panel" role="tabpanel" aria-labelledby={'svc-'+tabs.findIndex(([k])=>k===tab)} className="nx-form" onSubmit={e=>{e.preventDefault();if(!readOnly)submit()}}>
  <fieldset disabled={readOnly||busy} className="nx-fields">
  {tab==='Serviço'?<>
  <label>Nome do serviço<input required maxLength={80} placeholder="Ex. Comercial" value={form.nome} onChange={e=>patch({nome:e.target.value})}/></label>
  <label>Grupo de horário<select value={form.shift} onChange={e=>patch({shift:e.target.value})}><option value="">Horário da conta</option>{data.groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
- {group&&<div className="wide nx-hours-summary">{group.slots.map((r,i)=><span key={i}>{r.days.map(d=>['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'][d]).join(', ')} · {r.start} às {r.end}</span>)}<span>{group.exceptions.length} exceções · Belém</span></div>}
+ {group&&<div className="wide nx-hours-summary">{group.slots.map((r,i)=><span key={i}>{r.days.map(d=>['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'][d]).join(', ')} · {r.start} às {r.end}</span>)}<span>{group.exceptions.length} exceções · Fuso da unidade</span></div>}
  <label className="wide">Descrição<textarea rows={2} maxLength={2000} value={form.description} onChange={e=>patch({description:e.target.value})}/></label>
  <h3>Disponibilidade</h3>
  {flag('active','Serviço ativo','Permite novas entradas e transferências.')}
@@ -152,6 +166,7 @@ function Editor({data,initial,readOnly,busy,company,cancel,save}:EditorProps){
  <option value="keep">Manter pendência</option><option value="agent">Retomar com o agente</option><option value="offline">Fila prioritária se o agente estiver offline</option><option value="queue">Sempre enviar à fila prioritária</option><option value="flow">Retornar ao Flow</option>
  </select>{form.resume==='flow'&&!data.flow&&<small>Ative a triagem da conta para o Flow assumir o retorno.</small>}</label>
  <h3>Primeira resposta · minutos de expediente</h3>
+ <small className="wide">A pendência impede distribuição. O SLA continua durante o expediente até a primeira resposta humana.</small>
  {duration('target','SLA de resposta')}{duration('alert','Exibir alerta após')}
  <h3>Automação · minutos corridos</h3>
  <small className="wide">Use zero para desativar cada prazo. O tempo conta a partir da última atividade no protocolo.</small>

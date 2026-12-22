@@ -1,13 +1,9 @@
 .mt .mt-info,.mt .mt-details{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--rebaixo);padding:14px 18px;color:var(--tinta-2);font-size:13px;overflow-wrap:anywhere}
 .mt .mt-info svg{color:var(--corp-focus)}
 .mt .mt-details{align-items:flex-start}
-.mt .mt-details .mt-preview{flex:1 1 280px;max-width:480px}
-.mt .mt-fields,.mt .mt-fields label,.mt .mt-preview{display:grid;align-content:start;gap:12px;min-width:0}
+.mt .mt-fields,.mt .mt-fields label{display:grid;align-content:start;gap:12px;min-width:0}
 .mt .mt-fields label{gap:6px}
 .mt .mt-fields textarea{font:14px/1.5 var(--fonte-texto);border:1px solid var(--linha-forte);color:var(--tinta-1);background:var(--superficie);padding:10px;border-radius:6px;resize:vertical;width:100%}
-.mt .mt-preview{background:var(--rebaixo);padding:18px;border-radius:10px;align-self:start;gap:6px;color:var(--tinta-1)}
-.mt .mt-preview article,.mt .mt-preview span{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--superficie);padding:14px;border-radius:7px;line-height:1.55}
-.mt .mt-preview span{text-align:center;font-weight:600;color:var(--corp-focus);padding:9px}
 .mt .mt-fields fieldset input{width:100%}
 .mt .it-table td small{display:block;color:var(--tinta-2);margin-top:5px}
 .mt .it-table td:first-child{white-space:normal;overflow-wrap:anywhere;max-width:270px;min-width:150px}

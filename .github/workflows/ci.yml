@@ -14,8 +14,11 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm audit --audit-level=high
       - run: npm run typecheck
       - run: npm run build
+      - run: npx playwright install --with-deps chromium --only-shell
+      - run: npm run smoke
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: nexo-ui
@@ -60,6 +63,7 @@ jobs:
           test -s public/nexo-ui/index.html
           php -r 'exit(extension_loaded("pdo_sqlsrv") ? 0 : 1);'
           composer validate --strict
+          composer audit --locked
           composer install --no-interaction --prefer-dist --no-progress
       - name: Pint
         run: ./vendor/bin/pint --test
@@ -84,3 +88,29 @@ jobs:
             }
             exit(1);'
           ./vendor/bin/phpunit
+      - name: Redis e Horizon isolados com disparos bloqueados
+        env:
+          QUEUE_CONNECTION: redis
+          CACHE_STORE: redis
+          REDIS_HOST: 127.0.0.1
+          REDIS_CLIENT: predis
+          REDIS_PORT: '16379'
+          HORIZON_PREFIX: nexo_ci_horizon
+        run: |
+          set -euo pipefail
+          export APP_KEY="base64:$(openssl rand -base64 32)"
+          echo "::add-mask::$APP_KEY"
+          docker run --name nexo-ci-redis -d -p 127.0.0.1:16379:6379 redis:7.4-alpine
+          trap 'php artisan horizon:terminate || true; docker rm -f nexo-ci-redis' EXIT
+          timeout 30 bash -c 'until docker exec nexo-ci-redis redis-cli ping | grep -q PONG; do sleep 1; done'
+          php artisan horizon > /tmp/nexo-horizon.log 2>&1 &
+          timeout 60 bash -c 'until php artisan horizon:status; do sleep 2; done'
+          php tests/ops/horizon-smoke.php
+          php artisan nexo:monitor-campaigns
+          php artisan horizon:terminate
+          wait
+      - name: Reverb em loopback
+        run: |
+          python3 -m venv /tmp/nexo-ws
+          /tmp/nexo-ws/bin/pip install 'websockets>=15,<18'
+          /tmp/nexo-ws/bin/python tests/ops/reverb-smoke.py

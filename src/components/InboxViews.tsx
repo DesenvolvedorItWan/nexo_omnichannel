@@ -1,14 +1,14 @@
 import {useEffect,useState} from 'react'
 import {BookmarkPlus,Trash2,RotateCcw} from 'lucide-react'
 
-type View={id:string,name:string,criteria:{service:string,status:string,sort:string}}
+type View={id:string,name:string,criteria:{service:string,status:string,sort:string,channel?:string,agent?:string,from?:string,to?:string,campaign?:string}}
 type Props={criteria:View['criteria'],apply:(c:View['criteria'])=>void,services:string[]}
 const endpoint='/api/conversas/views'
 
 export function InboxViews({criteria,apply,services}:Props){
  const [items,set]=useState<View[]>([]), [title,name]=useState(''), [editing,edit]=useState(false)
  const [busy,wait]=useState(false),[error,warn]=useState('')
- const selected=items.find(v=>v.criteria.sort===criteria.sort&&v.criteria.status===criteria.status&&(v.criteria.service||'')===criteria.service)
+ const selected=items.find(v=>(Object.keys(criteria) as (keyof View['criteria'])[]).every(k=>(v.criteria[k]||'')===(criteria[k]||'')))
  async function sync(body?:object,signal?:AbortSignal){
   wait(true);warn('')
   try{
@@ -23,7 +23,7 @@ export function InboxViews({criteria,apply,services}:Props){
  return <div className="op-filters">
   <select aria-label="Situação" value={criteria.status} onChange={e=>apply({...criteria,status:e.target.value})}>
    <option value="all">Todas as situações</option><option value="unread">Não lidas</option>
-   <option value="waiting">Aguardando resposta</option><option value="late">SLA vencido</option><option value="pending">Pendentes</option>
+   <option value="waiting">Aguardando resposta</option><option value="late">SLA vencido</option><option value="pending">Pendentes</option><option value="queue">Na fila</option><option value="assigned">Em atendimento</option>
   </select>
   <select aria-label="Ordenação" value={criteria.sort} onChange={e=>apply({...criteria,sort:e.target.value})}>
    <option value="newest">Mais recentes</option><option value="oldest">Mais antigas</option>

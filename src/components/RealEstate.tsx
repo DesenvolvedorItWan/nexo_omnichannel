@@ -1,12 +1,13 @@
-import {DeskHeading, EmptyPanel} from './WorkspaceParts'
+import {Pencil,UserRoundSearch} from 'lucide-react'
+import {IconAction,DeskHeading, EmptyPanel} from './WorkspaceParts'
 import {useEffect,useState,type FormEvent} from 'react'
 import {ArrowLeft,Building2,ContactRound,DoorOpen,Plus,Save,Search} from 'lucide-react'
 import './real-estate.css'
 
 type Project={available:number;total:number;id:string;name:string;code:string;location:string;phase:string;delivery:string;broker:string;material:string;cv:string;sienge:string}
 type Property={id:string;project:string;tower:string;number:string;floor:string;layout:string;area:number|null;parking:number|null;price:number|null;status:string;owner:string;contract:string}
-type Client={id:string;name:string;phone:string;stage:string;origin:string;imported:string;broker:string;service:string;agent:string;last_message_at:string}
-type FileData=Client&{interests:Pick<Project,'id'|'name'|'broker'|'material'>[];properties:{name:string;tower:string;number:string;contract:string}[];notes:string;protocols:{id:string;aberto_em:string;resultado:string}[]}
+type Client={code:string;id:string;name:string;phone:string;stage:string;origin:string;imported:string;broker:string;service:string;agent:string;last_message_at:string}
+type FileData=Client&{interests:Pick<Project,'id'|'name'|'broker'|'material'>[];properties:{name:string;tower:string;number:string;contract:string}[];notes:string;protocols:{id:string;code:string;aberto_em:string;resultado:string}[]}
 type Data={unit:string;projects:Project[];properties:Property[];clients:Client[]}
 type Page='projects'|'properties'|'client360'
 const path='/api/admin/company/estate'
@@ -25,14 +26,14 @@ async function request<T>(url:string,body?:object):Promise<T>{
 
 function Summary({file:f,admin=false}:{file:FileData;admin?:boolean}){
  return <div className="estate-summary">
-  <div><strong>{f.name||f.phone}</strong> · {f.phone}</div>
+  <div><strong>{f.name||f.phone} · Contato {f.code}</strong> · {f.phone}</div>
   <div>Serviço <b>{f.service||'—'}</b> · Agente <b>{f.agent||'—'}</b> · Última mensagem <b>{date(f.last_message_at)}</b></div>
   <div>Origem <b>{String(f.origin||'—')}</b> · Etapa <b>{f.stage}</b>{f.imported&&<> · Empreendimento informado <b>{String(f.imported)}</b></>}</div>
   <h4>Unidades do cliente</h4>
   {f.properties.map((u,i)=><div key={i}>{u.name} · {unitLabel(u)}{u.contract&&' · '+u.contract}</div>)}
   {!f.properties.length&&<span>Nenhuma unidade vinculada.</span>}
   {admin?<><h4>Últimos atendimentos</h4>
-   {f.protocols.map(p=><div key={p.id}>{date(p.aberto_em)} · {p.id} · {p.resultado||'Aberto'}</div>)}
+   {f.protocols.map(p=><div key={p.id}>{date(p.aberto_em)} · Protocolo {p.code} · {p.resultado||'Aberto'}</div>)}
    {!f.protocols.length&&<span>Sem atendimentos registrados.</span>}</>:<>
    <h4>Interesses</h4>
    {f.interests.map(p=><div key={p.id}>{p.name}{p.broker&&' · '+p.broker} {p.material&&<a target="_blank" rel="noreferrer" href={p.material}>Material comercial</a>}</div>)}
@@ -89,7 +90,7 @@ function PropertyFields({item:p,data,project}:{item?:Property;data:Data;project:
   <label>Valor (R$)<input type="number" min="0" step="0.01" name="price" defaultValue={p?.price??''}/></label>
   <label>Situação<select name="status" required value={status} onChange={e=>set(e.target.value)}><option disabled value="">Selecione</option>{statuses.map(x=><option key={x}>{x}</option>)}</select></label>
   <div className="estate-wide estate-pair" hidden={status!=='Vendida'}>
-   <label>Proprietário<select name="owner" disabled={status!=='Vendida'} value={owner} onChange={e=>link(e.target.value)}><option value="">Sem vínculo</option>{data.clients.map(x=><option key={x.id} value={x.id}>{x.name} · {x.phone}</option>)}</select></label>
+   <label>Proprietário<select name="owner" disabled={status!=='Vendida'} value={owner} onChange={e=>link(e.target.value)}><option value="">Sem vínculo</option>{data.clients.map(x=><option key={x.id} value={x.id}>{x.code} · {x.name} · {x.phone}</option>)}</select></label>
    <label>Situação contratual<input name="contract" disabled={status!=='Vendida'} maxLength={120} defaultValue={p?.contract}/></label>
   </div>
  </>
@@ -149,10 +150,10 @@ export function RealEstate({page,open}:{page:Page;open:(s:string)=>void}){
  const rows=projects?estate.projects.filter(p=>matches(p.name,p.code,p.location,p.broker)).map(p=>{
 
   return {id:p.id,cells:[p.name,p.location,p.phase,p.delivery?.split('-').reverse().join('/'),p.available+' de '+p.total,p.material?<a href={p.material} target="_blank" rel="noreferrer">Materiais</a>:null]}
- }):clients?estate.clients.filter(c=>matches(c.name,c.phone,c.service,c.broker)).map(c=>({id:c.id,cells:[c.name,c.phone,c.service,c.broker,date(c.last_message_at)]})):
+ }):clients?estate.clients.filter(c=>matches(c.code,c.name,c.phone,c.service,c.broker)).map(c=>({id:c.id,cells:[c.code,c.name,c.phone,c.service,c.broker,date(c.last_message_at)]})):
  estate.properties.filter(u=>(!project||u.project===project)&&(!status||u.status===status)&&matches(u.number,u.tower,u.layout,projectMap.get(u.project)?.name,clientMap.get(u.owner)?.name))
  .map(u=>({id:u.id,cells:[projectMap.get(u.project)?.name,unitLabel(u),u.layout,u.area?u.area+' m²':null,u.price==null?null:currency.format(u.price),u.status,clientMap.get(u.owner)?.name]}))
- const columns=projects?['Nome','Localização','Fase','Entrega','Disponíveis','Arquivos']:clients?['Cliente','Telefone','Serviço','Corretor','Última mensagem']:['Empreendimento','Torre / unidade','Tipologia','Área','Valor','Situação','Proprietário']
+ const columns=projects?['Nome','Localização','Fase','Entrega','Disponíveis','Arquivos']:clients?['Código','Cliente','Telefone','Serviço','Corretor','Última mensagem']:['Empreendimento','Torre / unidade','Tipologia','Área','Valor','Situação','Proprietário']
  return <div className="it-desk estate"><section>
   <DeskHeading icon={Icon} title={title} hint={projects?'Localização, fase da obra e materiais de divulgação.':clients?'Contatos, interesses e imóveis vinculados.':'Disponibilidade, valores e proprietários por empreendimento.'}>{id!==undefined&&<button disabled={busy} onClick={()=>{edit(undefined);warn('')}}><ArrowLeft size={16}/>Voltar</button>}</DeskHeading>
   {id!==undefined?<form onSubmit={save}>
@@ -161,7 +162,7 @@ export function RealEstate({page,open}:{page:Page;open:(s:string)=>void}){
    <div className="it-actions estate-wide"><button className="primary" disabled={busy}><Save size={16}/>Salvar</button><button type="button" disabled={busy} onClick={()=>{edit(undefined);warn('')}}>Cancelar</button></div>
   </form>:<>
    <div className="it-tools">
-    <Search size={16}/><input type="search" aria-label={'Buscar em '+title} placeholder={clients?'Nome, telefone ou serviço':projects?'Nome, código ou bairro':'Unidade, torre ou proprietário'} value={q} onChange={e=>search(e.target.value)}/>
+    <Search size={16}/><input type="search" aria-label={'Buscar em '+title} placeholder={clients?'Código, nome, telefone ou serviço':projects?'Nome, código ou bairro':'Unidade, torre ou proprietário'} value={q} onChange={e=>search(e.target.value)}/>
     {page==='properties'&&<><select aria-label="Filtrar empreendimento" value={project} onChange={e=>filter(e.target.value)}><option value="">Todos os empreendimentos</option>{estate.projects.map(x=><option key={x.id} value={x.id}>{x.name}</option>)}</select>
     <select aria-label="Filtrar situação" value={status} onChange={e=>choose(e.target.value)}><option value="">Todas as situações</option>{statuses.map(x=><option key={x}>{x}</option>)}</select></>}
     {!clients&&(projects||estate.projects.length?<button disabled={busy} className="primary" onClick={()=>start('')}><Plus size={16}/>{projects?'Novo empreendimento':'Nova unidade'}</button>:<button className="primary" onClick={()=>open('projects')}>Cadastrar empreendimento</button>)}
@@ -169,7 +170,7 @@ export function RealEstate({page,open}:{page:Page;open:(s:string)=>void}){
    {saved&&<p role="status">Alterações salvas.</p>}
    {error&&<p role="alert">{error}</p>}
    <div className="it-table"><table><thead><tr>{columns.map(t=><th key={t}>{t}</th>)}<th>Ações</th></tr></thead>
-    <tbody>{rows.slice(0,limit).map(r=><tr key={r.id}>{r.cells.map((v,i)=><td key={i}>{v||'—'}</td>)}<td><button disabled={busy} onClick={()=>start(r.id)}>{clients?'Abrir ficha':'Editar'}</button></td></tr>)}</tbody>
+    <tbody>{rows.slice(0,limit).map(r=><tr key={r.id}>{r.cells.map((v,i)=><td key={i}>{v||'—'}</td>)}<td><IconAction icon={clients?UserRoundSearch:Pencil} label={(clients?'Abrir ficha de ':'Editar ')+r.cells[0]} disabled={busy} onClick={()=>start(r.id)}/></td></tr>)}</tbody>
    </table></div>
    {!rows.length&&<EmptyPanel icon={Icon} title={q||project||status?'Nenhum resultado':'Sem registros em '+title.toLowerCase()}>{q||project||status?'Nenhum resultado para esses filtros.':projects?'Cadastre o primeiro empreendimento. O nome também será usado na triagem comercial.':clients?'Os contatos cadastrados aparecerão aqui.':estate.projects.length?'Nenhuma unidade cadastrada.':'Cadastre o empreendimento antes de adicionar unidades.'}</EmptyPanel>}
    {rows.length>limit&&<div className="it-tools"><button onClick={()=>more(limit+50)}>Mostrar mais</button></div>}

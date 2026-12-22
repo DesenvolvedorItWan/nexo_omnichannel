@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Distribution;
+use App\Services\ServiceClock;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,12 +24,17 @@ final class InsightsController
             return ['enabled' => $r->boolean('enabled')];
         }
         $r->validate(['from' => 'required|date_format:Y-m-d', 'to' => 'required|date_format:Y-m-d|after_or_equal:from']);
-        $from = CarbonImmutable::parse($r->query('from'), 'America/Belem');
-        $to = CarbonImmutable::parse($r->query('to'), 'America/Belem')->addDay();
+        $clock = new ServiceClock($n);
+        $from = CarbonImmutable::parse($r->query('from'), $clock->zone);
+        $to = CarbonImmutable::parse($r->query('to'), $clock->zone)->addDay();
         abort_if($from->diffInDays($to) > 366, 422, 'Selecione até 366 dias.');
         $services = $n->table('wa_setores')->pluck('nome', 'id');
         if (! $actor->dono) {
             abort_unless($n->grants($actor->id)->contains('painel_supervisor') && ($n->settings('itwan_agent_'.$actor->id)['enabled'] ?? true), 403);
+            $scope = (new Distribution($n))->policy($actor->id);
+            if (! empty($scope['services'])) {
+                $services = $services->only($scope['services']);
+            }
             $services = $services->only($n->table('wa_setor_membros')->where('user_id', $actor->id)->pluck('setor_id')->all());
         }
         $first = $n->table('messages')->where('sender', 'human')->selectRaw('protocolo_id, min(created_at) as reply_at')->groupBy('protocolo_id');
@@ -36,15 +43,17 @@ final class InsightsController
             ->leftJoinSub($first, 'm', 'm.protocolo_id', '=', 'p.id')
             ->where('p.encerrado_em', '>=', $from->utc()->format('Y-m-d\TH:i:s.v\Z'))->where('p.encerrado_em', '<', $to->utc()->format('Y-m-d\TH:i:s.v\Z'))
             ->when(! $actor->dono, fn ($q) => $q->whereIn('s.service', $services->keys()))
-            ->get(['p.aberto_em', 'p.encerrado_em', 'p.resultado', 's.service', 's.invited', 's.score', 'm.reply_at'])->groupBy('service');
+            ->when(! empty($scope['accounts']), fn ($q) => $q->whereIn('s.number', $scope['accounts']))
+            ->get(['p.id', 'p.aberto_em', 'p.encerrado_em', 'p.resultado', 's.service', 's.invited', 's.score', 'm.reply_at'])->unique('id')->groupBy('service');
         if ($actor->dono && $records->has('')) {
             $services->put('', 'Sem serviço registrado');
         }
         $rows = [];
         foreach ($services as $id => $nome) {
             $items = $records->get($id, collect());
-            $avg = function ($field) use ($items) {
-                $value = $items->filter(fn ($p) => $p->$field)->avg(fn ($p) => max(0, strtotime($p->$field) - strtotime($p->aberto_em)));
+            $rule = $n->settings('nx_service_'.$id);
+            $avg = function ($field) use ($items, $clock, $rule) {
+                $value = $items->filter(fn ($p) => $p->$field)->avg(fn ($p) => $field === 'reply_at' ? $clock->seconds($rule, $p->aberto_em, $p->$field) : max(0, strtotime($p->$field) - strtotime($p->aberto_em)));
 
                 return $value === null ? null : (int) round($value);
             };
@@ -54,6 +63,6 @@ final class InsightsController
                 'invited' => $items->whereNotNull('invited')->count(), 'answered' => $scores->count(), 'satisfied' => $scores->where('score', '>=', 4)->count(), 'low' => $scores->where('score', '<=', 2)->count()];
         }
 
-        return ['rows' => $rows, 'unit' => $n->unit, 'question' => self::QUESTION, 'enabled' => $n->settings('nexo_survey', false)];
+        return ['timezone' => $clock->zone, 'rows' => $rows, 'unit' => $n->unit, 'question' => self::QUESTION, 'enabled' => $n->settings('nexo_survey', false)];
     }
 }

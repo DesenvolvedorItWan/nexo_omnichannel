@@ -2,8 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Channels\ChannelCatalog;
 use App\Services\MetaGraph;
 use App\Services\Nexo;
+use App\Services\TemplateMedia;
+use App\Services\TemplateRules;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 
@@ -17,7 +20,7 @@ final class MetaCatalogController
             abort_unless($r->input('unit') === $n->unit, 409);
             $message = Cache::lock('meta:'.$n->unit, 240)->block(3, fn () => $this->act($r, $n));
         }
-        $numbers = $n->lines()->where('ativo', 1)->values()->map(function ($l) use ($n) {
+        $numbers = (new ChannelCatalog($n))->lines()->where('ativo', 1)->values()->map(function ($l) use ($n) {
             $cfg = $n->config($l);
             $row = $n->table('itwan_meta_catalog')->where(['number' => $l->id, 'config_version' => $l->atualizado_em])->first();
 
@@ -29,27 +32,92 @@ final class MetaCatalogController
             'id' => $d->id, 'revision' => (int) $d->revision, 'status' => $d->state, 'waba' => $d->account, 'remote' => $d->remote, 'changed' => $d->changed,
         ] + json_decode($d->body, true));
 
-        return compact('numbers', 'drafts', 'message') + ['unit' => $n->unit];
+        return compact('numbers', 'drafts', 'message') + ['unit' => $n->unit, 'testing' => config('nexo.template_test') && config('nexo.dispatch') && config('nexo.template_recipient') && config('nexo.template_line')];
+    }
+
+    public function upload(Request $r): array
+    {
+        $n = $r->attributes->get('nexo');
+        $r->validate(['file' => 'required|file|max:97657', 'kind' => 'required|in:IMAGE,VIDEO,DOCUMENT']);
+        abort_unless($r->input('unit') === $n->unit, 409);
+
+        return TemplateMedia::store($n, $r->file('file'), $r->input('kind'), $r->attributes->get('actor')->id);
+    }
+
+    public function preview(Request $r)
+    {
+        $n = $r->attributes->get('nexo');
+        abort_unless($r->input('unit') === $n->unit, 409);
+        $data = $r->validate(['token' => 'required|string|max:64', 'kind' => 'required|in:IMAGE,VIDEO,DOCUMENT']);
+        $asset = TemplateMedia::get($n, $data['token'], $data['kind']);
+        $preview = ['filename' => $asset->filename];
+        if ($asset->kind === 'IMAGE') {
+            $stream = TemplateMedia::stream($n, $asset);
+            try {
+                $preview['image'] = 'data:'.$asset->mime.';base64,'.base64_encode(stream_get_contents($stream));
+            } finally {
+                fclose($stream);
+            }
+        }
+
+        return response()->json($preview)->header('Cache-Control', 'private, no-store');
+    }
+
+    public function download(string $unit, string $token, string $kind)
+    {
+        abort_unless(config('nexo.template_links') && config('nexo.dispatch'), 404);
+        $n = new Nexo($unit);
+        $row = TemplateMedia::get($n, $token, $kind);
+        $stream = TemplateMedia::stream($n, $row);
+
+        return response()->stream(function () use ($stream) {
+            fpassthru($stream);
+            fclose($stream);
+        }, 200, ['Content-Type' => $row->mime, 'Content-Length' => $row->bytes, 'Content-Disposition' => 'attachment', 'X-Content-Type-Options' => 'nosniff', 'Cache-Control' => 'private,no-store']);
     }
 
     private function normalize(Request $r): array
     {
-        $data = $r->validate(['name' => 'required|regex:/^[a-z0-9_]{1,128}$/', 'category' => 'required|in:MARKETING,UTILITY', 'body' => 'required|string|max:1024',
-            'examples' => 'array|list', 'examples.*' => 'required|string|max:120', 'buttons' => 'array|list|max:3', 'buttons.*' => 'required|string|max:25|distinct']);
-        $data += ['buttons' => [], 'examples' => [], 'language' => 'pt_BR'];
-        $pattern = '/\{\{([1-9][0-9]*)\}\}/';
-        preg_match_all($pattern, $data['body'], $matches);
-        abort_if(preg_match('/[{}]/', preg_replace($pattern, '', $data['body'])) || count($matches[1]) !== count($data['examples']), 422);
-        foreach ($matches[1] as $i => $v) {
-            abort_unless((int) $v === $i + 1, 422);
+        $data = TemplateRules::normalize($r->all());
+        $n = $r->attributes->get('nexo');
+        if (! empty($data['number'])) {
+            abort_unless((new ChannelCatalog($n))->lines()->where('ativo', 1)->contains('id', $data['number']), 422, 'Número não disponível nesta unidade.');
+        }
+        if ($data['header'] !== 'NONE') {
+            TemplateMedia::get($n, $data['media'], $data['header']);
         }
 
         return $data;
     }
 
+    private function testSend(Nexo $n, Request $r): string
+    {
+        $to = config('nexo.template_recipient');
+        abort_unless(config('nexo.dispatch') && config('nexo.template_test') && $r->boolean('confirm') && preg_match('/^[1-9]\d{7,14}$/D', $to), 403);
+        $draft = $n->table('itwan_meta_drafts')->where(['id' => $r->input('id'), 'state' => 'APPROVED'])->first();
+        abort_unless($draft, 409);
+        $d = json_decode($draft->body, true);
+        $line = (new ChannelCatalog($n))->lines()->where('ativo', 1)->firstWhere('id', $r->input('number'));
+        abort_unless($line && ($d['number'] ?? null) === $line->id, 409);
+        $cfg = $n->config($line);
+        abort_unless($cfg['phoneNumberId'] === config('nexo.template_line') && $draft->account === $cfg['wabaId'], 403);
+        $client = new MetaGraph($cfg['token']);
+        $m = collect($client->templates($cfg['wabaId']))->firstWhere('id', $draft->remote);
+        abort_unless($m && $m['category'] === $d['category'], 409);
+        $asset = TemplateRules::approved($n, $m, $d + ['model' => $d['name'], 'values' => $d['examples']]);
+        $template = TemplateRules::payload($m, $d['examples'], $asset ? TemplateMedia::parameter($n, $asset, $cfg) : null);
+        $res = $client->call($cfg['phoneNumberId'].'/messages', ['messaging_product' => 'whatsapp', 'to' => $to, 'type' => 'template', 'template' => $template]);
+        abort_unless(isset($res['messages'][0]['id']), 502);
+
+        return 'Teste aceito pela Meta.';
+    }
+
     private function act(Request $r, Nexo $n): string
     {
-        $action = $r->validate(['action' => 'in:create,edit,remove,submit,sync|required'])['action'];
+        $action = $r->validate(['action' => 'in:create,edit,remove,submit,sync,test|required'])['action'];
+        if ($action === 'test') {
+            return $this->testSend($n, $r);
+        }
         $fields = ['changed' => Nexo::now(), 'author' => $r->attributes->get('actor')->id];
         if ($action === 'create') {
             $n->add('itwan_meta_drafts', $fields + ['id' => Nexo::id('draft'), 'state' => 'DRAFT', 'revision' => 1, 'body' => json_encode($this->normalize($r))]);
@@ -71,8 +139,11 @@ final class MetaCatalogController
                 return 'Rascunho atualizado.';
             }
             abort_unless($r->boolean('confirm'), 422);
+            $data = TemplateRules::normalize(json_decode($d->body, true));
+            abort_if(! empty($data['number']) && $data['number'] !== $r->input('number'), 409, 'Selecione a linha do rascunho.');
+            $asset = $data['header'] === 'NONE' ? null : TemplateMedia::get($n, $data['media'], $data['header']);
         }
-        $line = $n->lines()->where('ativo', 1)->firstWhere('id', $r->input('number'));
+        $line = (new ChannelCatalog($n))->lines()->where('ativo', 1)->firstWhere('id', $r->input('number'));
         abort_unless($line, 409);
         $cfg = $n->config($line);
         $id = $cfg['wabaId'];
@@ -87,7 +158,7 @@ final class MetaCatalogController
                 $data = json_decode($row->body, true);
                 $match = collect($models)->first(fn ($m) => $row->remote ? $m['id'] === $row->remote : ($m['name'] === $data['name'] && $m['language'] === $data['language'] && $m['body'] === $data['body']));
                 if ($match) {
-                    $n->table('itwan_meta_drafts')->where('id', $row->id)->update(['remote' => $match['id'], 'state' => $match['status'], 'changed' => Nexo::now()]);
+                    $n->table('itwan_meta_drafts')->where('id', $row->id)->update(['body' => json_encode(array_replace($data, ['rejected_reason' => $match['rejected_reason'] ?? null])), 'remote' => $match['id'], 'state' => $match['status'], 'changed' => Nexo::now()]);
                 }
             }
 
@@ -98,18 +169,11 @@ final class MetaCatalogController
         foreach ($n->table('itwan_meta_drafts')->where('account', $id)->whereIn('state', ['SUBMITTING', 'CHECK', 'PENDING'])->get() as $prev) {
             abort_if(json_decode($prev->body, true)['name'] === $data['name'], 409);
         }
-        $body = ['type' => 'BODY', 'text' => $data['body']];
-        if ($data['examples']) {
-            $body['example'] = ['body_text' => [$data['examples']]];
-        }
-        $components = [$body];
-        if ($data['buttons']) {
-            $components[] = ['type' => 'BUTTONS', 'buttons' => array_map(fn ($text) => ['type' => 'QUICK_REPLY', 'text' => $text], $data['buttons'])];
-        }
+        $components = TemplateRules::components($data, $asset ? TemplateMedia::sample($n, $asset, $cfg['token']) : null);
         abort_if(! $draft->update($fields + ['state' => 'CHECK', 'account' => $id]), 409);
         $res = $client->call($id.'/message_templates', array_intersect_key($data, array_flip(['name', 'language', 'category'])) + compact('components'));
         abort_if(empty($res['id']), 502);
-        $n->table('itwan_meta_drafts')->where('id',$d->id)->update(['remote' => $res['id'], 'state' => $res['status'] ?? 'PENDING']);
+        $n->table('itwan_meta_drafts')->where('id', $d->id)->update(['remote' => $res['id'], 'state' => $res['status'] ?? 'PENDING']);
 
         return 'Modelo submetido à Meta.';
     }

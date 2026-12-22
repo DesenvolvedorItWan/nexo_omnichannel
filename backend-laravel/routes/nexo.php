@@ -5,6 +5,7 @@ use App\Http\Controllers\ChannelController;
 use App\Http\Controllers\DeskController;
 use App\Http\Controllers\EntraController;
 use App\Http\Controllers\EstateController;
+use App\Http\Controllers\FlowController;
 use App\Http\Controllers\InsightsController;
 use App\Http\Controllers\LealController;
 use App\Http\Controllers\MetaBusinessController;
@@ -30,7 +31,7 @@ Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, Sta
         Route::get('microsoft', [EntraController::class, 'begin'])->middleware('throttle:20,1');
         Route::get('microsoft/callback', [EntraController::class, 'callback'])->middleware('throttle:20,1');
         Route::get('status', [NexoAuth::class, 'status']);
-        Route::post('login', [NexoAuth::class, 'login'])->middleware('throttle:20,1');
+        Route::post('login', [NexoAuth::class, 'login'])->middleware('throttle:login-pair');
         Route::post('logout', [NexoAuth::class, 'logout']);
     });
     Route::middleware(NexoSession::class.':staff')->group(function () {
@@ -45,6 +46,7 @@ Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, Sta
         Route::get('conversas/{id}/sienge', [SourcesController::class, 'sales'])->middleware('throttle:20,1');
         Route::get('conversas/{id}/ficha', [DeskController::class, 'file']);
         Route::get('conversas/gestao', [TeamController::class, 'supervision']);
+        Route::get('desk-media/{unit}/{id}', [DeskController::class, 'attachment'])->middleware(['signed:relative', 'throttle:tenant-media'])->name('desk.attachment');
         Route::get('conversas/painel', [DeskController::class, 'panel']);
         Route::post('conversas/presenca', [DeskController::class, 'presence']);
         Route::match(['get', 'post'], 'conversas/equipe', [DeskController::class, 'team']);
@@ -54,7 +56,7 @@ Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, Sta
         Route::get('rede', [NexoAuth::class, 'network']);
         Route::post('rede/unidade-atual', function (Request $request) {
             $id = $request->input('unidadeId');
-            abort_unless($request->attributes->get('units')->firstWhere('id', $id), 403);
+            abort_unless($request->attributes->get('units')->first(fn ($unit) => $unit->id === $id), 403);
             $request->session()->put('nexo_unit', $id);
 
             return ['ok' => true];
@@ -77,6 +79,20 @@ Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, Sta
         Route::patch('admin/contact-labels/{id}', [DeskController::class, 'customer']);
         Route::post('rede/empresas', [NexoAuth::class, 'company']);
         Route::patch('rede/empresas/{id}', [NexoAuth::class, 'company']);
+        Route::prefix('admin/flows')->controller(FlowController::class)->group(function () {
+            Route::get('/', 'index');
+            Route::post('/', 'change');
+            Route::post('connections', 'connection')->middleware('throttle:30,1');
+            Route::put('globals', 'global');
+            Route::post('asset', 'asset')->middleware('throttle:20,1');
+            Route::put('source', 'source')->middleware('throttle:20,1');
+            Route::post('header', 'header')->middleware('throttle:20,1');
+            Route::post('validate', 'preview');
+            Route::post('simulate', 'preview')->middleware('throttle:30,1');
+            Route::get('{id}/versions', 'versions');
+            Route::put('{id}', 'change');
+            Route::post('{id}/{action}', 'change')->whereIn('action', ['publish', 'activate', 'deactivate', 'archive', 'duplicate']);
+        });
         Route::match(['get', 'post'], 'admin/leal', LealController::class);
         Route::get('admin/agents', [TeamController::class, 'index']);
         Route::delete('admin/agents/services/{id}', [TeamController::class, 'removeService']);
@@ -100,9 +116,12 @@ Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, Sta
         Route::post('business', [MetaBusinessController::class, 'act'])->middleware('throttle:40,1');
         Route::get('business/signup', [MetaBusinessController::class, 'signup']);
         Route::get('business/sdk', fn () => response()->file(resource_path('js/embedded-signup.js'), ['Content-Type' => 'application/javascript']));
+        Route::post('meta/media/preview', [MetaCatalogController::class, 'preview'])->middleware('throttle:60,1');
+        Route::post('meta/media', [MetaCatalogController::class, 'upload'])->middleware('throttle:10,1');
         Route::match(['get', 'post'], 'meta', MetaCatalogController::class);
     });
 });
 
-Route::get('media/{unit}/{id}', [Media::class, 'download'])->name('attachment')->middleware(['signed:relative', 'throttle:120,1']);
-Route::match(['get', 'post'], 'whatsapp/webhook', [ChannelController::class, 'whatsapp']);
+Route::get('hsm-media/{unit}/{token}/{kind}', [MetaCatalogController::class, 'download'])->name('hsm.download')->middleware(['signed:relative', 'throttle:60,1']);
+Route::get('media/{unit}/{id}', [Media::class, 'download'])->name('attachment')->middleware(['signed:relative', 'throttle:tenant-media']);
+Route::match(['get', 'post'], 'whatsapp/webhook', [ChannelController::class, 'whatsapp'])->middleware('throttle:wa-hook');

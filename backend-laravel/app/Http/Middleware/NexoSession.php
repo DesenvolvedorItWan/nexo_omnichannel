@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\Distribution;
 use App\Services\Nexo;
 use App\Services\Realtime;
 use Closure;
@@ -13,8 +14,13 @@ final class NexoSession
     {
         if (! $req->isMethodSafe()) {
             $origin = $req->headers->get('Origin');
-            abort_unless(($req->isJson() || ($req->isMethod('DELETE') && $origin)) && (! $origin || $origin === $req->getSchemeAndHttpHost()) &&
-                in_array($req->headers->get('Sec-Fetch-Site', 'same-origin'), ['same-origin', 'none']), 403);
+            if (app()->isProduction()) {
+                abort_unless($origin === rtrim(config('app.url'), '/'), 403);
+            }
+            $mediaUpload = $req->is('api/admin/company/meta/media') && $req->isMethod('POST') && $origin && $req->hasFile('file') && str_starts_with($req->header('Content-Type', ''), 'multipart/form-data');
+            $audienceUpload = $req->is('api/admin/company/campaigns', 'api/conversas/campanhas') && $req->isMethod('POST') && $origin && $req->input('action') === 'previewAudience' && $req->input('originType') === 'file' && $req->hasFile('sheet') && str_starts_with($req->header('Content-Type', ''), 'multipart/form-data');
+            abort_unless(($mediaUpload || $audienceUpload || $req->isJson() || ($req->isMethod('DELETE') && $origin)) && (! $origin || $origin === $req->getSchemeAndHttpHost()) &&
+                           in_array($req->headers->get('Sec-Fetch-Site', 'same-origin'), ['same-origin', 'none']), 403);
         }
         $id = $req->session()->get('nexo_user');
         $user = $id ? DB::table('nexo_auth_users')->where(['id' => $id, 'ativo' => 1])->first() : null;
@@ -27,11 +33,14 @@ final class NexoSession
             $units = DB::table('nexo_rede_unidades')->where('status', 'ativa')->orderByDesc('principal')->get()
                 ->filter(fn ($u) => $user->dono || (new Nexo($u->id))->grants($id)->intersect(['painel_supervisor', 'painel_agente'])->isNotEmpty());
             $code = $req->header('x-nexo-unidade') ?: $req->session()->get('nexo_unit', $units->first()?->id);
-            $unit = $units->firstWhere('id', $code);
+            $unit = $units->first(fn ($candidate) => $candidate->id === $code);
             abort_unless($unit, 403);
             abort_if($req->has('unit') && $req->input('unit') !== $unit->id, 409);
             $tenant = new Nexo($unit->id);
             $tenant->company();
+            if (! $user->dono) {
+                abort_unless((new Distribution($tenant))->policy($id)['enabled'], 403);
+            }
             $req->attributes->add(['nexo' => $tenant, 'units' => $units, 'unit' => $unit]);
         }
         $response = $next($req);

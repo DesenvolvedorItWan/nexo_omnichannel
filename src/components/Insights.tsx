@@ -1,8 +1,8 @@
-import {DeskHeading} from './WorkspaceParts'
+import {IconAction,DeskHeading} from './WorkspaceParts'
 import {useEffect,useState} from 'react'
 import {ChartColumn,RefreshCw} from 'lucide-react'
 type Row={id:string|null;nome:string;closed:number;resolved:number;duration:number|null;first:number|null;replied:number;invited:number;answered:number;satisfied:number;low:number}
-type Data={rows:Row[];unit:string;enabled:boolean;question:string}
+type Data={timezone?:string;rows:Row[];unit:string;enabled:boolean;question:string}
 const percent=(n:number,d:number)=>d?Math.round(100*n/d)+'%':'—'
 const time=(n:number|null)=>n===null?'—':Math.floor(n/60)+'min '+n%60+'s'
 const today=()=>new Date(Date.now()-10800000).toISOString().slice(0,10)
@@ -37,8 +37,8 @@ export function Insights({admin=false}:{admin?:boolean}){
   <DeskHeading icon={ChartColumn} title="Indicadores e satisfação" hint="Resultados por serviço no período selecionado."/>
   <div className="it-tools"><label>De<input disabled={busy} type="date" value={from} onChange={e=>start(e.target.value)}/></label>
    <label>Até<input disabled={busy} type="date" value={to} onChange={e=>end(e.target.value)}/></label>
-   <button disabled={busy} onClick={()=>refresh(v=>v+1)}><RefreshCw size={15}/>Atualizar</button>
-   <span>Por data de encerramento · Belém</span>
+   <IconAction icon={RefreshCw} label="Atualizar" disabled={busy} onClick={()=>refresh(v=>v+1)}/>
+   <span>Por data de encerramento · {data?.timezone||'Fuso da unidade'}</span>
   </div>
   {error&&<p role="alert">{error}</p>}
   {!data&&!error&&<p>Carregando indicadores…</p>}
@@ -50,7 +50,7 @@ export function Insights({admin=false}:{admin?:boolean}){
    <div className="it-table"><table><thead><tr>{['Serviço','Encerrados','Resolvidos','1ª resposta média','Duração média','Respostas / enviadas','Notas 1 e 2','CSAT'].map(h=><th key={h}>{h}</th>)}</tr></thead>
     <tbody>{rows.map(r=><tr key={r.id||'history'}><td>{r.nome}</td><td>{r.closed}</td><td>{r.resolved}</td><td>{time(r.first)}</td><td>{time(r.duration)}</td><td>{r.answered} / {r.invited}</td><td>{r.low}</td><td><b>{percent(r.satisfied,r.answered)}</b></td></tr>)}</tbody></table>
    </div>
-   <details><summary>Como os indicadores são calculados</summary><p>A primeira resposta considera apenas protocolos com resposta humana. A duração inclui a espera até o encerramento. O CSAT mostra o percentual de notas 4 e 5 entre as respostas. O traço indica ausência de dados.</p></details>
+   <details><summary>Como os indicadores são calculados</summary><p>A primeira resposta considera os minutos de expediente até a primeira mensagem humana, inclusive durante pendências. A duração inclui a espera até o encerramento. O CSAT mostra o percentual de notas 4 e 5 entre as respostas. O traço indica ausência de dados.</p></details>
    {admin&&<details><summary>Pesquisa após o atendimento · {data.enabled?'Ativa':'Desativada'}</summary>
     <p>{data.question}</p>
     <div className="it-tools"><button disabled={busy} onClick={toggle}>{data.enabled?'Desativar pesquisa':'Ativar pesquisa'}</button>

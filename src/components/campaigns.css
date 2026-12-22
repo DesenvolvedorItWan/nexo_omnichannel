@@ -67,3 +67,10 @@
 .it-desk.campaigns .cm-review .cm-sample label{display:grid;gap:8px}
 
 .it-desk.campaigns .cm-legend{display:block;padding:0 24px 15px;color:var(--tinta-2);font-size:12px}
+
+.campaigns .cm-editor .nx-audience{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:18px;border:1px solid #d2e3dd;background:#f9fbfa}
+.campaigns .nx-audience button{justify-self:start}
+.campaigns .nx-audience button[aria-pressed=true]{color:white;background:#006a51}
+.campaigns .nx-audience [role=status]{color:#095942;background:#e3f5ec;padding:12px}
+.campaigns .nx-audience :is(details,.it-table){overflow:auto;max-height:240px}
+.campaigns .nx-audience .it-table td{white-space:normal;overflow-wrap:anywhere}

@@ -11,3 +11,9 @@ export function Initials({name}:{name:string}){
  const words=name.replace(/\(.*?\)/g,'').trim().split(/\s+/)
  return <span aria-hidden="true" className="it-face" data-tone={(name.charCodeAt(0)||0)%4}>{(words[0].slice(0,1)+(words.length>1?words[words.length-1].slice(0,1):'')).toUpperCase()}</span>
 }
+
+export function IconAction({icon:Icon,label,onClick,disabled}:{icon:LucideIcon;label:string;onClick:()=>void;disabled?:boolean}){
+ return <button className="nx-icon-action" type="button" aria-label={label} title={label} disabled={disabled} onClick={onClick}>
+  <Icon size={16} aria-hidden="true"/>
+ </button>
+}

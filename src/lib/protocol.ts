@@ -1,1 +1,5 @@
-export const numberOf=(s:string)=>/^AT-[a-f0-9]+$/i.test(s)?BigInt('0x'+s.slice(3)).toString():s
+// SQL BIGINT travels as decimal text to preserve all digits in the browser.
+export function numberOf(code?:string|number|null):string {
+  const value=String(code??'')
+  return /^[1-9]\d*$/.test(value)?value:'—'
+}

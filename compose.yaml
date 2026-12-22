@@ -1,7 +1,9 @@
 x-runtime: &runtime
   image: nexo:local
   build: .
-  env_file: ./backend-laravel/.env.production
+  env_file:
+    - path: ./backend-laravel/.env.production
+      required: true
   restart: unless-stopped
   depends_on:
     redis:
@@ -9,6 +11,10 @@ x-runtime: &runtime
   environment:
     APP_ENV: production
     APP_DEBUG: "false"
+    LOG_CHANNEL: stderr
+    LOG_STDERR_FORMATTER: 'Monolog\Formatter\JsonFormatter'
+    SESSION_SECURE_COOKIE: "true"
+    SESSION_ENCRYPT: "true"
     DB_CONNECTION: sqlsrv
     REDIS_HOST: redis
     REDIS_CLIENT: predis
@@ -40,16 +46,19 @@ services:
     ports: ["127.0.0.1:8184:80"]
   reverb:
     <<: *runtime
+    healthcheck: {disable: true}
     user: www-data
     command: ["php","artisan","reverb:start","--host=0.0.0.0","--port=8185"]
     ports: ["127.0.0.1:8185:8185"]
   horizon:
     <<: *runtime
+    healthcheck: {disable: true}
     user: www-data
     command: ["php","artisan","horizon"]
     stop_grace_period: 90s
   scheduler:
     <<: *runtime
+    healthcheck: {disable: true}
     user: www-data
     command: ["php","artisan","schedule:work"]
 volumes:

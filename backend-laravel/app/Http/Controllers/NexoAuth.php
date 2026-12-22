@@ -91,6 +91,6 @@ final class NexoAuth
                 'id' => $u->id, 'empresaId' => $c->id, 'nome' => $u->nome, 'principal' => (bool) $u->principal, 'status' => $u->status, 'cidade' => $u->cidade, 'uf' => $u->uf])]);
         $company = $companies->firstWhere('id', $unit->empresa_id);
 
-        return ['empresas' => $companies, 'dono' => (bool) $r->attributes->get('actor')->dono, 'empresaAtual' => $company, 'unidadeAtual' => $company['unidades']->firstWhere('id',$unit->id)];
+        return ['empresas' => $companies, 'dono' => (bool) $r->attributes->get('actor')->dono, 'empresaAtual' => $company, 'unidadeAtual' => $company['unidades']->firstWhere('id', $unit->id)];
     }
 }

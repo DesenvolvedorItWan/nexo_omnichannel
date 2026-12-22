@@ -1,0 +1,40 @@
+.wa-sim{align-self:start;width:min(100%,354px);margin:0 auto;color:#16262b;min-width:0;font:14px/1.45 "Segoe UI",sans-serif;overflow-wrap:anywhere}
+.wa-caption,.wa-note{text-align:center;margin:8px auto;font-size:12px;color:#475f59}
+.wa-caption{font-size:14px;font-weight:650}
+.wa-device{border:7px solid #193137;border-radius:28px;box-shadow:0 8px 20px #123b321a;overflow:hidden;background:#eee7de}
+.wa-top{display:flex;align-items:center;gap:10px;padding:13px 16px;background:#075e54;color:white}
+.wa-top>div:first-child{display:grid;place-items:center;flex:none;background:#cef1df;color:#095347;border-radius:50%;width:38px;height:38px;font-size:18px;font-weight:600}
+.wa-sim .wa-top small{display:block;font-size:11px;color:white;margin:0}
+.wa-chat{padding:14px 16px 36px;min-height:325px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='116' height='100' fill='none' stroke='%23977b56' stroke-opacity='.14' stroke-width='1.3'%3E%3Cpath d='M10 17l26-8-9 24-5-10zM22 23L36 9M67 53h21q5 0 5 6v11q0 5-5 5H78l-8 6 1-6h-4q-5 0-5-5V59q0-6 5-6M69 62h16m-16 6h11M46 41l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM93 22q5 8 11 0M8 64l13 15m-8-13 8 9'/%3E%3Ccircle cx='98' cy='20' r='12'/%3E%3Ccircle cx='39' cy='85' r='4'/%3E%3C/svg%3E")}
+.wa-day{width:fit-content;background:#fffdf9;padding:3px 10px;margin:0 auto 16px;border-radius:7px;font-size:12px;color:#536566}
+.wa-bubble{background:white;width:94%;border-radius:0 11px 11px;position:relative;box-shadow:0 1px 2px #0002;padding:4px}
+.wa-bubble:before{content:'';position:absolute;right:100%;top:0;border:5px solid transparent;border-right-color:white;border-top-color:white}
+.wa-bubble img,.wa-cover{display:block;width:100%;max-height:220px;object-fit:contain;border-radius:8px;background:#e8eeeb}
+.wa-cover,.wa-doc,.wa-answer,.wa-time{display:flex;align-items:center;justify-content:center;gap:7px}
+.wa-sim svg{flex-shrink:0}
+.wa-cover{min-height:130px;background:linear-gradient(135deg,#41635e,#172c36);color:white;flex-direction:column;font-size:12px;padding:10px;text-align:center}
+.wa-doc{justify-content:flex-start;background:#f3f5f5;padding:14px 10px;border-radius:8px;font-weight:600}
+.wa-doc svg{color:#be4541}
+.wa-copy,.wa-foot{padding:6px 8px 2px;white-space:pre-wrap}
+.wa-foot,.wa-time{font-size:12px;color:#59696d}
+.wa-time{justify-content:flex-end;padding:2px 6px;gap:4px;font-size:11px}
+.wa-time svg{color:#1584bc}
+.wa-answer{border-top:1px solid #e4e9e8;color:#007763;text-align:center;padding:10px 5px;font-weight:600}
+.it-desk.mt form.mt-editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,36%);gap:24px;max-width:none;align-items:start;overflow:auto}
+.mt-editor .wa-sim{position:sticky;top:0;max-height:70vh;overflow:auto;scrollbar-width:thin}
+.mt-fields :is(input,fieldset,select),.hsm-upload input{box-sizing:border-box;min-width:0;max-width:100%}
+.mt-fields fieldset{display:grid;gap:8px}
+.hsm-upload{min-width:0;background:#f3f8f6;border:1px dashed #9bbcb3;padding:14px;border-radius:8px;overflow-wrap:anywhere}
+.hsm-warning{color:#794317;background:#fff7e7;padding:12px;border-radius:6px;overflow-wrap:anywhere}
+@media(max-width:820px){.it-desk.mt form.mt-editor,.it-desk.campaigns form.cm-editor{grid-template-columns:minmax(0,1fr);padding:12px}.mt-editor .wa-sim{position:static;max-height:none}.it-desk.campaigns form.cm-editor>*{grid-column:1}}
+.it-desk.mt form.mt-editor{max-height:74dvh}
+@media(max-width:820px){
+ .app-shell.native-desk:has(.mt,.campaigns){grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+ .native-desk:has(.mt,.campaigns)>aside{flex-direction:row;padding:6px;align-items:center;white-space:nowrap}
+ .native-desk:has(.mt,.campaigns)>aside>div{display:none}
+ .native-desk:has(.mt,.campaigns)>.main-area{height:auto;min-height:0}
+ .nx-business:has(.mt),.native-desk .main-area .it-desk:is(.mt,.campaigns){padding:4px}
+ .nx-business>main:has(.mt){min-width:0}
+ .nx-business>main:has(.mt) :is(header,nav){flex-wrap:wrap;height:auto}
+ .it-desk.mt form.mt-editor{max-height:none}
+}

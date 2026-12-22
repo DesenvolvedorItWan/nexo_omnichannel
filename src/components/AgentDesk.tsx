@@ -1,10 +1,13 @@
+import {Pencil,Copy,Eye} from 'lucide-react'
+import {AgentStatus,statusName,type Presence} from './AgentStatus'
 import {useEventosPainel} from './useEventosPainel'
 import {CompanySelect} from './CompanySelect'
 import {FlowConfig} from './FlowConfig'
 import {Services} from './Services'
+import {ChannelBadge,Bubble,type BubbleMessage} from './ConversationUI'
 import {Archive,numberOf} from './Archive'
 import {WorkHours,type Shift} from './WorkHours'
-import {DeskHeading, Initials, EmptyPanel} from './WorkspaceParts'
+import {IconAction,DeskHeading, Initials, EmptyPanel} from './WorkspaceParts'
 import {useEffect,useState} from 'react'
 import {Headphones,Users,SlidersHorizontal,Search,Plus,ArrowLeft,Settings,Building2,Radio,Plug,Network,Clock,MessagesSquare,Sliders,KeyRound,ShieldCheck,Palette,ChevronRight} from 'lucide-react'
 import './agent-desk.css'
@@ -15,11 +18,11 @@ import {RealEstate} from './RealEstate'
 import {MetaBusiness} from './MetaBusiness'
 import {CompanyChannels} from './CompanyChannels'
 type Person={id:string,nome:string,requireNote?:boolean,questions?:string,destinations?:string[]}
-type Agent=Person&{shared?:boolean,priorities?:Record<string,number>,email?:string,password?:string,created_at?:string,shift?:string,alias?:string,services:string[],online:boolean,enabled?:boolean,balance?:boolean,account?:string,profile?:string,supervisor?:string}
-type Profile={shared?:boolean,shift?:string,pickup?:boolean,id:string,name:string,inbound:number,outbound:number,signature:boolean,hsm:boolean,transfer:boolean,finish:boolean}
-type Contact={sla?:{minutes:number;target:number;late:boolean;alert:boolean};id:string,name:string,phone:string,service:string,owner:string,ownerName:string,account:string,protocol:string,started:string,pending:number,answered:number}
-type Team={contactClasses?:string[],classes:string[],categories:string[],unit:string,revision:number,shifts:Shift[],agents:Agent[],services:Person[],accounts:Person[],supervisors:Person[],profiles:Profile[],contacts:Contact[]}
-type Message={id:string,body:string,sender:string,agent_name:string,created_at:string,protocolo_id?:string}
+type Agent=Person&{role?:string,presence?:Presence,shared?:boolean,priorities?:Record<string,number>,email?:string,password?:string,created_at?:string,shift?:string,alias?:string,services:string[],online:boolean,enabled?:boolean,balance?:boolean,account?:string,profile?:string,supervisor?:string}
+type Profile={kind?:'agent'|'supervisor',start?:boolean,capacity?:number,receptive?:number,enabled?:boolean,balance?:boolean,accounts?:string[],services?:string[],priorities?:Record<string,number>,shared?:boolean,shift?:string,pickup?:boolean,id:string,name:string,inbound:number,outbound:number,signature:boolean,hsm:boolean,transfer:boolean,finish:boolean}
+type Contact={code:string;protocolCode:string;channel?:string;sla?:{minutes:number;target:number;late:boolean;alert:boolean};id:string,name:string,phone:string,service:string,owner:string,ownerName:string,account:string,protocol:string,started:string,pending:number,answered:number}
+type Team={loads?:Record<string,number>,paging?:{total:number},pauseTypes:string[],timezone:string,defaultShift:string,contactClasses?:string[],classes:string[],categories:string[],unit:string,revision:number,shifts:Shift[],agents:Agent[],services:Person[],accounts:Person[],supervisors:Agent[],profiles:Profile[],contacts:Contact[]}
+type Message=BubbleMessage & {protocolo_id?:string}
 
 const titles={dialogflow:'Dialogflow ES',services:'Serviços',scheduled:'Disparos agendados',history:'Histórico de conversas',customers:'Contatos',shifts:'Grupos de horário',accounts:'Contas',channels:'Canais de atendimento',integrations:'Integrações',meta:'Meta',templates:'Templates HSM',sla:'Filas e SLA',projects:'Empreendimentos',properties:'Unidades imobiliárias',client360:'Ficha do cliente',campaigns:'Campanhas',serviceBI:'Indicadores e satisfação',monitor:'Monitoramento de agentes',directory:'Agentes',profiles:'Perfil de agentes',tickets:'Atendimentos',settings:'Configurações'}
 export type DeskPage=keyof typeof titles
@@ -37,12 +40,14 @@ export function AgentDesk({page,open,company,supervised=false}:{supervised?:bool
  const [version,refresh]=useState(0),[messages,read]=useState<Message[]>([]),[online,only]=useState(false)
  useEventosPainel(refresh, page==='monitor'||page==='directory')
  const [notice,notify]=useState('')
+ const [part,turn]=useState(1)
+ useEffect(()=>turn(1),[person,service,q])
  const current=data?.contacts.find(c=>c.id===ticket)
  useEffect(()=>{
   let active=true
   async function load(){
    try{
-    const result=await request(path)
+    const result=await request(path+'?'+new URLSearchParams({summary:person?'0':'1',service,agent:person,q:person?q:'',page:String(part)}))
     if(!Array.isArray(result.shifts))throw Error('O servidor está com uma versão anterior. Reinicie o serviço de atendimento para carregar as novas configurações.')
     if(active){set(result);if(ticket&&!result.contacts.some((c:Contact)=>c.id===ticket))view('')}
    }catch(e){if(active){set(undefined);warn((e as Error).message)}}
@@ -50,10 +55,10 @@ export function AgentDesk({page,open,company,supervised=false}:{supervised?:bool
   if(['dialogflow','services','scheduled','history','customers','tickets','settings','accounts','channels','integrations','meta','templates','sla','projects','properties','client360','campaigns','serviceBI'].includes(page))return
   if(agent||profile)return ()=>{active=false}
   load()
-  if(page==='shifts')return ()=>{active=false}
+  if(page==='shifts'){const timer=setInterval(load,60000);return ()=>{active=false;clearInterval(timer)}}
   const timer=setInterval(load,8000)
   return ()=>{active=false;clearInterval(timer)}
- },[page,version,ticket,!!agent,!!profile])
+ },[page,version,ticket,!!agent,!!profile,person,service,person?q:'',part])
  useEffect(()=>{
   read([])
   if(!current)return
@@ -68,7 +73,7 @@ export function AgentDesk({page,open,company,supervised=false}:{supervised?:bool
  }
  if(page==='shifts')return <div className="it-desk"><section>
  {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
- {data?<WorkHours rows={data.shifts} busy={busy} save={g=>save(path+'/shifts',g)} counts={id=>{
+ {data?<WorkHours timezone={data.timezone} defaultShift={data.defaultShift} rows={data.shifts} busy={busy} save={g=>save(path+'/shifts',g)} counts={id=>{
  const profiles=data.profiles.filter(p=>p.shift===id)
  const total=data.agents.filter(a=>a.shift?a.shift===id:profiles.some(p=>p.id===a.profile)).length
  return profiles.length+(profiles.length===1?' perfil':' perfis')+' · '+total+(total===1?' agente':' agentes')
@@ -84,8 +89,8 @@ export function AgentDesk({page,open,company,supervised=false}:{supervised?:bool
  if(page==='accounts'||page==='integrations')return <CompanyChannels open={open} page={page}/>
  const Icon=page==='settings'?Settings:page==='profiles'?SlidersHorizontal:page==='directory'?Users:Headphones
  const matches=(...values:unknown[])=>values.join(' ').toLowerCase().includes(q.trim().toLowerCase())
- const contacts=data?.contacts.filter(c=>(!service||c.service===service)&&(!person||person===c.owner)&&matches(c.name,c.phone,c.protocol,c.ownerName))||[]
- const roster=data?.agents.filter(a=>(!online||a.online)&&(!service||a.services.includes(service))&&matches(a.alias,a.nome,a.email,a.id))||[]
+ const contacts=data?.contacts.filter(c=>(!service||c.service===service)&&(!person||person===c.owner)&&matches(c.name,c.phone,c.code,c.protocolCode,c.ownerName))||[]
+ const roster=data?[...data.agents,...(page==='directory'?data.supervisors:[])].filter(a=>(!online||a.online)&&(!service||a.services.includes(service))&&matches(a.alias,a.nome,a.email,a.id)):[]
  const options=(people:Person[])=>people.map(a=><option key={a.id} value={a.id}>{a.nome}</option>)
  const name=(people:Person[],id?:string)=>people.find(p=>p.id===id)?.nome||'—'
  const action=(body:object)=>save('/api/conversas/'+encodeURIComponent(ticket)+'/atendimento',body)
@@ -110,11 +115,11 @@ export function AgentDesk({page,open,company,supervised=false}:{supervised?:bool
  <label>E-mail de login<input type="email" required autoComplete="off" onChange={e=>edit({...agent,email:e.target.value})}/></label>
  <label>Senha inicial<input type="password" autoComplete="new-password" required onChange={e=>edit({...agent,password:e.target.value})}/></label></>}
  <label>Nome de atendimento<input maxLength={80} value={agent.alias} onChange={e=>edit({...agent,alias:e.target.value})}/></label>
- <label>Perfil<select value={agent.profile||''} onChange={e=>edit({...agent,profile:e.target.value})}><option value="">Padrão da empresa</option>{data.profiles.filter(p=>!p.shared||agent.profile===p.id).map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select></label>
+ <label>Perfil<select value={agent.profile||''} onChange={e=>edit({...agent,profile:e.target.value})}><option value="">Padrão da empresa</option>{data.profiles.filter(p=>(!p.shared||agent.profile===p.id)&&((p.kind==='supervisor')===(agent.role==='supervisor'))).map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select></label>
  {!supervised&&<label>Supervisor responsável<select value={agent.supervisor||''} onChange={e=>edit({...agent,supervisor:e.target.value})}><option value="">Sem vínculo</option>{options(data.supervisors)}</select></label>}
  {!supervised&&<label>Canal WhatsApp da conta<select value={agent.account||''} onChange={e=>edit({...agent,account:e.target.value})}><option value="">Todos os canais</option>{options(data.accounts)}</select></label>}
  <label>Grupo de horário<select value={agent.shift||''} onChange={e=>edit({...agent,shift:e.target.value})}><option value="">Herdar do perfil</option>{shiftOptions}</select></label>
- <div className="it-hint">O turno individual prevalece sobre o perfil. Sem grupo, o agente segue os limites de atendimento e a disponibilidade.</div>
+ <div className="it-hint">O turno individual substitui o turno do perfil.</div>
  <fieldset className="it-services"><legend>Serviços · prioridade 1 é a maior</legend>{data.services.map(s=><label key={s.id}><input type="checkbox" checked={agent.services.includes(s.id)} onChange={e=>edit({...agent,services:e.target.checked?[...agent.services,s.id]:agent.services.filter(x=>x!==s.id)})}/>{s.nome}{agent.services.includes(s.id)&&<input style={{width:72}} aria-label={'Prioridade '+s.nome} type="number" min="1" max="99" required value={agent.priorities?.[s.id]??5} onChange={e=>edit({...agent,priorities:{...agent.priorities,[s.id]:Number(e.target.value)}})}/>}</label>)}{!data.services.length&&'Cadastre primeiro os serviços da empresa.'}</fieldset>
  <fieldset className="it-switches"><legend>Disponibilidade</legend><label><input type="checkbox" checked={agent.enabled} onChange={e=>edit({...agent,enabled:e.target.checked})}/>Validado para atender</label>
  <label><input type="checkbox" checked={agent.balance} onChange={e=>edit({...agent,balance:e.target.checked})}/>Participa do balanceamento automático</label>
@@ -122,13 +127,21 @@ export function AgentDesk({page,open,company,supervised=false}:{supervised?:bool
  </form>:profile?<form className="it-editor" onSubmit={e=>{e.preventDefault();save(path+'/profile',profile)}}>
  <h3>{profile.id?'Editar perfil':'Novo perfil'}</h3>
  <label>Nome do perfil<input required maxLength={70} placeholder="Ex. Comercial" value={profile.name} onChange={e=>configure({...profile,name:e.target.value})}/></label>
- <label>Grupo de horário<select value={profile.shift||''} onChange={e=>configure({...profile,shift:e.target.value})}><option value="">Sem restrição de turno</option>{shiftOptions}</select></label>
- <fieldset className="it-capacity"><legend>Capacidade simultânea</legend>
- {(['inbound','outbound'] as const).map(k=><label key={k}>{k==='inbound'?'Receptivos':'Ativos'}<input type="number" required min={0} max={999} value={profile[k]} onChange={e=>configure({...profile,[k]:Number(e.target.value)})}/></label>)}<small>Use zero para bloquear novas entradas desse tipo.</small></fieldset>
+ <label>Grupo de horário<select value={profile.shift||''} onChange={e=>configure({...profile,shift:e.target.value})}><option value="">Herdar do serviço ou da unidade</option>{shiftOptions}</select></label>
+ <label>Função do perfil<select value={profile.kind||'agent'} onChange={e=>configure({...profile,kind:e.target.value as Profile['kind']})}><option value="agent">Agente</option><option value="supervisor">Supervisor</option></select></label>
+ <small>A função restringe o vínculo. O cargo de acesso define os privilégios de supervisão.</small>
+ {(['accounts','services'] as const).map(k=><fieldset className="it-switches" key={k}><legend>{k==='accounts'?'Contas autorizadas':'Serviços permitidos'}</legend>
+ <small>Sem seleção, mantém os vínculos individuais.</small>
+ {data[k].map(o=><label key={o.id}><input type="checkbox" checked={profile[k]?.includes(o.id)||false} onChange={e=>configure({...profile,[k]:e.target.checked?[...(profile[k]||[]),o.id]:profile[k]?.filter(x=>x!==o.id)})}/>{o.nome}</label>)}</fieldset>)}
+ <fieldset className="it-capacity"><legend>Prioridade por serviço · 1 é a maior</legend>
+ {data.services.map(o=><label key={o.id}>{o.nome}<input type="number" min="1" max="99" required value={profile.priorities?.[o.id]??5} onChange={e=>configure({...profile,priorities:{...profile.priorities,[o.id]:Number(e.target.value)}})}/></label>)}</fieldset>
+ <fieldset className="it-capacity"><legend>Capacidade</legend>
+ {(['capacity','receptive'] as const).map(k=><label key={k}>{k==='capacity'?'Total simultâneo':'Novos recebidos por minuto'}<input type="number" required min={0} max={999} value={profile[k]??999} onChange={e=>configure({...profile,[k]:Number(e.target.value)})}/></label>)}
+ {(['inbound','outbound'] as const).map(k=><label key={k}>{k==='inbound'?'Limite para receber':'Limite para iniciar'}<input type="number" required min={0} max={999} value={profile[k]} onChange={e=>configure({...profile,[k]:Number(e.target.value)})}/></label>)}<small>Use zero para bloquear novas entradas desse tipo.</small></fieldset>
  <fieldset className="it-switches"><legend>Permissões de atendimento</legend>
- {([['pickup','Assumir conversas da fila'],['signature','Iniciar mensagens de texto com o nome do agente'],['hsm','Agendar HSM'],['transfer','Transferir atendimentos'],['finish','Finalizar atendimentos']] as const).map(([k,label])=><label key={k}><input type="checkbox" checked={profile[k]!==false} onChange={e=>configure({...profile,[k]:e.target.checked})}/>{label}</label>)}
+ {([['enabled','Perfil habilitado'],['balance','Participar do balanceamento'],['start','Iniciar conversas'],['pickup','Assumir conversas da fila'],['signature','Iniciar mensagens de texto com o nome do agente'],['hsm','Agendar HSM'],['transfer','Transferir atendimentos'],['finish','Finalizar atendimentos']] as const).map(([k,label])=><label key={k}><input type="checkbox" checked={profile[k]!==false} onChange={e=>configure({...profile,[k]:e.target.checked})}/>{label}</label>)}
  </fieldset><div className="it-actions"><button type="button" disabled={busy} onClick={back}>Cancelar</button><button disabled={busy} className="primary">Salvar perfil</button></div></form>:
- current?<><div className="it-tools"><b>{current.name}</b>{current.phone?.startsWith('social:')?'':current.phone} · {numberOf(current.protocol)} · {name(data.services,current.service)}
+ current?<><div className="it-tools">{current.channel&&<ChannelBadge name={current.channel}/>}<b>{current.name} · Contato {current.code}</b>{current.phone?.startsWith('social:')?'':current.phone} · {numberOf(current.protocolCode)} · {name(data.services,current.service)}
  <select aria-label="Transferir para agente" value="" disabled={busy} onChange={e=>action({acao:'transferir',userId:e.target.value})}><option value="" disabled>Transferir para agente</option>{options(data.agents.filter(a=>a.enabled!==false&&a.id!==current.owner&&a.services.includes(current.service)&&(!a.account||a.account===current.account)))}</select>
  <select aria-label="Transferir para serviço" value="" disabled={busy} onChange={e=>action({acao:'setor',setorId:e.target.value})}><option value="" disabled>Transferir para serviço</option>{options(data.services.filter(s=>s.id!==current.service&&(!data.services.find(r=>r.id===current.service)?.destinations?.length||data.services.find(r=>r.id===current.service)?.destinations?.includes(s.id))))}</select>
  <details><summary>Finalizar</summary><form onSubmit={e=>{e.preventDefault();action({acao:'finalizar',...Object.fromEntries(new FormData(e.currentTarget))})}}>
@@ -137,18 +150,20 @@ export function AgentDesk({page,open,company,supervised=false}:{supervised?:bool
  {data.services.find(s=>s.id===current.service)?.questions?.split('\n').filter(Boolean).map((question,i)=><label key={i}>{question}<input required maxLength={500} name={'answer'+i}/></label>)}
  <select name="contatoClasse"><option value="">Manter classificação do contato</option>{data.contactClasses?.map(x=><option key={x}>{x}</option>)}</select>
  <input name="observacao" maxLength={1000} required={data.services.find(s=>s.id===current.service)?.requireNote} placeholder="Observação"/><button disabled={busy} className="danger">Confirmar encerramento</button></form></details></div>
- <div className="it-thread">{messages.filter(m=>m.protocolo_id===current.protocol).map(m=><article key={m.id} className={m.sender==='client'?'':'out'}><b>{m.sender==='client'?current.name:m.agent_name||'Equipe'}</b>{m.body}<small>{new Date(m.created_at).toLocaleString('pt-BR')}</small></article>)}</div></>:
+ <div className="it-thread oc-log">{messages.filter(m=>m.protocolo_id===current.protocol).map(m=><Bubble key={m.id} client={current.name} m={m}/>)}</div></>:
  <><div className="it-tools"><Search size={16}/><input type="search" aria-label="Buscar registros" placeholder={page==='tickets'||person?'Cliente ou protocolo':page==='profiles'?'Buscar perfil':'Buscar agente'} value={q} onChange={e=>search(e.target.value)}/>
  {page!=='profiles'&&<select aria-label="Serviço" value={service} onChange={e=>filter(e.target.value)}><option value="">Todos os serviços</option>{options(data.services)}</select>}
+ {!supervised&&page==='profiles'&&<AgentStatus configure name="" types={data.pauseTypes} send={body=>save('/api/conversas/presenca',{...body,unit:data.unit})}/>}
  {!supervised&&page==='profiles'&&<button className="primary" onClick={()=>configure(fresh)}><Plus size={15}/>Novo perfil</button>}
  {!supervised&&page==='directory'&&<button className="primary" onClick={()=>edit({id:'',nome:'',alias:'',services:[],online:false,enabled:true,balance:true})}><Plus size={16}/>Adicionar agente</button>}
  {page==='monitor'&&!person&&<label><input type="checkbox" checked={online} onChange={e=>only(e.target.checked)}/> Somente online</label>}
- {person&&<button onClick={()=>{select('');search('')}}>← Todos os agentes · {name(data.agents,person)}</button>}
+ {person&&data.paging&&data.paging.total>50&&<><button disabled={part===1} onClick={()=>turn(part-1)}>Anterior</button>{part} / {Math.ceil(data.paging.total/50)}<button disabled={part*50>=data.paging.total} onClick={()=>turn(part+1)}>Próxima</button></>}
+ {person&&<button onClick={()=>{select('');search('')}}><ArrowLeft size={16}/>Todos os agentes · {name(data.agents,person)}</button>}
  </div><div className="it-table"><table>
  {page==='profiles'?<><thead><tr><th>Perfil</th><th>Receptivos</th><th>Ativos</th><th>Turno</th><th>Assinatura</th><th>HSM</th><th>Agentes</th><th/></tr></thead><tbody>
- {data.profiles.filter(p=>matches(p.name)).map(p=><tr key={p.id}><td>{p.name}</td><td>{p.inbound}</td><td>{p.outbound}</td><td>{data.shifts.find(g=>g.id===p.shift)?.name||'Sem restrição'}</td><td>{p.signature?'Sim':'Não'}</td><td>{p.hsm?'Sim':'Não'}</td><td>{data.agents.filter(a=>a.profile===p.id).length}</td><td><div className="it-actions">{supervised?<span>Consulta</span>:p.shared?<span title="Também utilizado por outra equipe">Compartilhado</span>:<button onClick={()=>configure(p)}>Editar</button>}{!supervised&&<button onClick={()=>configure({...p,id:'',name:p.name.slice(0,60)+' (cópia)'})}>Duplicar</button>}</div></td></tr>)}</tbody></>:
- page==='tickets'||person?<><thead><tr>{['Cliente','Protocolo','Serviço','Agente','Entrada','1ª resposta','Status',''].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{contacts.map(c=><tr key={c.id}><td><span className="it-identity"><Initials name={c.name}/>{c.name}</span></td><td><code>{numberOf(c.protocol)}</code></td><td>{name(data.services,c.service)}</td><td>{c.ownerName||'—'}</td><td>{new Date(c.started).toLocaleString('pt-BR')}</td><td>{c.sla?<strong className={c.sla.late?'sla-late':''}>{c.sla.alert?'Alerta · ':''}{c.sla.minutes}/{c.sla.target} min</strong>:c.answered?'Respondido':'—'}</td><td><span className={c.pending?'it-badge pending':c.owner?'online':'it-badge'}>{c.pending?'Pendente':c.owner?'Em atendimento':'Na fila'}</span></td><td><button onClick={()=>view(c.id)}>Visualizar</button></td></tr>)}</tbody></>:
- <><thead><tr>{['Agente','Status','Serviços',...(page==='directory'?['Código','Cadastro','Login','Exibição']:[]),'Perfil','Supervisor','Abertos',''].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{roster.map(a=><tr key={a.id}><td><span className="it-identity"><Initials name={a.nome}/>{a.nome}</span></td><td><span className={a.online&&a.enabled!==false?'online':'it-badge'}>{a.enabled===false?'Não validado':a.online?'Online':'Offline'}</span></td><td>{a.services.map(id=>name(data.services,id)).join(', ')||'—'}</td><>{page==='directory'&&<><td>{a.id}</td><td>{a.created_at&&new Date(a.created_at).toLocaleDateString('pt-BR')}</td><td>{a.email}</td><td>{a.alias||a.nome}</td></>}</><td>{data.profiles.find(p=>p.id===a.profile)?.name||'Padrão'}</td><td>{name(data.supervisors,a.supervisor)}</td><td>{data.contacts.filter(c=>c.owner===a.id&&(!service||c.service===service)).length}</td><td>{page==='directory'?supervised?<span>Consulta</span>:a.shared?<span title="A administração gerencia agentes de várias equipes">Compartilhado</span>:<button onClick={()=>edit({enabled:true,balance:true,alias:a.nome,...a})}>Editar</button>:<button onClick={()=>{select(a.id);search('')}}>Atendimentos</button>}</td></tr>)}</tbody></>}
+ {data.profiles.filter(p=>matches(p.name)).map(p=><tr key={p.id}><td>{p.name}</td><td>{p.inbound}</td><td>{p.outbound}</td><td>{data.shifts.find(g=>g.id===p.shift)?.name||'Herdado'}</td><td>{p.signature?'Sim':'Não'}</td><td>{p.hsm?'Sim':'Não'}</td><td>{data.agents.filter(a=>a.profile===p.id).length}</td><td><div className="it-actions">{supervised?<span>Consulta</span>:p.shared?<span title="Também utilizado por outra equipe">Compartilhado</span>:<IconAction icon={Pencil} label={'Editar '+p.name} onClick={()=>configure(p)}/>}{!supervised&&<IconAction icon={Copy} label={'Duplicar '+p.name} onClick={()=>configure({...p,id:'',name:p.name.slice(0,60)+' (cópia)'})}/>}</div></td></tr>)}</tbody></>:
+ page==='tickets'||person?<><thead><tr>{['Cliente','Protocolo','Serviço','Agente','Entrada','1ª resposta','Status',''].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{contacts.map(c=><tr key={c.id}><td><span className="it-identity"><Initials name={c.name}/>{c.name} · {c.code}{c.channel&&<ChannelBadge compact name={c.channel}/>}</span></td><td><code>{numberOf(c.protocolCode)}</code></td><td>{name(data.services,c.service)}</td><td>{c.ownerName||'—'}</td><td>{new Date(c.started).toLocaleString('pt-BR')}</td><td>{c.sla?<strong className={c.sla.late?'sla-late':''}>{c.sla.alert?'Alerta · ':''}{c.sla.minutes}/{c.sla.target} min</strong>:c.answered?'Respondido':'—'}</td><td><span className={c.pending?'it-badge pending':c.owner?'online':'it-badge'}>{c.pending?'Pendente':c.owner?'Em atendimento':'Na fila'}</span></td><td><IconAction icon={Eye} label={'Visualizar atendimento de '+c.name} onClick={()=>view(c.id)}/></td></tr>)}</tbody></>:
+ <><thead><tr>{['Agente','Status','Serviços',...(page==='directory'?['Código','Cadastro','Login','Exibição']:[]),'Perfil','Supervisor','Abertos',''].map(x=><th key={x}>{x}</th>)}</tr></thead><tbody>{roster.map(a=><tr key={a.id}><td><span className="it-identity"><Initials name={a.nome}/>{a.nome}</span></td><td><span className={a.online&&a.enabled!==false?'online':'it-badge'}>{a.enabled===false?'Desativado':statusName(a.presence)}</span>{(page==='monitor'||(supervised&&page==='directory'))&&<AgentStatus name={a.nome} target={a.id} presence={a.presence} types={data.pauseTypes} send={body=>save('/api/conversas/presenca',{...body,unit:data.unit})}/>}</td><td>{a.services.map(id=>name(data.services,id)).join(', ')||'—'}</td><>{page==='directory'&&<><td>{a.id}</td><td>{a.created_at&&new Date(a.created_at).toLocaleDateString('pt-BR')}</td><td>{a.email}</td><td>{a.alias||a.nome}</td></>}</><td>{data.profiles.find(p=>p.id===a.profile)?.name||'Padrão'}</td><td>{name(data.supervisors,a.supervisor)}</td><td>{data.loads?.[a.id]??0}</td><td>{page==='directory'?supervised?<span>Consulta</span>:a.shared?<span title="A administração gerencia agentes de várias equipes">Compartilhado</span>:<IconAction icon={Pencil} label={'Editar '+a.nome} onClick={()=>edit({enabled:true,balance:true,alias:a.nome,...a})}/>:<button onClick={()=>{select(a.id);search('')}}>Atendimentos</button>}</td></tr>)}</tbody></>}
  </table><EmptyPanel icon={Icon} title={q||service||online?'Nenhum resultado':page==='profiles'?'Nenhum perfil cadastrado':page==='tickets'||person?'Sem atendimentos abertos':'Nenhum agente cadastrado'}>{q||service||online?'Ajuste a busca ou os filtros para ver outros registros.':page==='profiles'?'Crie um perfil para definir limites e permissões.':page==='tickets'||person?'Novas conversas aparecerão aqui.':'Cadastre um usuário com acesso de agente.'}</EmptyPanel></div></>}
  </section></div>
 }

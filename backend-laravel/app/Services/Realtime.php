@@ -21,6 +21,42 @@ final class Realtime
         return new Pusher($a['key'], $a['secret'], $a['app_id'], $a['options'] + ['timeout' => 2]);
     }
 
+    // No message, visitor identifier or attachment is broadcast. The HTTP route checks
+    // Origin, session and channel on every fetch, including after a reconnect.
+    private static function visitorChannel(string $binding): string
+    {
+        return 'private-chat-'.hash_hmac('sha256', $binding, config('app.key'));
+    }
+
+    public static function visitorTicket(string $binding, ?string $socket = null): array
+    {
+        $key = config('reverb.apps.apps.0.key');
+        $url = config('nexo.ws');
+        if (! config('nexo.realtime') || ! $key || ! $url) {
+            return ['enabled' => false];
+        }
+        $channel = self::visitorChannel($binding);
+        if ($socket !== null) {
+            return json_decode(self::client()->authorizeChannel($channel, $socket), true, flags: JSON_THROW_ON_ERROR);
+        }
+
+        return ['enabled' => true, 'key' => $key, 'url' => $url, 'channel' => $channel];
+    }
+
+    public static function visitorChanged(string $binding): void
+    {
+        if (! config('nexo.realtime')) {
+            return;
+        }
+        DB::afterCommit(function () use ($binding) {
+            try {
+                self::client()->trigger(self::visitorChannel($binding), 'refresh', ['v' => 1]);
+            } catch (Throwable) {
+                logger()->warning('nexo.webchat.reverb_unavailable');
+            }
+        });
+    }
+
     public function ticket(Request $r): array
     {
         if (! config('nexo.realtime')) {
