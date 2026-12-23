@@ -114,7 +114,7 @@ test('Campanha · só aprovados, mídia e invalidação ao voltar à janela',asy
  line.rejected=['convite']
  await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
  await expect(models).toBeDisabled()
- await expect(page.getByText(/Modelo rejeitado pela Meta/)).toBeVisible()
+ await expect(page.getByRole('alert').filter({hasText:/Modelo rejeitado pela Meta.*Selecione outro HSM aprovado/})).toBeVisible()
  await expect(button('Aprovar e agendar')).toHaveCount(0)
  expect(errors).toEqual([])
 })
@@ -135,7 +135,7 @@ test('Revisão bloqueia aprovação após rejeição mesmo com público e data e
  await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
  await expect(button('Confirmar envio')).toBeDisabled()
  await expect(button('Aprovar e agendar')).toBeDisabled()
- await expect(page.getByText(/Modelo rejeitado pela Meta/)).toBeVisible()
+ await expect(page.getByRole('alert').filter({hasText:/Modelo rejeitado pela Meta.*Selecione outro HSM aprovado/})).toBeVisible()
  expect(errors).toEqual([])
 })
 
