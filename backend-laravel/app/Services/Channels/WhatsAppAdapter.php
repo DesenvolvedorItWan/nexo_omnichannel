@@ -72,7 +72,7 @@ final class WhatsAppAdapter extends MetaAdapter
             $content = isset($message->meta['media']) ? Media::whatsapp($n, $cfg, $message->meta) : ['type' => 'text', 'text' => ['body' => $text]];
         }
         $res = (new MetaGraph($cfg['token']))->call($cfg['phoneNumberId'].'/messages',
-            ['messaging_product' => 'whatsapp', 'to' => $message->recipient] + $content);
+            ['messaging_product' => 'whatsapp', 'to' => $message->recipient] + $content, singlePost: ! empty($message->template));
 
         return $res['messages'][0]['id'] ?? '';
     }

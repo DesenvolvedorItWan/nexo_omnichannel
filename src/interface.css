@@ -16,7 +16,7 @@
 .nx-rail>header strong {letter-spacing:.075em;color:white;font-size:21px;font-weight:800}
 .nx-rail>footer {height:58px;justify-content:space-between;border-top:1px solid #ffffff19}
 .nx-rail>footer .corp-marca {background:transparent;padding:0;filter:brightness(0) invert(1)}
-.nx-rail nav {flex:1;overflow:auto;scrollbar-width:thin;scrollbar-color:#385953 transparent;padding:4px 12px 18px}
+.nx-rail nav {flex:1;overflow:auto;scroll-padding-block:10px;scrollbar-width:thin;scrollbar-color:#385953 transparent;padding:4px 12px 18px}
 .nx-rail nav section {padding:0;margin:0}
 .nx-rail nav section[data-area=desk] {border-bottom:1px solid #ffffff1f;padding-bottom:12px;margin-bottom:12px}
 .nx-rail h3 {margin:12px 11px 6px;font:700 10px/1.6 'Plus Jakarta Sans Variable',sans-serif;text-transform:uppercase;letter-spacing:.13em;color:#93bfb7}
@@ -122,3 +122,42 @@
 .oc-root.nx-super .nx-super-menu .nx-brand .corp-marca {background:transparent;filter:brightness(0) invert(1)}
 .oc-root.nx-super .nx-super-menu .zf-menu button[aria-expanded] svg:first-child {color:#85e7c8}
 .oc-root.nx-super .nx-super-menu .zf-menu button[aria-current=page] {border-radius:8px;background:#23534b;color:#fff;box-shadow:inset 3px 0 #71ebc2}
+
+.native-heading .nx-company {display:flex;align-items:center;gap:9px;max-width:45%;font-weight:650;color:#133e36;font-size:13px}
+.native-heading .nx-company svg {flex:none;color:#157963}
+.native-desk .it-desk .it-kpis>div {border:1px solid #dce6e8;border-radius:10px;background:#f7fafb;color:#405962}
+.native-desk .it-desk .it-kpis>div strong {color:#006b55}
+.native-desk .it-desk .it-kpis>div:nth-child(2) strong {color:#305bb2}
+.native-desk .it-desk .it-kpis>div:nth-child(3) strong {color:#6046b1}
+
+.native-desk .it-desk .lm-settings>form {grid-template-columns:minmax(0,1fr);max-width:940px;gap:15px}
+.native-desk .it-desk .lm-settings>form :is(label,div):has(>input[type=checkbox]) {display:flex;align-items:center;gap:10px;flex-wrap:nowrap;cursor:pointer}
+.native-desk .lm-settings>form input[type=checkbox] {flex:none}
+.lm-settings .nx-week>label {border:1px solid #d8e1e4;padding:7px 10px;border-radius:8px}
+.lm-settings .nx-week>label:has(:checked) {background:#e5f7f0;border-color:#9adcc4;color:#006349}
+.lm-settings>form>.primary {justify-self:end}
+.lm-settings>form>details {font-size:13px;line-height:1.5;color:#126358}
+.lm-settings>form>details summary {font-weight:650;cursor:pointer;padding-block:5px}
+.native-desk .it-desk .lm-settings>form[data-kind=test] {grid-template-columns:repeat(2,minmax(0,1fr))}
+.lm-settings>form[data-kind=test]>:is(small,.it-thread) {grid-column:1/-1}
+.lm-settings .it-thread:empty {display:none}
+.lm-settings .it-thread {max-height:225px;overflow:auto}
+.native-desk .company-panel .nx-connect-tools {justify-content:flex-end}
+.native-desk .company-panel .it-table .nx-integration-actions {flex-wrap:nowrap;gap:6px;white-space:nowrap}
+.native-desk .main-area .fx-screen {background:white;border:1px solid #dce5e7;box-shadow:0 3px 10px #10382f06;margin:16px;border-radius:13px;padding:0 20px 20px;min-height:0}
+.native-desk .main-area .fx-screen>header {padding:16px 0;flex-wrap:wrap}
+.native-desk .main-area .fx-screen>header h1 {display:flex;align-items:center;gap:12px;color:#153630;font:750 19px/1.35 'Plus Jakarta Sans Variable',sans-serif}
+.fx-screen>header h1 svg {background:var(--tint);color:var(--tone);border-radius:12px;padding:10px;box-sizing:content-box}
+.native-desk .main-area .fx-screen>nav {margin:0 -20px 16px;border-top:1px solid #dee7e8}
+.native-desk .fx-screen table:has(tbody:empty) {display:none}
+.native-desk .main-area .mt .segmentado {border:0;border-radius:9px;padding:4px;background:#f3f7f8}
+
+.native-desk .main-area .fx-screen {width:auto;align-self:stretch}
+.native-desk .it-desk form.it-editor>.nx-timezone {justify-content:flex-start;border-top:0;gap:20px;padding:0}
+.native-desk .it-editor>.nx-inheritance {grid-column:1/-1}
+@media (min-width:821px) and (max-height:820px) {
+ .native-desk>.nx-rail nav button {min-height:34px;padding-block:6px}
+ .native-desk>.nx-rail nav button.rail-group {min-height:37px}
+ .nx-rail>header {height:58px}
+ .nx-rail>footer {height:50px}
+}

@@ -13,6 +13,9 @@ final class Dialogflow
 {
     private function credentials(Nexo $n, string $service = ''): array
     {
+        if (! config('nexo.dialogflow_enabled')) {
+            return [];
+        }
         $file = config('nexo.dialogflow')[$n->unit] ?? '';
         if (is_array($file)) {
             $file = $file[$service ?: 'default'] ?? '';

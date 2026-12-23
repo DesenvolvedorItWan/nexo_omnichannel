@@ -120,6 +120,9 @@ final class FlowGateway
 
     public function invoke(string $type, #[\SensitiveParameter] array $c, array $step, #[\SensitiveParameter] array $vars, string $identity): array
     {
+        if (! FlowConnections::enabled($type)) {
+            throw new \RuntimeException('disabled');
+        }
         if ($type === 'mysql') {
             return $this->mysql->query($c, $step, $vars);
         }

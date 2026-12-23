@@ -9,6 +9,7 @@ use App\Services\TemplateMedia;
 use App\Services\TemplateRules;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 final class MetaCatalogController
 {
@@ -53,6 +54,15 @@ final class MetaCatalogController
         $preview = ['filename' => $asset->filename];
         if ($asset->kind === 'IMAGE') {
             $stream = TemplateMedia::stream($n, $asset);
+            if (in_array($asset->mime, $r->getAcceptableContentTypes(), true)) {
+                return response()->stream(function () use ($stream) {
+                    try {
+                        fpassthru($stream);
+                    } finally {
+                        fclose($stream);
+                    }
+                }, 200, ['Content-Type' => $asset->mime, 'Cache-Control' => 'private, no-store', 'Vary' => 'Accept', 'Content-Length' => (string) $asset->bytes, 'X-Content-Type-Options' => 'nosniff']);
+            }
             try {
                 $preview['image'] = 'data:'.$asset->mime.';base64,'.base64_encode(stream_get_contents($stream));
             } finally {
@@ -60,7 +70,7 @@ final class MetaCatalogController
             }
         }
 
-        return response()->json($preview)->header('Cache-Control', 'private, no-store');
+        return response()->json($preview)->header('Cache-Control', 'private, no-store')->header('Vary', 'Accept');
     }
 
     public function download(string $unit, string $token, string $kind)
@@ -106,7 +116,7 @@ final class MetaCatalogController
         abort_unless($m && $m['category'] === $d['category'], 409);
         $asset = TemplateRules::approved($n, $m, $d + ['model' => $d['name'], 'values' => $d['examples']]);
         $template = TemplateRules::payload($m, $d['examples'], $asset ? TemplateMedia::parameter($n, $asset, $cfg) : null);
-        $res = $client->call($cfg['phoneNumberId'].'/messages', ['messaging_product' => 'whatsapp', 'to' => $to, 'type' => 'template', 'template' => $template]);
+        $res = $client->call($cfg['phoneNumberId'].'/messages', ['messaging_product' => 'whatsapp', 'to' => $to, 'type' => 'template', 'template' => $template], singlePost: true);
         abort_unless(isset($res['messages'][0]['id']), 502);
 
         return 'Teste aceito pela Meta.';
@@ -115,6 +125,9 @@ final class MetaCatalogController
     private function act(Request $r, Nexo $n): string
     {
         $action = $r->validate(['action' => 'in:create,edit,remove,submit,sync,test|required'])['action'];
+        if (in_array($action, ['sync', 'submit'], true)) {
+            abort_unless(config('nexo.template_admin'), 403, 'Sincronização e submissão de HSM desabilitadas.');
+        }
         if ($action === 'test') {
             return $this->testSend($n, $r);
         }
@@ -146,6 +159,7 @@ final class MetaCatalogController
         $line = (new ChannelCatalog($n))->lines()->where('ativo', 1)->firstWhere('id', $r->input('number'));
         abort_unless($line, 409);
         $cfg = $n->config($line);
+        abort_unless(ctype_digit((string) ($cfg['wabaId'] ?? '')) && ctype_digit((string) ($cfg['phoneNumberId'] ?? '')) && filled($cfg['token'] ?? null), 409, 'Reconecte a linha Meta.');
         $id = $cfg['wabaId'];
         $client = new MetaGraph($cfg['token']);
         $phone = collect($client->numbers($id))->firstWhere('id', $cfg['phoneNumberId']);
@@ -153,14 +167,22 @@ final class MetaCatalogController
         $phone += ['display' => $phone['phone'], 'verification' => $phone['verified']];
         $models = $client->templates($id);
         if ($action === 'sync') {
-            $n->put('itwan_meta_catalog', ['number' => $line->id], ['models' => json_encode($models), 'phone' => json_encode($phone), 'config_version' => $line->atualizado_em, 'synced' => Nexo::now()]);
-            foreach ($n->table('itwan_meta_drafts')->where('account', $id)->get() as $row) {
-                $data = json_decode($row->body, true);
-                $match = collect($models)->first(fn ($m) => $row->remote ? $m['id'] === $row->remote : ($m['name'] === $data['name'] && $m['language'] === $data['language'] && $m['body'] === $data['body']));
-                if ($match) {
-                    $n->table('itwan_meta_drafts')->where('id', $row->id)->update(['body' => json_encode(array_replace($data, ['rejected_reason' => $match['rejected_reason'] ?? null])), 'remote' => $match['id'], 'state' => $match['status'], 'changed' => Nexo::now()]);
+            DB::transaction(function () use ($n, $line, $models, $phone, $id) {
+                $n->put('itwan_meta_catalog', ['number' => $line->id], ['models' => json_encode($models), 'phone' => json_encode($phone), 'config_version' => $line->atualizado_em, 'synced' => Nexo::now()]);
+                foreach ($n->table('itwan_meta_drafts')->where('account', $id)->get() as $row) {
+                    $data = json_decode($row->body, true);
+                    $matches = collect($models)->filter(fn ($m) => $row->remote ? $m['id'] === $row->remote :
+                        ($m['simple'] && $m['name'] === $data['name'] && $m['language'] === $data['language'] && $m['body'] === $data['body']
+                        && ($m['header'] ?: 'NONE') === ($data['header'] ?? 'NONE') && $m['footer'] === ($data['footer'] ?? '')
+                        && $m['buttons'] === ($data['buttons'] ?? []) && ($m['category'] ?? null) === $data['category']));
+                    abort_if($matches->count() > 1, 502, 'Mais de um modelo corresponde ao rascunho.');
+                    $match = $matches->first();
+                    if ($match) {
+                        $n->table('itwan_meta_drafts')->where('id', $row->id)->update(['body' => json_encode(array_replace($data, ['rejected_reason' => $match['rejected_reason'] ?? null])), 'remote' => $match['id'], 'state' => $match['status'], 'changed' => Nexo::now()]);
+                    }
                 }
-            }
+
+            });
 
             return 'Modelos sincronizados: '.count($models);
         }
@@ -171,8 +193,8 @@ final class MetaCatalogController
         }
         $components = TemplateRules::components($data, $asset ? TemplateMedia::sample($n, $asset, $cfg['token']) : null);
         abort_if(! $draft->update($fields + ['state' => 'CHECK', 'account' => $id]), 409);
-        $res = $client->call($id.'/message_templates', array_intersect_key($data, array_flip(['name', 'language', 'category'])) + compact('components'));
-        abort_if(empty($res['id']), 502);
+        $res = $client->call($id.'/message_templates', array_intersect_key($data, array_flip(['name', 'language', 'category'])) + compact('components'), singlePost: true);
+        abort_unless(is_string($res['id'] ?? null) && ctype_digit($res['id']) && in_array($res['status'] ?? 'PENDING', ['PENDING', 'APPROVED', 'REJECTED'], true), 502, 'Resposta não confirmada. Sincronize os modelos antes de continuar.');
         $n->table('itwan_meta_drafts')->where('id', $d->id)->update(['remote' => $res['id'], 'state' => $res['status'] ?? 'PENDING']);
 
         return 'Modelo submetido à Meta.';

@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\URL;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
 final class TemplateMedia
@@ -43,7 +45,9 @@ final class TemplateMedia
         } elseif ($kind === 'DOCUMENT') {
             abort_unless(str_ends_with(rtrim($tail), '%%EOF') && str_contains($tail, 'startxref'), 422, 'PDF incompleto.');
         } else {
-            $probe = new Process(['ffprobe', '-v', 'error', '-protocol_whitelist', 'file', '-f', 'mov', '-show_entries', 'stream=codec_type,codec_name', '-of', 'json', $path]);
+            $binary = (new ExecutableFinder)->find('ffprobe');
+            abort_unless($binary, 422, 'ffprobe indisponível. Instale FFmpeg no servidor e nos workers.');
+            $probe = new Process([$binary, '-v', 'error', '-protocol_whitelist', 'file', '-f', 'mov', '-show_entries', 'stream=codec_type,codec_name', '-of', 'json', $path]);
             $probe->setTimeout(6);
             try {
                 $probe->run();
@@ -63,16 +67,25 @@ final class TemplateMedia
     {
         $name = $file->getClientOriginalName();
         abort_unless($file->isValid() && preg_match('/^[\pL\pN _()-]{1,120}\.[a-zA-Z0-9]+$/uD', $name), 422, 'Use um nome simples com uma única extensão.');
+        abort_unless($file->getSize() > 0 && $file->getSize() <= (self::LIMIT[$kind] ?? 0), 422, 'Arquivo vazio ou acima do limite do cabeçalho.');
+        app(UploadScanner::class)->file($file->getPathname());
         $meta = self::inspect($file->getPathname(), $name, $kind);
         $id = Nexo::id('tm');
         DB::transaction(function () use ($n, $file, $kind, $owner, $meta, $id, $name) {
             $n->add('template_media', $meta + compact('id', 'owner', 'kind') + ['filename' => $name, 'created_at' => Nexo::now(), 'status' => 'ready', 'audit' => json_encode(['event' => 'upload', 'actor' => $owner, 'at' => Nexo::now()])]);
             $h = fopen($file->getPathname(), 'rb');
+            abort_unless($h, 503);
             $part = 0;
-            while (($chunk = fread($h, 524288)) !== '' && $chunk !== false) {
-                $n->add('template_parts', ['token' => $id, 'part' => $part++, 'payload' => Crypt::encryptString($chunk)]);
+            $hash = hash_init('sha256');
+            try {
+                while (($chunk = fread($h, 524288)) !== '' && $chunk !== false) {
+                    hash_update($hash, $chunk);
+                    $n->add('template_parts', ['token' => $id, 'part' => $part++, 'payload' => Crypt::encryptString($chunk)]);
+                }
+                abort_unless(feof($h) && hash_equals($meta['sha256'], hash_final($hash)), 503, 'Gravação incompleta.');
+            } finally {
+                fclose($h);
             }
-            fclose($h);
         });
 
         return ['token' => $id, 'filename' => $name, 'kind' => $kind, 'bytes' => $meta['bytes']];
@@ -102,6 +115,9 @@ final class TemplateMedia
             return $f;
         } catch (\Throwable $e) {
             fclose($f);
+            if ($e instanceof HttpExceptionInterface && str_contains($e->getMessage(), 'ffprobe')) {
+                throw $e;
+            }
             abort(422, 'Arquivo inválido ou ilegível. Reenvie a mídia e confira o verificador do servidor.');
         }
     }
@@ -109,7 +125,7 @@ final class TemplateMedia
     public static function sample(Nexo $n, object $row, string $token): string
     {
         $app = (string) config('nexo.app');
-        abort_unless(ctype_digit($app), 409, 'Configure o aplicativo Meta.');
+        abort_unless(config('nexo.template_admin') && filled($token) && ctype_digit($app), 409, 'Configure o aplicativo Meta.');
         $stream = self::stream($n, $row);
         $base = 'https://graph.facebook.com/v25.0/';
         try {

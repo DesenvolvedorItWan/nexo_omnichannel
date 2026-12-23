@@ -1,6 +1,6 @@
 import {IconAction,DeskHeading} from './WorkspaceParts'
 import {useState,useEffect} from 'react'
-import {Building2,Plus,Plug,Radio,Search,Pencil} from 'lucide-react'
+import {Building2,Plus,Plug,Radio,Search,Pencil,Settings2,Play,CloudDownload} from 'lucide-react'
 import {useRede,carregarRede,abrirUnidade,type Empresa} from '../lib/rede'
 
 
@@ -90,12 +90,7 @@ export function CompanyChannels({page,open}:{page:string;open:(id:string)=>void}
  {e.id===data.company.id?<button disabled={busy||!!company} onClick={()=>open('channels')}>Canais</button>:<button disabled={busy||!!company||!destination(e)} onClick={()=>switchTo(e.id)}>{destination(e)?'Abrir empresa':'Indisponível'}</button>}</div></td></tr>)}
  </tbody></table>{!companies.length&&<p className="empty">Nenhuma empresa encontrada.</p>}</div>
  </>:<>
- <div className="it-tools"><label>Empresa <select value={data.company.id} disabled={busy||!!item} onChange={e=>switchTo(e.target.value)}>
- {network.empresas.map(e=><option key={e.id} value={e.id} disabled={!destination(e)}>{e.nome}</option>)}
- </select></label>
-
-
-
+ <div className="it-tools nx-connect-tools">
  <button className="primary" disabled={busy||!!item} onClick={()=>{display(undefined);edit({type:"cvcrm",name:"",ref:"",id:""})}}><Plus size={15}/>Nova integração</button></div>
 
  {item&&<form onSubmit={e=>{e.preventDefault();void run(async()=>{await api(url+'/connectors',{...item,unit:data.unit.id});edit(undefined);return 'Configuração salva. Nenhum dado foi consultado.'})}}>
@@ -115,9 +110,10 @@ export function CompanyChannels({page,open}:{page:string;open:(id:string)=>void}
  <div className="it-table"><table><thead><tr><th>Nome</th><th>{integrations?'Serviço de destino':'Canal / origem'}</th><th>Situação</th><th/></tr></thead><tbody>
 
  {options.map(c=><tr key={c.id||c.type}><td>{c.name}</td><td>{integrations?destinationName(c):types[c.type]}</td><td>{integrations?c.api?.label||'Não configurada':c.api?.label||'Configurar'}</td>
- <td><div className="it-actions"><button disabled={busy||!!item} onClick={()=>{display(undefined);tell('');edit(c)}}>{integrations?'Configurar':'Editar'}</button>
- {integrations&&<><button disabled={busy||!!item} onClick={()=>consult(c,true)}>Simular</button>
- <button disabled={busy||!!item||!c.api?.ready} onClick={()=>consult(c)}>Consultar API</button></>}</div></td></tr>)}
+ <td><div className="it-actions nx-integration-actions">
+ <IconAction icon={Settings2} label={'Configurar '+c.name} disabled={busy||!!item} onClick={()=>{display(undefined);tell('');edit(c)}}/>
+ {integrations&&<><IconAction icon={Play} label={'Simular '+c.name} disabled={busy||!!item} onClick={()=>consult(c,true)}/>
+ <button title={!c.api?.ready?'Configure as credenciais para consultar a API.':undefined} disabled={busy||!!item||!c.api?.ready} onClick={()=>consult(c)}><CloudDownload size={15}/>Consultar API</button></>}</div></td></tr>)}
  </tbody></table></div>
  {integrations&&sample&&<>
   <div className="it-tools"><strong>{sample.demo?'Simulação local':'Prévia · Página '+sample.page} · {sample.source.name}</strong>

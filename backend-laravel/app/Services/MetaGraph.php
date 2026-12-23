@@ -11,7 +11,7 @@ final class MetaGraph
 {
     public function __construct(private readonly string $token = '') {}
 
-    public function call(string $path, ?array $payload = null): array
+    public function call(string $path, ?array $payload = null, bool $singlePost = false): array
     {
         abort_unless($this->token !== '' || $path === 'oauth/access_token', 409, 'Conecte a conta Meta.');
         $http = Http::acceptJson()->withoutRedirecting()->timeout(15)->connectTimeout(5);
@@ -20,7 +20,7 @@ final class MetaGraph
         }
         $url = 'https://graph.facebook.com/v25.0/'.$path;
         try {
-            $response = $payload === null ? $http->get($url) : SafePost::run(fn ($stats) => (clone $http)->withOptions(['on_stats' => $stats])->post($url, $payload));
+            $response = $payload === null ? $http->get($url) : ($singlePost ? $http->post($url, $payload) : SafePost::run(fn ($stats) => (clone $http)->withOptions(['on_stats' => $stats])->post($url, $payload)));
         } catch (ConnectionException) {
             abort(502, 'A Meta não confirmou a operação.');
         }
@@ -41,12 +41,24 @@ final class MetaGraph
     {
         abort_unless(ctype_digit($id), 422);
         $results = [];
-        $seen = [];
+        $seen = $records = [];
         $cursor = '';
         do {
             $page = $this->call("$id/$resource?fields=$fields&limit=100".$cursor);
             abort_unless(is_array($page['data'] ?? null), 502);
-            array_push($results, ...$page['data']);
+            foreach ($page['data'] as $record) {
+                abort_unless(is_array($record), 502);
+                if (isset($record['id'])) {
+                    $key = (string) $record['id'];
+                    if (isset($records[$key])) {
+                        abort_if($records[$key] != $record, 502, 'Registros conflitantes da Meta. Repita a sincronização.');
+
+                        continue;
+                    }
+                    $records[$key] = $record;
+                }
+                $results[] = $record;
+            }
             if (empty($page['paging']['next'])) {
                 break;
             }

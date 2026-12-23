@@ -127,6 +127,7 @@ final class AudienceFile
     {
         $ext = strtolower($file->getClientOriginalExtension());
         abort_unless($file->isValid() && $file->getSize() <= 5000000 && in_array($ext, ['xlsx', 'csv']), 422, 'Use CSV ou XLSX de até 5 MB.');
+        app(UploadScanner::class)->file($file->path());
         $stream = $ext === 'xlsx' ? self::xlsx($file->path()) : self::csv($file->path());
         $headers = [];
         $rows = [];

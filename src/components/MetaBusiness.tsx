@@ -1,7 +1,5 @@
 import {useEffect,useRef,useState,type FormEvent} from 'react'
-import {Infinity as Meta,MessagesSquare,Plus,RefreshCw,Check,Copy,ChevronDown,ChevronUp,Settings2,Send,ChartColumn,UsersRound,LockKeyhole} from 'lucide-react'
-import {useRede,abrirUnidade} from '../lib/rede'
-import {MetaTemplates} from './MetaTemplates'
+import {Infinity as Meta,MessagesSquare,Plus,RefreshCw,Check,Copy,ChevronDown,ChevronUp,Settings2,ChartColumn,UsersRound,LockKeyhole} from 'lucide-react'
 import './meta-business.css'
 
 type Channel='whatsapp'|'instagram'|'webchat'
@@ -19,7 +17,7 @@ async function api(url:string,body?:object){
 }
 const stamp=(s?:string)=>s?new Date(s).toLocaleString('pt-BR'):'Ainda não sincronizado'
 const quality=(q?:string)=>({GREEN:'Alta',YELLOW:'Média',RED:'Baixa',UNKNOWN:'Indisponível'}[q||'']||q||'Sem avaliação')
-const tabs=['Conta e números','Consumo e custos','Leads e anúncios','Templates HSM']
+const tabs=['Conta e números','Consumo e custos','Leads e anúncios']
 const kinds={whatsapp:'WhatsApp',instagram:'Instagram',webchat:'Webchat'}
 function Logo({kind}:{kind:Channel}){
  return <span className={'nx-logo '+kind}>{kind==='webchat'?<MessagesSquare/>:<img alt="" src={kind==='whatsapp'?new URL('../whatsapp.svg',import.meta.url).href:new URL('../instagram.svg',import.meta.url).href}/>}</span>
@@ -31,8 +29,7 @@ function Snippet({value}:{value:string}){
 const values=(e:FormEvent<HTMLFormElement>)=>{e.preventDefault();return Object.fromEntries(new FormData(e.currentTarget))}
 type Act=(action:string,b?:Record<string,unknown>,url?:string)=>Promise<string|boolean>
 export function MetaBusiness({page,open}:{page:string;open:(page:string)=>void}){
- const network=useRede()
- const [tab,choose]=useState(page==='templates'?3:0),[data,set]=useState<Data>(),[company,save]=useState<Company>()
+ const [tab,choose]=useState(0),[data,set]=useState<Data>(),[company,save]=useState<Company>()
  const [busy,lock]=useState(false),[message,notify]=useState(''),[error,warn]=useState('')
  const [rev,refresh]=useState(0),stop=useRef<()=>void>(()=>{})
  useEffect(()=>()=>stop.current(),[])
@@ -69,17 +66,13 @@ export function MetaBusiness({page,open}:{page:string;open:(page:string)=>void})
  const channels=page==='channels',a=data?.account
  return <div className="nx-business"><main>
  <header><div>{channels?<Settings2/>:<Meta/>}<h2>{channels?'Canais de atendimento':'Meta Business'}</h2></div>
- <div>{network.empresas.length>1?<select aria-label="Empresa" disabled={busy} value={company?.company.id||''} onChange={e=>{
-  const u=network.empresas.find(x=>x.id===e.target.value)?.unidades.filter(x=>x.status==='ativa')
-  const target=u?.find(x=>x.principal)||u?.[0]
-  if(target)void abrirUnidade(target.id,'dashboard').catch(()=>warn('Não foi possível trocar a empresa.'))
- }}>{network.empresas.map(e=><option key={e.id} value={e.id} disabled={!e.unidades.some(u=>u.status==='ativa')}>{e.nome}</option>)}</select>:<span>{company?.company.nome}</span>}<button disabled={busy} aria-label="Atualizar painel" onClick={()=>{warn('');refresh(i=>i+1)}}><RefreshCw size={16}/></button>
+ <div><button disabled={busy} aria-label="Atualizar painel" onClick={()=>{warn('');refresh(i=>i+1)}}><RefreshCw size={16}/></button>
  <button onClick={()=>open(channels?'meta':'channels')}>{channels?'Meta Business':'Canais de atendimento'}</button></div></header>
- {!channels&&<nav>{[Meta,ChartColumn,UsersRound,Send].map((I,i)=><button key={i} aria-current={tab===i?'page':undefined} onClick={()=>{choose(i);warn('');notify('')}}><I size={16}/>{tabs[i]}</button>)}</nav>}
+ {!channels&&<nav>{[Meta,ChartColumn,UsersRound].map((I,i)=><button key={i} aria-current={tab===i?'page':undefined} onClick={()=>{choose(i);warn('');notify('')}}><I size={16}/>{tabs[i]}</button>)}</nav>}
  {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message} {busy&&message.startsWith('Conclua')&&<button onClick={()=>stop.current()}>Cancelar</button>}</p>}
  {!data&&!error&&<p>Carregando dados da conta…</p>}
  {data&&company&&a&&<fieldset className="nx-body" disabled={busy}>
- {channels?<Channels d={data} co={company} run={run} clear={()=>{warn('');notify('')}} open={open}/>:tab===3?<MetaTemplates channels={()=>open('channels')}/>:tab===0?<Overview d={data} run={run} connect={connect}/>:tab===1?<Costs d={data} run={run}/>:<Leads d={data} run={run}/>}
+ {channels?<Channels d={data} co={company} run={run} clear={()=>{warn('');notify('')}} open={open}/>:tab===0?<Overview d={data} run={run} connect={connect}/>:tab===1?<Costs d={data} run={run}/>:<Leads d={data} run={run}/>}
  </fieldset>}
  </main></div>
 }

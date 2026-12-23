@@ -1,0 +1,119 @@
+{
+  "format": "matrix-nexo-1",
+  "scope": "hml_demo",
+  "hours": [
+    {
+      "id": "h",
+      "name": "Dia",
+      "slots": [
+        {
+          "days": [
+            1,
+            2
+          ],
+          "start": "08:00",
+          "end": "18:00"
+        }
+      ],
+      "exceptions": []
+    }
+  ],
+  "services": [
+    {
+      "id": "s",
+      "name": "Comercial",
+      "hours": "h"
+    }
+  ],
+  "permissions": [
+    {
+      "id": "r",
+      "role": "hml_role"
+    }
+  ],
+  "agents": [
+    {
+      "id": "a",
+      "user": "hml_agent",
+      "permission": "r",
+      "service": "s"
+    }
+  ],
+  "integrations": [
+    {
+      "id": "i",
+      "name": "CRM sintético",
+      "type": "cvcrm",
+      "service": "s"
+    }
+  ],
+  "contacts": [
+    {
+      "id": "0",
+      "name": "Fixture 0",
+      "phone": "12025550120",
+      "created": "2026-01-01T12:00:00Z",
+      "service": "s"
+    },
+    {
+      "id": "1",
+      "name": "Fixture 1",
+      "phone": "12025550121",
+      "created": "2026-01-01T12:00:00Z",
+      "service": "s"
+    },
+    {
+      "id": "2",
+      "name": "Fixture 2",
+      "phone": "12025550122",
+      "created": "2026-01-01T12:00:00Z",
+      "service": "s"
+    }
+  ],
+  "protocols": [
+    {
+      "id": "p",
+      "contact": "0",
+      "channel": "whatsapp",
+      "opened": "2026-01-01T12:01:00Z",
+      "closed": "2026-01-01T13:00:00Z",
+      "result": "Resolvido"
+    }
+  ],
+  "messages": [
+    {
+      "id": "m",
+      "protocol": "p",
+      "sender": "client",
+      "body": "Teste",
+      "at": "2026-01-01T12:05:00Z"
+    }
+  ],
+  "media": [
+    {
+      "id": "f",
+      "message": "m",
+      "filename": "demo.pdf",
+      "base64": "JVBERi0xLjQKJSVFT0Y=",
+      "sha256": "4f1949e95440af0ece666ebd5f399c1d77d22de639950784d349fa5feb47dca5"
+    }
+  ],
+  "campaigns": [
+    {
+      "id": "c",
+      "name": "Demonstração",
+      "description": "Sem envio"
+    }
+  ],
+  "hsm": [
+    {
+      "id": "t",
+      "name": "demo",
+      "category": "MARKETING",
+      "body": "Olá {{1}}",
+      "examples": [
+        "Teste"
+      ]
+    }
+  ]
+}

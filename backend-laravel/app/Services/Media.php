@@ -16,6 +16,21 @@ final class Media
         'audio/mpeg' => ['audio', 'mp3'], 'audio/ogg' => ['audio', 'ogg'], 'audio/mp4' => ['audio', 'm4a'],
     ];
 
+    public static function signature(string $mime, #[\SensitiveParameter] string $bytes): void
+    {
+        $valid = match ($mime) {
+            'image/jpeg' => str_starts_with($bytes, "\xff\xd8\xff"),
+            'image/png' => str_starts_with($bytes, "\x89PNG\r\n\x1a\n"),
+            'image/webp' => str_starts_with($bytes, 'RIFF') && substr($bytes, 8, 4) === 'WEBP',
+            'application/pdf' => str_starts_with($bytes, '%PDF-'),
+            'video/mp4','audio/mp4' => substr($bytes, 4, 4) === 'ftyp',
+            'audio/ogg' => str_starts_with($bytes, 'OggS'),
+            'audio/mpeg' => str_starts_with($bytes, 'ID3') || (strlen($bytes) > 1 && ord($bytes[0]) === 255 && (ord($bytes[1]) & 224) === 224),
+            default => false,
+        };
+        abort_unless($valid, 422, 'Assinatura de arquivo incompatível.');
+    }
+
     public static function save(Nexo $n, string $contact, string $protocol, #[\SensitiveParameter] string $input, string $filename): array
     {
         abort_unless(strlen($input) < 8500000 && preg_match('~^data:[^,]{1,90};base64,~', $input, $prefix), 422, 'Anexo inválido ou acima de 6 MB.');
@@ -40,12 +55,16 @@ final class Media
         }
         abort_unless(isset(self::TYPES[$mime]), 422, 'Formato não aceito. Use JPG, PNG, PDF, MP3, OGG, M4A ou MP4.');
         [$kind,$ext] = self::TYPES[$mime];
+        $suffix = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        abort_unless($suffix === $ext || ($ext === 'jpg' && $suffix === 'jpeg') || ($ext === 'ogg' && $suffix === 'opus') || ($suffix === '' && ! str_contains($filename, '.')), 422, 'Extensão incompatível com o conteúdo.');
+        self::signature($mime, $bytes);
         abort_unless(! $expected || $kind === $expected, 422);
         abort_unless(in_array($declared, [null, '', 'application/octet-stream', $mime], true) || ($mime === 'audio/ogg' && $declared === 'application/ogg'), 422);
         if ($kind === 'image') {
             $size = @getimagesizefromstring($bytes);
-            abort_unless($size && $size[0] * $size[1] <= 24000000 && strlen($bytes) <= 5242880, 422, 'Imagem inválida ou acima de 5 MB.');
+            abort_unless($size && $size['mime'] === $mime && $size[0] * $size[1] <= 24000000 && strlen($bytes) <= 5242880, 422, 'Imagem inválida ou acima de 5 MB.');
         }
+        app(UploadScanner::class)->bytes($bytes);
         $id = Nexo::id('media');
         $name = substr(Str::slug(pathinfo($filename, PATHINFO_FILENAME)) ?: 'anexo', 0, 100).'.'.$ext;
         $n->add('media', ['id' => $id, 'contact_id' => $contact, 'protocol' => $protocol, 'mime' => $mime, 'filename' => $name,

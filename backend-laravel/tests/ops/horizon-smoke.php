@@ -5,6 +5,11 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 
+if (PHP_SAPI === 'cli' && ($argv[1] ?? '') === 'p25') {
+    require __DIR__.'/p25-horizon.php';
+    exit;
+}
+
 require __DIR__.'/../../vendor/autoload.php';
 $app = require __DIR__.'/../../bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();

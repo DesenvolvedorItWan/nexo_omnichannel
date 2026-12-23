@@ -1,4 +1,4 @@
-import {Clock3,MessagesSquare,Building2,Play,X,Network,TextQuote} from 'lucide-react'
+import {Save,RotateCcw,Clock3,MessagesSquare,Building2,Play,X,Network,TextQuote} from 'lucide-react'
 import {DeskHeading} from './WorkspaceParts'
 const triage=[
  ['Sistema/Horário de Atendimento','Horário',Clock3],
@@ -56,7 +56,7 @@ export function LealSettings({name,close,navigate}:{name:string;navigate:(name:s
  <DeskHeading icon={legacy?Network:TextQuote} title={legacy?'Triagem anterior':'Mensagens pré-definidas'} hint={legacy?'Triagem Leal Moreira · independente do editor de fluxos.':'Respostas rápidas para a equipe.'}>
  <button onClick={close} aria-label="Fechar" title="Fechar"><X size={17}/></button></DeskHeading>
  {legacy&&<nav className="nx-tabs" aria-label="Triagem anterior">{triage.map(([key,label,Icon])=><button key={key} aria-pressed={key===name} onClick={()=>navigate(key)}><Icon size={16}/>{label}</button>)}</nav>}
- {c&&<form onSubmit={e=>{e.preventDefault();void submit(e.currentTarget)}}>
+ {c&&<form data-kind={page} onSubmit={e=>{e.preventDefault();void submit(e.currentTarget)}}>
  {page==='projects'&&<>
  <p>Use as variáveis entre chaves nas respostas do Flow. Para a conta atual, o expediente é de {String(c.start)} às {String(c.end)}.</p>
  <code>{'{nome} · {canal} · {dia} · {hora} · {periodo} · {saudacao} · {inicio} · {fim} · {servico} · {empreendimento}'}</code>
@@ -65,25 +65,25 @@ export function LealSettings({name,close,navigate}:{name:string;navigate:(name:s
  </>}
  {page==='hours'?<>
  <label><input name="enabled" type="checkbox" defaultChecked={c.enabled}/> Ativar triagem Leal Moreira nesta empresa</label>
- <small>Ao ativar, a triagem assume as novas conversas automáticas sem agente ou serviço. O fuso e o calendário padrão ficam em Grupos de horário.</small>
- <div>{days.map((d,i)=><label key={d}><input type="checkbox" name="days" value={i} defaultChecked={c.days.includes(i)}/>{d} </label>)}</div>
+ <small>Aplica-se a novas conversas sem agente ou serviço. Defina o fuso em Grupos de horário.</small>
+ <div className="nx-week" role="group" aria-label="Dias de atendimento">{days.map((d,i)=><label key={d}><input type="checkbox" name="days" value={i} defaultChecked={c.days.includes(i)}/>{d} </label>)}</div>
  <div><label>Início <input required type="time" name="start" defaultValue={c.start}/></label><label> Fim <input required type="time" name="end" defaultValue={c.end}/></label></div>
- <label><input name="escalate" type="checkbox" defaultChecked={!!c.escalate}/> Encaminhar após duas mensagens seguidas sem entendimento</label>
- <label><input name="projectInfo" type="checkbox" defaultChecked={!!c.projectInfo}/> Informar localização, fase e link de materiais nas consultas comerciais</label>
+ <label><input name="escalate" type="checkbox" defaultChecked={!!c.escalate}/> Transferir após duas mensagens seguidas sem entendimento</label>
+ <label><input name="projectInfo" type="checkbox" defaultChecked={!!c.projectInfo}/> Mostrar localização, fase e materiais nas consultas comerciais</label>
  <small>Ative somente se os links cadastrados nos empreendimentos forem públicos.</small>
  <label>Destino para “Falar com atendente” <select name="direct" defaultValue={c.direct}>{['Relacionamento','Comercial','CX'].map(x=><option key={x}>{x}</option>)}</select></label>
  </>:page==='test'?<>
  <small>O teste usa o fluxo salvo e não envia mensagens ao cliente.</small>
  <div><select aria-label="Canal" name="channel"><option>WhatsApp</option><option>Instagram</option><option>Webchat</option></select>
 </div>
- <div className="it-thread">{chat.map((line,i)=><article key={i} className={i%2?'':'out'} style={{whiteSpace:'pre-wrap'}}><b>{i%2?'NEXO':'Você'}</b>{line}</article>)}</div>
+ <div className="it-thread" aria-live="polite">{chat.map((line,i)=><article key={i} className={i%2?'':'out'} style={{whiteSpace:'pre-wrap'}}><b>{i%2?'NEXO':'Você'}</b>{line}</article>)}</div>
  <div><select aria-label="Dia" name="day" defaultValue="1">{days.map((d,i)=><option value={i} key={d}>{d}</option>)}</select><input required aria-label="Hora" type="time" name="time" defaultValue="10:00"/></div>
- <input name="name" placeholder="Nome fictício" maxLength={100}/><input required name="text" placeholder="Mensagem de teste" maxLength={500}/>
- <button type="button" onClick={()=>{reset(crypto.randomUUID?.()||Math.random().toString(36).slice(2));change('welcome');log([]);status('')}}>Reiniciar conversa</button>
+ <input name="name" aria-label="Nome fictício" placeholder="Nome fictício" maxLength={100}/><input required name="text" aria-label="Mensagem de teste" placeholder="Mensagem de teste" maxLength={500}/>
+ <button type="button" onClick={()=>{reset(crypto.randomUUID?.()||Math.random().toString(36).slice(2));change('welcome');log([]);status('')}}><RotateCcw size={16}/>Reiniciar conversa</button>
  </>:page==='texts'?Object.entries({welcome:'Boas-vindas',client:'Já sou cliente',handoff:'Transferência · {servico}',away:'Fora do horário · {inicio} e {fim}',fallback:'Não entendi'}).map(([k,label])=><label key={k}>{label}<textarea rows={3} required name={k} defaultValue={String(c[k])}/></label>):
  <label>{page==='projects'?'Empreendimentos do Comercial':page==='replies'?'Respostas rápidas · use {nome} para personalizar':'Sugestões para o agente'} · uma por linha<textarea rows={12} name={page} required={['classes','categories'].includes(page)} defaultValue={(c[page] as string[]).join('\n')}/></label>}
- {page==='replies'&&<small>Limite por serviço e canal no início da linha. Exemplo <code>[Comercial|WhatsApp] Olá, {'{nome}'}! Podemos agendar uma visita?</code> Use * para todos, como em <code>[*|Instagram]</code>. Sem prefixo, a resposta é geral.</small>}
- <button className="primary" disabled={msg==='Aguarde…'}>{page==='test'?'Simular':'Salvar'}</button>
+ {page==='replies'&&<details><summary>Personalizar por serviço ou canal</summary><p>Comece a linha com o serviço e o canal. Exemplo <code>[Comercial|WhatsApp] Olá, {'{nome}'}! Podemos agendar uma visita?</code> Use * para todos, como em <code>[*|Instagram]</code>. Sem prefixo, a resposta é geral.</p></details>}
+ <button className="primary" disabled={msg==='Aguarde…'}>{page==='test'?<><Play size={16}/>Simular</>:<><Save size={16}/>Salvar</>}</button>
  </form>}
- <p style={{whiteSpace:'pre-wrap'}} role="status">{msg}</p></section></div>
+ {msg&&<p style={{whiteSpace:'pre-wrap'}} role="status">{msg}</p>}</section></div>
 }

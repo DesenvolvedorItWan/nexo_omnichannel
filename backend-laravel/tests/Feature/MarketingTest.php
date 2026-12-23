@@ -6,11 +6,14 @@ use App\Http\Controllers\CampaignController;
 use App\Http\Controllers\EstateController;
 use App\Http\Controllers\InsightsController;
 use App\Jobs\SendCampaign;
+use App\Services\CampaignDispatch;
 use App\Services\CampaignOrigin;
 use App\Services\Channels\ChannelCatalog;
+use App\Services\Channels\Delivery;
 use App\Services\Channels\WhatsAppReceipts;
 use App\Services\Nexo;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -21,7 +24,12 @@ final class MarketingTest extends TestCase
 {
     #[TestWith([2])]
     #[TestWith([72])]
-    public function test_estate_audience_schedule_and_opt_out(int $hours): void
+    #[TestWith([2, 'early'])]
+    #[TestWith([2, 'clock'])]
+    #[TestWith([2, 'persistence'])]
+    #[TestWith([2, 'timeout'])]
+    #[TestWith([2, 'revoked'])]
+    public function test_estate_audience_schedule_and_opt_out(int $hours, string $scenario = 'normal'): void
     {
 
         DB::table('nexo_rede_empresas')->insert(['id' => 'corp', 'nome' => 'Demo', 'status' => 'ativa']);
@@ -60,7 +68,7 @@ final class MarketingTest extends TestCase
 
         config(['nexo.dispatch' => true, 'nexo.campaigns' => true]);
         Http::preventStrayRequests();
-        Http::fake(['https://graph.facebook.com/*' => Http::response(['messages' => [['id' => 'fake1']]])]);
+        Http::fake(['https://graph.facebook.com/*' => $scenario === 'timeout' ? Http::failedConnection() : Http::response(['messages' => [['id' => 'fake1']]])]);
         $n->add('wa_numeros', ['id' => 'line', 'ativo' => 1, 'nome' => 'Teste', 'provedor' => 'meta', 'atualizado_em' => 'x', 'config_json' => Crypt::encryptString(json_encode(['phoneNumberId' => '10', 'wabaId' => '111', 'appSecret' => 'test-secret', 'verifyToken' => 'ok', 'token' => 'fake']))]);
         $n->add('itwan_meta_catalog', ['number' => 'line', 'config_version' => 'x', 'models' => json_encode([['name' => 'convite', 'simple' => true, 'status' => 'APPROVED', 'language' => 'pt_BR', 'category' => 'MARKETING', 'body' => 'Convite']])]);
         $camp($req(['action' => 'save', 'id' => $batch, 'revision' => 1, 'service' => 's', 'title' => 'Agenda', 'campaign' => $id, 'body' => 'Convite', 'skipOpen' => false, 'ids' => ['c'], 'exportLog' => true, 'duplicate' => 'keep', 'copies' => ['c' => 2], 'number' => 'line', 'model' => 'convite', 'date' => now()->addDay()->toISOString()]));
@@ -78,7 +86,82 @@ final class MarketingTest extends TestCase
         $job->handle();
         Http::assertNothingSent();
         config(['nexo.dispatch' => true]);
-        $job->handle();
+        $row = $n->table('painel_envios')->where('id', $items[0]);
+        if ($scenario === 'early') {
+            (new WhatsAppReceipts)->delivery($n, 'line', ['id' => 'fake1', 'status' => 'read']);
+            $job->handle();
+            $job->handle();
+            $this->assertSame('Lida', (clone $row)->value('status'));
+            $this->assertSame('read', $n->table('send_attempts')->value('status'));
+            Http::assertSentCount(1);
+
+            return;
+        }
+        if ($scenario === 'revoked') {
+            $n->table('itwan_meta_catalog')->update(['models' => '[]']);
+            $job->handle();
+            $this->assertSame(2, $n->table('painel_envios')->where('status', 'bloqueado')->count());
+            Http::assertNothingSent();
+
+            return;
+        }
+        if ($scenario === 'clock') {
+            $batchRow = $n->table('marketing_batches')->where('id', $batch);
+            $draft = json_decode((clone $batchRow)->value('draft'), true);
+            $draft['shift'] = 'night';
+            $batchRow->update(['draft' => json_encode($draft)]);
+            $n->save('itwan_work_hours', [['id' => 'night', 'slots' => [['days' => [1], 'start' => '22:00', 'end' => '02:00']]]]);
+            $this->travelTo(now()->parse('2026-12-22T02:30:00Z'));
+            $n->save('nx_timezone', 'UTC');
+            $job->handle();
+            $this->assertSame('agendado', (clone $row)->value('status'));
+            Http::assertNothingSent();
+            $n->save('nx_timezone', 'America/Belem');
+            $this->travelTo(now()->parse('2026-12-22T03:30:00Z'));
+            $job->handle();
+            $this->assertSame('Enviada', (clone $row)->value('status'));
+            Http::assertSentCount(1);
+
+            return;
+        }
+        if ($scenario === 'timeout') {
+            $job->handle();
+            $job->handle();
+            $this->assertSame('revisar', (clone $row)->value('status'));
+            $this->assertSame(1, $n->table('send_attempts')->count());
+
+            return;
+        }
+        if ($scenario === 'persistence') {
+            $armed = true;
+            DB::connection()->beforeExecuting(function ($sql) use (&$armed) {
+                if ($armed && str_contains($sql, 'marketing_receipts') && str_contains(strtolower($sql), 'insert')) {
+                    $armed = false;
+                    throw new \RuntimeException('write failure');
+                }
+            });
+            try {
+                $job->handle();
+                $this->fail('Expected failure');
+            } catch (\RuntimeException $e) {
+                $this->assertFalse($armed);
+            }
+            $this->assertSame('fake1', $n->table('send_attempts')->value('external_message_id'));
+            $this->assertSame(1, CampaignDispatch::reconcile());
+            $this->assertSame(0, CampaignDispatch::reconcile());
+            $job->handle();
+            Http::assertSentCount(1);
+
+            return;
+        }
+        $lock = Cache::lock('meta:receipt:'.Delivery::receiptKey($n, 'line', 'fake1'), 30);
+        $this->assertTrue($lock->get());
+        try {
+            $job->handle();
+            $this->assertSame('Enviada', $n->table('painel_envios')->where('id', $items[0])->value('status'));
+        } finally {
+            $lock->release();
+        }
         $job->handle();
         $camp($req(['action' => 'consent', 'service' => 's', 'contact' => 'c', 'phone' => '5591999999999', 'allowed' => false, 'source' => 'teste']));
         (new SendCampaign('uni', $items[1]))->handle();

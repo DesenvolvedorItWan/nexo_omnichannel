@@ -94,7 +94,7 @@ final class Delivery
             }
             $allowed = $valid && $line && $channel && $channel->active() && config('nexo.dispatch')
                 && ! empty($channel->config()['phoneNumberId']) && $channel->config()['phoneNumberId'] === ($n->config($line)['phoneNumberId'] ?? null);
-            $n->table('painel_envios')->where('id', $item->id)->update(['status' => $allowed ? 'processando' : 'bloqueado', 'lease_until' => $campaign && $allowed ? time() + CampaignDispatch::PROCESS : null]);
+            $n->table('painel_envios')->where('id', $item->id)->update(['status' => $allowed ? 'processando' : 'bloqueado', 'lease_until' => $campaign && $allowed ? now()->timestamp + CampaignDispatch::PROCESS : null]);
             if (! $allowed) {
                 $attempt->failure(new DispatchBlocked('Canal, autorização ou destinatário do modelo inválido.'));
 
@@ -134,6 +134,19 @@ final class Delivery
             }
 
             return null;
+        }
+        if ($this->kind === 'template' && str_starts_with($this->id, 'hsm_') && $this->type === 'whatsapp') {
+            // Durable evidence before ancillary receipt work. Never retry the provider call.
+            try {
+                $this->n->table('send_attempts')->where($this->key())->whereNull('external_message_id')
+                    ->update(['external_message_id' => $external, 'status' => 'sent', 'reason' => null, 'updated_at' => DB::raw('GETUTCDATE()')]);
+                CampaignDispatch::repair($this->n, $this->id);
+            } catch (Throwable $e) {
+                Log::error('nexo.campaign.acceptance_uncertain', ['exception' => $e::class, 'trace' => hash('sha256', $this->n->unit.':'.$this->id)]);
+                throw new \RuntimeException('Confirmar aceite da campanha na reconciliação.');
+            }
+
+            return $external;
         }
         if ($this->type === 'whatsapp') {
             Cache::lock('meta:receipt:'.self::receiptKey($this->n, $this->line, $external), 15)->block(4, function () use ($external) {

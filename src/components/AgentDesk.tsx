@@ -1,9 +1,11 @@
+import {lazy} from 'react'
+const MetaTemplates=lazy(()=>import('./MetaTemplates').then(m=>({default:m.MetaTemplates})))
 import {Pencil,Copy,Eye} from 'lucide-react'
 import {AgentStatus,statusName,type Presence} from './AgentStatus'
 import {useEventosPainel} from './useEventosPainel'
 import {CompanySelect} from './CompanySelect'
-import {FlowConfig} from './FlowConfig'
-import {Services} from './Services'
+const FlowConfig=lazy(()=>import('./FlowConfig').then(m=>({default:m.FlowConfig})))
+const Services=lazy(()=>import('./Services').then(m=>({default:m.Services})))
 import {ChannelBadge,Bubble,type BubbleMessage} from './ConversationUI'
 import {Archive,numberOf} from './Archive'
 import {WorkHours,type Shift} from './WorkHours'
@@ -11,12 +13,12 @@ import {IconAction,DeskHeading, Initials, EmptyPanel} from './WorkspaceParts'
 import {useEffect,useState} from 'react'
 import {Headphones,Users,SlidersHorizontal,Search,Plus,ArrowLeft,Settings,Building2,Radio,Plug,Network,Clock,MessagesSquare,Sliders,KeyRound,ShieldCheck,Palette,ChevronRight} from 'lucide-react'
 import './agent-desk.css'
-import {Insights} from './Insights'
-import {Campaigns} from './Campaigns'
-import {RealEstate} from './RealEstate'
+const Insights=lazy(()=>import('./Insights').then(m=>({default:m.Insights})))
+const Campaigns=lazy(()=>import('./Campaigns').then(m=>({default:m.Campaigns})))
+const RealEstate=lazy(()=>import('./RealEstate').then(m=>({default:m.RealEstate})))
 
-import {MetaBusiness} from './MetaBusiness'
-import {CompanyChannels} from './CompanyChannels'
+const MetaBusiness=lazy(()=>import('./MetaBusiness').then(m=>({default:m.MetaBusiness})))
+const CompanyChannels=lazy(()=>import('./CompanyChannels').then(m=>({default:m.CompanyChannels})))
 type Person={id:string,nome:string,requireNote?:boolean,questions?:string,destinations?:string[]}
 type Agent=Person&{role?:string,presence?:Presence,shared?:boolean,priorities?:Record<string,number>,email?:string,password?:string,created_at?:string,shift?:string,alias?:string,services:string[],online:boolean,enabled?:boolean,balance?:boolean,account?:string,profile?:string,supervisor?:string}
 type Profile={kind?:'agent'|'supervisor',start?:boolean,capacity?:number,receptive?:number,enabled?:boolean,balance?:boolean,accounts?:string[],services?:string[],priorities?:Record<string,number>,shared?:boolean,shift?:string,pickup?:boolean,id:string,name:string,inbound:number,outbound:number,signature:boolean,hsm:boolean,transfer:boolean,finish:boolean}
@@ -85,7 +87,8 @@ export function AgentDesk({page,open,company,supervised=false}:{supervised?:bool
  if(page==='campaigns'||page==='scheduled')return <Campaigns key={page} admin company={company} catalog={page==='campaigns'}/>
  if(page==='projects'||page==='properties'||page==='client360')return <RealEstate page={page} open={open}/>
 
- if(page==='templates'||page==='channels'||page==='meta')return <MetaBusiness key={page} page={page} open={open}/>
+ if(page==='templates')return <MetaTemplates channels={()=>open('channels')}/>
+ if(page==='channels'||page==='meta')return <MetaBusiness key={page} page={page} open={open}/>
  if(page==='accounts'||page==='integrations')return <CompanyChannels open={open} page={page}/>
  const Icon=page==='settings'?Settings:page==='profiles'?SlidersHorizontal:page==='directory'?Users:Headphones
  const matches=(...values:unknown[])=>values.join(' ').toLowerCase().includes(q.trim().toLowerCase())

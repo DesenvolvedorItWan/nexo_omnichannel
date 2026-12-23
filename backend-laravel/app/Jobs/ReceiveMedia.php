@@ -136,7 +136,7 @@ final class ReceiveMedia implements ShouldBeEncrypted, ShouldQueue
 
     private function mark(string $status): void
     {
-        Log::warning('nexo.media', ['status' => $status, 'message_id' => $this->message, 'part' => $this->index]);
+        Log::warning('nexo.media', ['status' => $status, 'trace' => hash_hmac('sha256', $this->unit.':'.$this->message, (string) config('app.key')), 'part' => $this->index]);
         $n = new Nexo($this->unit);
         DB::transaction(function () use ($n, $status) {
             if ($row = $this->row($n, true)) {

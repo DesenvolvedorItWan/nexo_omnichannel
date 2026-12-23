@@ -59,7 +59,7 @@ A rodada anterior informada registrou 112 testes, 1.491 asserções e um skip em
 | Alta | Leituras concorrentes causaram erro de painel e deadlocks SQLSTATE 40001. O painel reconfirma o protocolo. Inbox usa trava transacional por evento e trava de contato antes de abrir protocolo. Calendário e serviço são reutilizados por requisição na mesa. | Duas rodadas finais sem falha. Repetir sob carga prolongada com a configuração de isolamento alvo. Laboratório usa READ_COMMITTED_SNAPSHOT. Não aplicar alteração de isolamento no servidor real sem análise do DBA. |
 | Alta | Sem Redis acessível. Sem teste conjunto SQL, Redis e consumidores. | Bloquear produção. Repetir teste com AOF, Horizon e workers reais. Isolar filas restauradas até conciliação. Confirmar restauração das chaves e dos anexos no ambiente de contingência. |
 | Alta | Possibilidade de IDs externos, mensagens de exceção e parâmetros sensíveis nos logs. Reduzidos campos de entrega, relatórios de exceções em produção e formato de acesso Apache da imagem. Respostas 5xx genéricas. | Antes de inserir dados reais verificar erros do Apache, proxy, APM, Horizon e failed_jobs com marcadores fictícios. Restringir acesso e retenção. Sem certificação de ausência total de dados sensíveis. |
-| Alta | Uploads têm lista de formatos, finfo, limites, vínculo e entrega assinada. Imagem de até 5 MB e 24 MP, entrada Webchat até 3 MB. | Sem comprovação de antivírus ativo. Bloquear anexos não confiáveis no piloto até disponibilizar quarentena e varredura ou aceite formal da mitigação em [Mídias](MIDIAS.md). Links assinados são credenciais temporárias. Não registrar a URL. |
+| Alta | Uploads têm lista de formatos, finfo, limites, vínculo e entrega assinada. Imagem de até 5 MB e 24 MP, entrada Webchat até 3 MB. | A [política de uploads](SEGURANCA-OPERACIONAL.md) exige scanner em produção e rejeita arquivos em caso de indisponibilidade. Homologação com antivírus ativo ainda pendente. Links assinados são credenciais temporárias. Não registrar a URL. |
 
 ### Webhooks, limites e credenciais
 
@@ -295,3 +295,13 @@ Evidências históricas da seleção de destinatários
 - Composer validate --strict e audit --locked passaram após atualização de league/commonmark para 2.11.1. A instalação local Windows dispensou os requisitos pcntl e posix do Horizon. Use o ambiente Linux com essas extensões para os workers.
 - Para executar localmente com o perfil PHP ITWAN/Nexo, reinicie o servidor PHP após habilitar ZIP e upload_max_filesize de 5M. Em uma atualização de ambiente, instale o lock e aplique a migração antes de abrir o agendamento.
 - Interface verificada com typecheck, build e Playwright 10/10. O fluxo de CSV valida o download, a declaração inicialmente desmarcada, a exigência de referência e a substituição de variável na prévia.
+
+## Passo 25 — Matrix → NEXO · 23/12/2026
+
+**Evidência isolada.** PHP 8.4.28 e PHPUnit 12.5.48, comando `php vendor/bin/phpunit tests/Feature/MatrixImportTest.php --colors=never` em backend-laravel. Passaram 5 testes e 82 asserções com fixture sintética e destino em memória. Três contatos em lotes de dois e um, repetição sem inserção, divergências por falta, alteração e excesso, rollback lógico e falha de lote. Conferência estática de campos, sem aplicar DDL. Nenhuma conexão a dados reais.
+
+**Homologação integrada BLOQUEADA.** Faltam exportação Matrix homologada, credenciais e banco isolados, antivírus real, janela de manutenção, backup e prova de restauração. O teste em memória não comprova execução do adaptador SQL Server. Sem autorização de produção. [Roteiro e limites](MATRIX-MIGRACAO.md) e [matriz por módulo](PARIDADE-MATRIX.md).
+
+## Integrações e HSM — 23/12/2026
+
+Rodada final isolada com PHP 8.4.28 e SQL Server local. Contratos selecionados passaram com 68 testes e 982 asserções em 41,587 s. LargePdfTest executado separadamente passou com 196 asserções, 15,562 s de gravação e leitura e pico de 60 MiB. A forte variação em relação aos 323,287 s concorrentes permanece risco de capacidade. Pint e diff --check passaram. Homologação externa e worker real pendentes. Sem autorização de produção. Consultar [matriz e comandos](INTEGRACOES-HOMOLOGACAO.md).

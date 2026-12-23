@@ -76,7 +76,7 @@ export function Flows({ initial = 'list' }: { initial?: string }) {
   return (
     <div className="fx fx-screen">
       <header>
-        <h1>Fluxos</h1>
+        <h1><Workflow aria-hidden="true" />Fluxos</h1>
         {tab === 'list' && (
           <button className="fx-primary" onClick={() => modal(true)}>
             <Plus />

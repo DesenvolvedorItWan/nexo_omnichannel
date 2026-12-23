@@ -197,7 +197,7 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
   if(screen!=='edit'||!stale)return
   alertModel(reason+' Selecione outro HSM aprovado. A mídia e as variáveis anteriores foram desvinculadas.')
   asset(undefined)
-  change(d=>({...d,model:'',mapping:[],header:'',footer:'',media:'',buttons:[],values:[]}))
+  change(d=>({...d,body:'',model:'',mapping:[],header:'',footer:'',media:'',buttons:[],values:[]}))
  },[screen,stale,reason])
  useEffect(()=>{
   if(screen!=='edit'&&screen!=='review')return
@@ -267,7 +267,16 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
  const campaignOptions=data?.campaigns.map(c=><option key={c.id} value={c.id}>{c.name}</option>)
  const excluded=batch?.draft.targets.reduce((n,t)=>n+(t.skipped?t.copies:0),0)||0
  const missing=batch&&ids.length<batch.contacts
- const canSchedule=!catalogError&&(!draft.header||draft.header==='NONE'||draft.media?.startsWith('tm_'))&&data?.dispatch!==false&&!!(active&&draft.campaign&&draft.date&&Date.parse(draft.date)>Date.now()&&ids.length&&!missing&&batch&&batch.planned>excluded&&draft.model&&current&&!stale&&ids.every(id=>eligibleIds.has(id)))
+ const modelBlock=catalogError?'Atualize o catálogo de modelos antes de continuar.':
+  stale?reason:!current?'Selecione um HSM de marketing aprovado e sincronizado para esta linha.':
+  needsFile?'Anexe '+(draft.header==='DOCUMENT'?'o PDF':draft.header==='VIDEO'?'o vídeo':'a imagem')+' para o cabeçalho do HSM.':''
+ const scheduleBlock=modelBlock||(!active?'O serviço está inativo. Escolha um serviço ativo.':
+  !data?.campaigns.some(c=>c.id===draft.campaign)?'Selecione uma campanha cadastrada nesta conta.':
+  !batch||!ids.length||missing||batch.planned<=excluded||!ids.every(id=>eligibleIds.has(id))?'Revise os destinatários. Confira consentimento, bloqueios e atendimentos abertos.':
+  !draft.date||!(Date.parse(draft.date)>Date.now())?'Escolha uma data e hora futuras.':
+  data.dispatch!==true?'Os disparos estão desabilitados neste ambiente.':'')
+ const canSchedule=!scheduleBlock
+
  return <div ref={area} className="it-desk campaigns"><section>
   <DeskHeading icon={Megaphone} hint={listing?account+' · WhatsApp oficial':reviewing?account+' · '+(data?.services.find(s=>s.id===data.service)?.nome||''):account} title={screen==='people'?'Permissões de marketing':screen==='edit'?'Agendamento de disparo HSM':reviewing?'Revisar disparo':'Disparos agendados'}>
    {!listing?<button disabled={busy||importing} onClick={initial&&!target&&exit?exit:back}><ArrowLeft size={15}/>Voltar</button>:exit?<button onClick={exit}><ArrowLeft size={15}/>Campanhas</button>:null}
@@ -338,7 +347,7 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
      <div className="it-actions"><button className="primary" disabled={busy}>Salvar decisão</button><button type="button" onClick={()=>focus(undefined)}>Cancelar</button></div>
     </form>}
    </>}
-   {screen==='edit'&&<form className="cm-editor" onSubmit={e=>{e.preventDefault();if(!current||stale||needsFile||busy||importing||missingColumn)return;if(!draft.byCode){void post('save',{...draft,targets:undefined,ids,names:Object.fromEntries(ids.flatMap(id=>draft.names?.[id]?[[id,draft.names[id]]]:[])),copies:Object.fromEntries(ids.map(id=>[id,countFor(id)]))});return}
+   {screen==='edit'&&<form className="cm-editor" onSubmit={e=>{e.preventDefault();if(!!modelBlock||busy||importing||missingColumn)return;if(!draft.byCode){void post('save',{...draft,targets:undefined,ids,names:Object.fromEntries(ids.flatMap(id=>draft.names?.[id]?[[id,draft.names[id]]]:[])),copies:Object.fromEntries(ids.map(id=>[id,countFor(id)]))});return}
     const codes=ids.map(id=>people.get(id)?.code)
     if(codes.some(code=>!code))return warn('Revise os contatos do serviço.')
     const copies=Object.fromEntries(ids.map((id,i)=>[codes[i]!,countFor(id)]))
@@ -366,6 +375,7 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
      alertModel('');asset(undefined);const m=approved.find(x=>x.name===e.target.value)
      patch({mapping:[],header:m?.header||'',footer:m?.footer||'',media:'',model:m?.name||'',body:m?.body||draft.body,values:Array(m?.body.match(/\{\{\d+\}\}/g)?.length||0).fill(''),buttons:m?.buttons||[]})
     }}><option value="" disabled>Selecione um HSM aprovado</option>{approved.map(m=><option key={m.name} value={m.name}>{m.name}{m.header==='IMAGE'?' · Imagem':m.header==='DOCUMENT'?' · PDF':m.header==='VIDEO'?' · Vídeo':''}</option>)}</select></label>
+    {needsFile&&<p className="cm-wide hsm-warning" role="status">{modelBlock}</p>}
     {issue&&<p role="alert" className="cm-wide hsm-warning">{issue}</p>}
     {channel&&!approved.length&&<p className="cm-wide hsm-warning" role="status">{!channel.synced?'Linha sem sincronização. Sincronize em Templates HSM.':'Nenhum modelo de marketing aprovado e compatível em português do Brasil.'}</p>}
     {!!channel?.rejected?.length&&<small className="cm-wide">Rejeitados pela Meta e indisponíveis para envio: {channel.rejected.join(', ')}</small>}
@@ -380,7 +390,7 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
       <option value="">Texto fixo</option>{columnOptions.map(k=><option key={k} value={'col:'+k}>Coluna · {k}</option>)}{[...fields].map(([key,label])=><option key={key} value={key}>{label}</option>)}
      </select>
      {!draft.mapping?.[i]&&!fields.has(v)&&<input required maxLength={200} value={v} placeholder="Texto para todos" onChange={e=>patch({values:draft.values.map((x,j)=>i===j?e.target.value:x)})}/>}</label>)}
-    {!draft.model&&<small className="cm-wide">A campanha exige um HSM de marketing aprovado em português e sincronizado em Marketing → Templates HSM.</small>}
+    {!draft.model&&<small className="cm-wide">Para salvar aqui, selecione um HSM aprovado em português. Rascunhos antigos sem HSM só podem ser agendados após escolher o modelo.</small>}
     {draft.body&&sampleView}
     <h3>Destinatários</h3>
     <label>Empreendimento<select disabled={importing} value={draft.project} onChange={e=>{clearPeople();patch({project:e.target.value})}}><option value="">Todos</option>{data.projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
@@ -408,7 +418,7 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
       {ids.some(id=>!eligibleIds.has(id))&&<span role="alert">O público mudou. Limpe a seleção e revise os contatos.</span>}
      </div>
     </fieldset>
-    <div className="it-actions cm-wide"><button className="primary" disabled={!current||stale||needsFile||!!missingColumn||busy||importing||!active||messages>limit}><Save size={15}/>Salvar e revisar rascunho</button><button type="button" disabled={busy||importing} onClick={back}>Cancelar</button></div>
+    <div className="it-actions cm-wide"><button className="primary" disabled={!!modelBlock||!!missingColumn||busy||importing||!active||messages>limit}><Save size={15}/>Salvar e revisar rascunho</button><button type="button" disabled={busy||importing} onClick={back}>Cancelar</button></div>
    </form>}
    {reviewing&&batch&&<div className="cm-review">
     <h3>{draft.title} · {batch.state}</h3>
@@ -431,7 +441,7 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
     })}</div></details>
     {batch.counts.length>0&&<div>{batch.counts.map(c=>c.status+' · '+c.total).join(' / ')}</div>}
     {batch.state==='rascunho'&&data.dispatch===false&&<p>Envios externos desativados. Você pode preparar e revisar rascunhos.</p>}
-    {batch.state==='rascunho'&&(!admin?<span>A aprovação e o agendamento são feitos pelo administrador.</span>:!canSchedule&&<span>Para agendar, confirme a campanha, o serviço ativo, os contatos autorizados, o modelo aprovado e uma data futura.</span>)}
+    {batch.state==='rascunho'&&(!admin?<span>A aprovação e o agendamento são feitos pelo administrador.</span>:!canSchedule&&!stale&&!catalogError&&<span role="status">{scheduleBlock}</span>)}
     <div className="it-actions">
      {batch.state==='rascunho'&&<button disabled={busy} onClick={()=>start(batch)}>Editar rascunho</button>}
      {batch.state==='rascunho'&&admin&&<button className="primary" disabled={!canSchedule||busy} onClick={()=>operate('approve','Confirmar o envio real de até '+batch.planned+' mensagem(ns) para '+ids.length+' contato(s) em '+when(draft.date)+' (Belém)?'+(batch.planned>batch.contacts?' Inclui '+(batch.planned-batch.contacts)+' envio(s) repetido(s).':''))}>Aprovar e agendar</button>}

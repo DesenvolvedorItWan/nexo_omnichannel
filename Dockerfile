@@ -20,6 +20,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ffmpeg ca-
  && sed -i 's|DocumentRoot /var/www/html|DocumentRoot /var/www/html/public|' /etc/apache2/sites-available/000-default.conf \
  && printf '<Directory /var/www/html/public>\nAllowOverride All\nOptions -Indexes +FollowSymLinks\n</Directory>\n' > /etc/apache2/conf-enabled/nexo.conf \
  && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+RUN ffprobe -version >/dev/null && php -r 'exit(extension_loaded("zip") && class_exists("ZipArchive") ? 0 : 1);'
 RUN printf 'upload_max_filesize=100M\npost_max_size=102M\nmax_file_uploads=1\n' > "$PHP_INI_DIR/conf.d/hsm.ini" \
  && printf '<LocationMatch "^/(?!api/admin/company/meta/media$)">\nLimitRequestBody 16777216\n</LocationMatch>\n<Location "/api/admin/company/meta/media">\nLimitRequestBody 106954752\n</Location>\n' > /etc/apache2/conf-enabled/hsm.conf
 WORKDIR /var/www/html

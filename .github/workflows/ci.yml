@@ -14,9 +14,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm audit --audit-level=high
+      - run: npm audit
       - run: npm run typecheck
       - run: npm run build
+      - run: node scripts/bundle-report.mjs >> "$GITHUB_STEP_SUMMARY"
       - run: npx playwright install --with-deps chromium --only-shell
       - run: npm run smoke
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -60,11 +61,12 @@ jobs:
           coverage: none
       - name: Instalar Laravel
         run: |
+          set -euo pipefail
           test -s public/nexo-ui/index.html
           php -r 'exit(extension_loaded("pdo_sqlsrv") ? 0 : 1);'
           composer validate --strict
-          composer audit --locked
           composer install --no-interaction --prefer-dist --no-progress
+      - run: composer audit
       - name: Pint
         run: ./vendor/bin/pint --test
       - name: PHPUnit com SQL Server isolado
@@ -87,7 +89,7 @@ jobs:
                 }
             }
             exit(1);'
-          ./vendor/bin/phpunit
+          ./vendor/bin/phpunit --fail-on-skipped
       - name: Redis e Horizon isolados com disparos bloqueados
         env:
           QUEUE_CONNECTION: redis

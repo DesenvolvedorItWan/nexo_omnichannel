@@ -2,15 +2,21 @@
 
 namespace Tests\Feature;
 
+use App\Services\AudienceFile;
 use App\Services\Dialogflow;
+use App\Services\Media;
 use App\Services\Nexo;
+use App\Services\UploadScanner;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Tests\TestCase;
 
 class NexoNativeTest extends TestCase
@@ -141,12 +147,29 @@ class NexoNativeTest extends TestCase
         Http::preventStrayRequests();
         config(['services.entra.secret' => null]);
         $this->get('/api/auth/microsoft')->assertRedirect('/?acesso=indisponivel');
-        config(['services.entra.tenant' => (string) Str::uuid(),
+        config(['nexo.entra_enabled' => true, 'services.entra.tenant' => (string) Str::uuid(),
             'services.entra.client' => (string) Str::uuid(),
             'services.entra.secret' => 'fixture', 'app.url' => 'https://example.org']);
         $this->get('/api/auth/microsoft')->assertRedirect()->assertSessionHas('nexo_oidc');
         $this->get('/api/auth/microsoft/callback?code=fake&state=invalid')->assertRedirect('/?acesso=negado')
             ->assertSessionMissing('nexo_user')->assertSessionMissing('nexo_oidc');
+    }
+
+    public function test_entra_timeout_consumes_state_and_never_replays_code(): void
+    {
+        config(['nexo.entra_enabled' => true, 'services.entra.tenant' => (string) Str::uuid(), 'services.entra.client' => (string) Str::uuid(), 'services.entra.secret' => 'fixture', 'app.url' => 'https://example.org']);
+        $requests = 0;
+        Http::preventStrayRequests();
+        Http::fake(function () use (&$requests) {
+            $requests++;
+            throw new ConnectionException('fake');
+        });
+        $this->get('/api/auth/microsoft')->assertSessionHas('nexo_oidc');
+        $state = session('nexo_oidc');
+        foreach ([1, 2] as $i) {
+            $this->withSession(['nexo_oidc' => $state])->get('/api/auth/microsoft/callback?'.http_build_query(['state' => $state, 'code' => 'fixture']))->assertRedirect('/?acesso=negado')->assertSessionMissing('nexo_user');
+        }
+        $this->assertSame(1, $requests);
     }
 
     public function test_scoped_connector_retry_and_contract(): void
@@ -194,7 +217,7 @@ class NexoNativeTest extends TestCase
         $file = tempnam(sys_get_temp_dir(), 'nxdf');
         try {
             file_put_contents($file, json_encode(['type' => 'service_account', 'project_id' => 'synthetic', 'client_email' => 'bot@example.invalid', 'private_key' => 'not-a-key']));
-            config(['nexo.dialogflow' => ['uni' => ['s' => $file]]]);
+            config(['nexo.dialogflow_enabled' => true, 'nexo.dialogflow' => ['uni' => ['s' => $file]]]);
             $args = ['unit' => 'uni', 'enabled' => true, 'service' => 's', 'project' => 'synthetic'];
             $this->postJson('/api/admin/leal/dialogflow', $args)->assertOk()->assertJsonPath('ready', true)->assertDontSee('not-a-key');
             $this->postJson('/api/admin/leal/dialogflow', ['service' => 'unknown'] + $args)->assertStatus(422);
@@ -220,5 +243,74 @@ class NexoNativeTest extends TestCase
         } finally {
             unlink($file);
         }
+    }
+
+    public function test_panel_limits_staff_admin_and_upload(): void
+    {
+        $this->fixture();
+        config(['nexo.limits.panel_read' => 1, 'nexo.limits.panel_upload' => 1, 'nexo.limits.panel_write' => 2]);
+        $this->withSession(['nexo_user' => 'user']);
+        $this->getJson('/api/conversas/views')->assertOk();
+        $this->getJson('/api/admin/company/business')->assertStatus(429)->assertHeader('Retry-After');
+        $this->postJson('/api/admin/flows/header', [])->assertStatus(422);
+        $this->postJson('/api/admin/flows/header', [])->assertStatus(429)->assertHeader('Retry-After');
+        $this->postJson('/api/admin/company/services', ['unit' => 'uni'])->assertOk();
+        $this->postJson('/api/admin/company/services', ['unit' => 'uni'])->assertStatus(429);
+    }
+
+    public function test_scanner_and_file_validation_before_storage(): void
+    {
+        $this->fixture();
+        $n = new Nexo('uni');
+        $scanner = new class extends UploadScanner
+        {
+            public int $result = 0;
+
+            public int $calls = 0;
+
+            protected function scan(string $binary, mixed $input): int
+            {
+                $this->calls++;
+
+                return $this->result;
+            }
+        };
+        app()->instance(UploadScanner::class, $scanner);
+        config(['nexo.scanner' => 'fake']);
+        $pdf = "%PDF-1.4\n%%EOF";
+        $save = fn ($bytes, $file = 'private.pdf', $mime = 'application/pdf') => Media::store($n, 'c', 'p', $bytes, $file, $mime);
+        $save($pdf);
+        $blocked = function ($fn, $code = 422) {
+            try {
+                $fn();
+                $this->fail('Arquivo aceito');
+            } catch (HttpExceptionInterface $e) {
+                $this->assertSame($code, $e->getStatusCode());
+            }
+        };
+        $blocked(fn () => $save($pdf, 'a.php'));
+        $blocked(fn () => $save($pdf, 'a.pdf', 'image/jpeg'));
+        $blocked(fn () => $save(str_repeat('x', 6291457)));
+        $blocked(fn () => Media::signature('application/pdf', '<html>'));
+        $this->assertSame(1, $scanner->calls);
+        Log::spy();
+        $scanner->result = 1;
+        $blocked(fn () => $save($pdf));
+        $sheet = UploadedFile::fake()->createWithContent('private.csv', "telefone;nome\n");
+        $blocked(fn () => AudienceFile::parse($sheet));
+        $this->assertSame(3, $scanner->calls);
+        $scanner->result = 2;
+        $blocked(fn () => $save($pdf), 503);
+        config(['nexo.scanner' => null]);
+        app()->detectEnvironment(fn () => 'production');
+        try {
+            $blocked(fn () => $save($pdf), 503);
+        } finally {
+            app()->detectEnvironment(fn () => 'testing');
+        }
+        foreach (['detected', 'unavailable', 'missing'] as $reason) {
+            Log::shouldHaveReceived('warning')->with('nexo.upload.rejected', ['reason' => $reason])->times($reason === 'detected' ? 2 : 1);
+        }
+        $this->assertDatabaseCount('nexo_media', 1);
     }
 }

@@ -306,3 +306,17 @@ Evidências históricas da seleção de destinatários
 - Composer validate --strict e audit --locked passaram após atualização de league/commonmark para 2.11.1. A instalação local Windows dispensou os requisitos pcntl e posix do Horizon. Use o ambiente Linux com essas extensões para os workers.
 - Para executar localmente com o perfil PHP ITWAN/Nexo, reinicie o servidor PHP após habilitar ZIP e upload_max_filesize de 5M. Em uma atualização de ambiente, instale o lock e aplique a migração antes de abrir o agendamento.
 - Interface verificada com typecheck, build e Playwright 10/10. O fluxo de CSV valida o download, a declaração inicialmente desmarcada, a exigência de referência e a substituição de variável na prévia.
+
+## Passo 25 — Matrix → NEXO · 23/12/2026
+
+**Evidência isolada.** PHP 8.4.28 e PHPUnit 12.5.48, comando `php vendor/bin/phpunit tests/Feature/MatrixImportTest.php --colors=never` em backend-laravel. Passaram 5 testes e 82 asserções com fixture sintética e destino em memória. Três contatos em lotes de dois e um, repetição sem inserção, divergências por falta, alteração e excesso, rollback lógico e falha de lote. Conferência estática de campos, sem aplicar DDL. Nenhuma conexão a dados reais.
+
+**Homologação integrada BLOQUEADA.** Faltam exportação Matrix homologada, credenciais e banco isolados, antivírus real, janela de manutenção, backup e prova de restauração. O teste em memória não comprova execução do adaptador SQL Server. Sem autorização de produção. [Roteiro e limites](backend-laravel/MATRIX-MIGRACAO.md) e [matriz por módulo](backend-laravel/PARIDADE-MATRIX.md).
+
+## Passo 25 — Carga e caos, 23/12/2026
+
+**NO-GO.** Quatro ensaios funcionais passaram em SQL local isolado. As três cargas Horizon, morte de worker e reinício estão bloqueados. Painel com p95 de 13,96 s. RPO SQL observado de 335,299 ms e RTO de 1.323,21 ms. Ver [relatório e limitações](docs/P25-HOMOLOGACAO.md) e [registros por cenário](docs/P25-resultados.jsonl).
+
+## Integrações e HSM — 23/12/2026
+
+Rodada final isolada com PHP 8.4.28 e SQL Server local. Contratos selecionados passaram com 68 testes e 982 asserções em 41,587 s. LargePdfTest executado separadamente passou com 196 asserções, 15,562 s de gravação e leitura e pico de 60 MiB. A forte variação em relação aos 323,287 s concorrentes permanece risco de capacidade. Pint e diff --check passaram. Homologação externa e worker real pendentes. Sem autorização de produção. Consultar [matriz e comandos](backend-laravel/INTEGRACOES-HOMOLOGACAO.md).

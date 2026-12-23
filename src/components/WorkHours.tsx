@@ -29,13 +29,13 @@ export function WorkHours({timezone,defaultShift,rows,busy,save,counts}:Props){
   }}>
    <label>Nome do grupo<input required maxLength={70} value={draft.name} placeholder="Ex. Comercial • Plantão" onChange={e=>set({...draft,name:e.target.value})}/></label>
    <div className="it-hint">{draft.id?counts(draft.id):'Depois de salvar, vincule o grupo a um perfil ou agente.'}</div>
-   <div className="it-actions">
+   <div className="it-actions nx-timezone">
    <label>Fuso da unidade<input required list="nx-timezones" value={draft.timezone} onChange={e=>set({...draft,timezone:e.target.value})}/></label>
    <datalist id="nx-timezones">{(Intl.supportedValuesOf('timeZone').concat(['UTC',timezone])).map((z,i)=><option key={i} value={z}/>)}</datalist>
    <label><input type="checkbox" checked={draft.defaultGroup} onChange={e=>set({...draft,defaultGroup:e.target.checked})}/> Padrão da unidade</label>
    <label><input type="checkbox" checked={draft.active!==false} onChange={e=>set({...draft,active:e.target.checked})}/> Grupo ativo</label>
    </div>
-   <small>Um fuso por unidade. O primeiro horário definido prevalece na ordem agente, perfil, serviço, unidade e triagem.</small>
+   <small className="nx-inheritance">Um fuso por unidade. O primeiro horário definido prevalece na ordem agente, perfil, serviço, unidade e triagem.</small>
    <fieldset className="it-periods"><legend>Expediente semanal</legend>
     {draft.slots.map((slot,i)=><div key={i} className="it-period">
      <div className="it-days" role="group" aria-label={'Dias do período '+(i+1)}>
