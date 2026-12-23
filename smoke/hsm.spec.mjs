@@ -135,7 +135,7 @@ test('Revisão bloqueia aprovação após rejeição mesmo com público e data e
  await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
  await expect(button('Confirmar envio')).toBeDisabled()
  await expect(button('Aprovar e agendar')).toBeDisabled()
- await expect(page.getByRole('alert').filter({hasText:/Modelo rejeitado pela Meta.*Selecione outro HSM aprovado/})).toBeVisible()
+ await expect(page.getByRole('alert').filter({hasText:/Modelo rejeitado pela Meta.*Revise o disparo antes de agendar/})).toBeVisible()
  expect(errors).toEqual([])
 })
 
