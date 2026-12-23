@@ -1,5 +1,50 @@
 # Homologação do NEXO
 
+## Resultado da validação atual — 23/12/2026
+
+Base `c7da998`, com as alterações locais. Data do laboratório Windows. A validação é local, com SQL Server em `tempdb`, dados de teste e disparos desativados.
+
+### Evidência atual
+
+| Diretório | Comando | Resultado |
+|---|---|---|
+| Raiz | `npm run typecheck` | Passou |
+| Raiz | `npm run build` | Passou |
+| Raiz | `npm run smoke` | Playwright 10/10 |
+| backend-laravel | `php vendor/bin/phpunit --display-skipped` | 112 testes, 1.495 asserções, nenhum skip |
+| backend-laravel | `php vendor/bin/pint --test` | Passou no backend completo |
+| backend-laravel | `composer validate --strict` | Passou |
+| backend-laravel | `composer audit` | Nenhum aviso após atualizar OpenSpout de 4.33.0 para 5.16.2 ([GHSA-84qc-g7hh-cwgg](https://github.com/openspout/openspout/security/advisories/GHSA-84qc-g7hh-cwgg)) |
+| Raiz | `npm audit` | 0 vulnerabilidades |
+| Raiz | `git -c core.safecrlf=false diff --check` | Passou |
+
+O editor exige HSM de marketing aprovado e sincronizado na linha para salvar e revisar. A mensagem é somente leitura. Rascunhos antigos de texto livre exigem seleção de HSM para novo salvamento. O teste de campanha em `smoke/hsm.spec.mjs` verifica o bloqueio inicial e a prévia após selecionar o modelo.
+
+### Ambiente e bloqueios
+
+Nenhum dos nove gates ficou bloqueado. O perfil local de PHP 8.4.28 já continha `extension=zip`. Para reproduzir no PowerShell deste laboratório, em `backend-laravel`, com SQL Server local de teste e autenticação integrada:
+
+```powershell
+$env:PHPRC = Join-Path $env:LOCALAPPDATA 'ITWAN/Nexo/php84'
+$env:Path = "$env:TEMP/nexo-hsm-tools/node_modules/@ffprobe-installer/win32-x64;$env:LOCALAPPDATA/Microsoft/WinGet/Packages/PHP.PHP.8.4_Microsoft.Winget.Source_8wekyb3d8bbwe;$env:Path"
+$env:DB_USERNAME = 'null'
+$env:DB_PORT = 'null'
+$env:DB_HOST = 'localhost'
+$env:DB_TRUST_SERVER_CERTIFICATE = 'true'
+$env:NEXO_ALLOW_DISPATCH = 'false'
+$env:NEXO_ALLOW_CAMPAIGNS = 'false'
+php --ri zip
+php vendor/bin/phpunit --display-skipped
+```
+
+Houve timeouts temporários no Packagist. A resolução usou metadados locais, o pacote foi baixado e a auditoria final foi online. Na instalação Windows foram dispensadas somente as extensões Unix pcntl e posix do Horizon, com scripts desativados. Os workers Linux e integrações reais continuam fora desta rodada.
+
+### Evidências históricas
+
+A rodada anterior informada registrou 112 testes, 1.491 asserções e um skip em `tests/Feature/AudienceTest.php:125` por ausência de ZipArchive. A leitura XLSX ficou sem cobertura naquela execução. O Pint falhava em `app/Services/Flows/Graph.php`. A correção importou ValidationException com `use` e manteve a mesma classe. Os números nas etapas abaixo pertencem às respectivas rodadas anteriores.
+
+---
+
 ## Verificação de uma cópia limpa
 
 1. Execute a instalação e os testes do [README](README.md) com SQL Server exclusivo de desenvolvimento. Confira os códigos de saída de npm, Composer, Pint e PHPUnit.
@@ -254,7 +299,7 @@ Em ambiente isolado, habilite ext-zip, confirme a configuração de tamanho no P
 - Conferir os limites de 2 e 72 horas, resposta ambígua e reentrega. Conferir CSAT único após unificação e conservação das mensagens do protocolo.
 - Antes do uso real, confirmar com o responsável pela autorização a referência, quem pode declarar em lote e a retenção dos documentos comprobatórios. Validar separadamente o teto de 5.000 e cópias divergentes. As provas de volume usam 1.400 registros.
 
-Evidências locais da seleção de destinatários
+Evidências históricas da seleção de destinatários
 
 - SQL Server em tempdb com prefixo por teste, PHPUnit 112/112 e 1.495 asserções, memória de pico da suíte de 110 MB. Pint passou nos arquivos PHP tocados.
 - Entrada manual, CV CRM e Sienge foram exercitados até 1.400 contatos por origem. CSV chegou à aprovação, 1.400 alvos, 1.400 envios e 1.400 jobs simulados. Um job foi conferido com HTTP falso. XLSX foi validado com arquivo pequeno e bloqueio de fórmula.
