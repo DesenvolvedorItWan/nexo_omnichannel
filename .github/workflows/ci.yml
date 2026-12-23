@@ -72,6 +72,13 @@ jobs:
       - name: PHPUnit com SQL Server isolado
         run: |
           set -euo pipefail
+          if ! dpkg -s msodbcsql18 2>/dev/null | grep -q 'Status: install ok installed'; then
+            curl -fsSL https://packages.microsoft.com/config/ubuntu/24.04/packages-microsoft-prod.deb -o "$RUNNER_TEMP/microsoft.deb"
+            sudo dpkg --force-confold -i "$RUNNER_TEMP/microsoft.deb"
+            sudo apt-get update -qq
+            sudo ACCEPT_EULA=Y apt-get install -y msodbcsql18
+          fi
+          odbcinst -q -d -n 'ODBC Driver 18 for SQL Server'
           export MSSQL_SA_PASSWORD="Aa1!$(openssl rand -hex 24)"
           echo "::add-mask::$MSSQL_SA_PASSWORD"
           export DB_PASSWORD="$MSSQL_SA_PASSWORD"
@@ -85,6 +92,9 @@ jobs:
                     new PDO("sqlsrv:Server=127.0.0.1,1433;Database=tempdb;Encrypt=yes;TrustServerCertificate=yes;LoginTimeout=3", "sa", getenv("DB_PASSWORD"));
                     exit(0);
                 } catch (Throwable $e) {
+                    if ($i === 44) {
+                        fwrite(STDERR, str_replace(getenv("DB_PASSWORD"), "***", $e->getMessage()).PHP_EOL);
+                    }
                     sleep(2);
                 }
             }
