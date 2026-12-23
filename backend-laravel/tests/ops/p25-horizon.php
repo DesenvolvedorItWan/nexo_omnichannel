@@ -113,5 +113,5 @@ try {
         $h->stop(60);
     }
 }
-echo json_encode($report,JSON_THROW_ON_ERROR).PHP_EOL;
+echo json_encode($report, JSON_THROW_ON_ERROR).PHP_EOL;
 exit($report['status'] === 'PASS' ? 0 : 1);

@@ -2,8 +2,8 @@
 
 namespace App\Providers;
 
+use App\Services\SqlServerConnector;
 use Illuminate\Cache\RateLimiting\Limit;
-use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\QueueBusy;
@@ -21,7 +21,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind('db.connector.sqlsrv', SqlServerConnector::class);
     }
 
     /**
@@ -70,10 +70,5 @@ class AppServiceProvider extends ServiceProvider
         if (class_exists(Horizon::class)) {
             Horizon::auth(fn ($request) => (bool) $request->attributes->get('actor')?->dono);
         }
-        Event::listen(ConnectionEstablished::class, function ($event) {
-            if ($event->connection->getDriverName() === 'sqlsrv') {
-                $event->connection->statement('SET DATEFORMAT ymd');
-            }
-        });
     }
 }
