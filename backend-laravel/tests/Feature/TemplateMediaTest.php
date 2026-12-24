@@ -8,6 +8,7 @@ use App\Services\MetaGraph;
 use App\Services\Nexo;
 use App\Services\TemplateMedia;
 use App\Services\TemplateRules;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -57,6 +58,8 @@ final class TemplateMediaTest extends TestCase
         $headers = ['Origin' => rtrim(config('app.url'), '/')];
         $payload = ['unit' => 'alpha', 'kind' => 'IMAGE', 'token' => $token];
         $this->postJson($url, $payload, $headers)->assertOk()->assertJsonPath('image', 'data:image/png;base64,'.self::PNG);
+        $binary = $this->postJson($url, $payload, $headers + ['Accept' => 'image/png, image/jpeg, application/json'])->assertOk()->assertHeader('Content-Type', 'image/png')->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertSame(base64_decode(self::PNG), $binary->streamedContent());
         $this->withSession(['nexo_unit' => 'beta']);
         $this->postJson($url, $payload, $headers)->assertStatus(409);
         $payload['unit'] = 'beta';
@@ -105,6 +108,7 @@ final class TemplateMediaTest extends TestCase
 
     public function test_submit_sample_sync_and_rejection(): void
     {
+        config(['nexo.template_admin' => true]);
         $submitted = false;
         Http::fake(function ($r) use (&$submitted) {
             if (str_contains($r->url(), '/phone_numbers')) {
@@ -160,7 +164,7 @@ final class TemplateMediaTest extends TestCase
 
     public function test_remote_header_formats_and_campaign_guard(): void
     {
-        Http::fake(['*' => Http::response(['data' => array_map(fn ($f) => $this->remote($f), ['IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO'])])]);
+        Http::fake(['*' => Http::response(['data' => array_map(fn ($f, $id) => ['id' => (string) $id, 'name' => 'convite_'.strtolower($f)] + $this->remote($f), ['IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO'], range(1, 4))])]);
         $models = (new MetaGraph('fake'))->templates('111');
         $this->assertSame([true, true, true, false], array_column($models, 'simple'));
         $id = $this->upload('guia.pdf', self::PDF, 'DOCUMENT')->assertOk()->json('token');
@@ -187,11 +191,27 @@ final class TemplateMediaTest extends TestCase
         $file = file_get_contents(__DIR__.'/../Fixtures/hsm.mp4');
         $res = $this->upload('video.mp4', $file, 'VIDEO');
         if (! (new ExecutableFinder)->find('ffprobe')) {
-            $res->assertUnprocessable();
+            $res->assertUnprocessable()->assertSee('ffprobe');
 
             return;
         }
         $res->assertOk()->assertJsonPath('kind', 'VIDEO');
+        Http::assertNothingSent();
+    }
+
+    public function test_legacy_draft_without_hsm_cannot_schedule(): void
+    {
+        Http::fake();
+        config(['nexo.dispatch' => true, 'nexo.campaigns' => true]);
+        $this->n->add('wa_setores', ['id' => 's', 'nome' => 'Comercial']);
+        $this->n->add('contacts', ['id' => 'c', 'phone' => '12025550123', 'setor_id' => 's', 'name' => 'Teste']);
+        $call = fn ($data) => $this->postJson('/api/admin/company/campaigns', $data + ['unit' => 'alpha', 'service' => 's']);
+        $id = $call(['action' => 'createCampaign', 'name' => 'Teste'])->assertOk()->json('id');
+        $call(['action' => 'consent', 'contact' => 'c', 'phone' => '12025550123', 'allowed' => true, 'source' => 'teste'])->assertOk();
+        $batch = $call(['action' => 'save', 'campaign' => $id, 'title' => 'Legado', 'body' => 'Texto', 'ids' => ['c'], 'number' => 'line', 'duplicate' => 'skip', 'skipOpen' => false, 'date' => now()->addDay()->toISOString()])->assertOk()->json('id');
+        $call(['action' => 'approve', 'id' => $batch, 'revision' => 1, 'confirm' => true, 'confirmCopies' => 1])->assertUnprocessable()->assertSee('HSM');
+        $this->assertSame('rascunho', $this->n->table('marketing_batches')->where('id', $batch)->value('state'));
+        $this->assertSame(0, $this->n->table('painel_envios')->count());
         Http::assertNothingSent();
     }
 
@@ -232,5 +252,50 @@ final class TemplateMediaTest extends TestCase
         Http::fake();
         $this->post(self::URL.'/media', ['unit' => 'alpha', 'kind' => 'IMAGE', 'file' => UploadedFile::fake()->createWithContent('foto.png', base64_decode(self::PNG))], ['Accept' => 'application/json', 'Content-Type' => 'multipart/form-data', 'Origin' => 'https://untrusted.example'])->assertForbidden();
         Http::assertNothingSent();
+    }
+
+    public function test_submission_timeout_is_not_replayed_and_sync_deduplicates(): void
+    {
+        $base = ['unit' => 'alpha', 'number' => 'line'];
+        $calls = 0;
+        Http::fake(function ($request) use (&$calls) {
+            if (str_contains($request->url(), '/phone_numbers')) {
+                return Http::response(['data' => [['id' => '222']]]);
+            }
+            if ($request->method() === 'POST') {
+                $calls++;
+                throw new ConnectionException('timeout');
+            }
+            $model = $this->remote();
+            $model['components'] = [['type' => 'BODY', 'text' => 'Olá {{1}}!']];
+
+            return Http::response(['data' => $calls ? [$model, $model] : []]);
+        });
+        config(['nexo.template_admin' => false]);
+        $this->postJson(self::URL, $base + ['action' => 'sync'])->assertForbidden();
+        Http::assertNothingSent();
+        config(['nexo.template_admin' => true]);
+        $draft = $this->postJson(self::URL, $base + ['action' => 'create', 'name' => 'convite', 'category' => 'MARKETING', 'body' => 'Olá {{1}}!', 'examples' => ['Ana']])->assertOk()->json('drafts.0');
+        $submit = $base + ['action' => 'submit', 'confirm' => true, 'id' => $draft['id'], 'revision' => 1];
+        $this->postJson(self::URL, $submit)->assertStatus(502);
+        $this->assertSame('CHECK', $this->n->table('itwan_meta_drafts')->value('state'));
+        $this->postJson(self::URL, $submit)->assertConflict();
+        $this->postJson(self::URL, $base + ['action' => 'sync'])->assertOk()->assertJsonPath('drafts.0.status', 'APPROVED');
+        $this->assertCount(1, json_decode($this->n->table('itwan_meta_catalog')->value('models'), true));
+        $this->assertSame(1, $calls);
+    }
+
+    public function test_sync_does_not_replace_snapshot_on_error(): void
+    {
+        config(['nexo.template_admin' => true]);
+        $this->n->add('itwan_meta_catalog', ['number' => 'line', 'models' => '[]', 'synced' => 'baseline']);
+        $m = $this->remote();
+        Http::fakeSequence()->push(['error' => ['code' => 190]], 401)->push([], 503)
+            ->push(['data' => [['id' => '222']]])->push(['data' => [$m, array_replace($m, ['status' => 'REJECTED'])]]);
+        foreach (range(1, 3) as $i) {
+            $this->postJson(self::URL, ['unit' => 'alpha', 'action' => 'sync', 'number' => 'line'])->assertStatus(502);
+            $this->assertSame('baseline', $this->n->table('itwan_meta_catalog')->value('synced'));
+        }
+        Http::assertSentCount(4);
     }
 }

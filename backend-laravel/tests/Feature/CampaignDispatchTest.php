@@ -3,11 +3,13 @@
 namespace Tests\Feature;
 
 use App\Jobs\SendCampaign;
+use App\Services\CampaignAudience;
 use App\Services\CampaignDispatch;
 use App\Services\Channels\ClaimResult;
 use App\Services\Channels\Delivery;
 use App\Services\Nexo;
 use Illuminate\Bus\UniqueLock;
+use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -164,6 +166,47 @@ final class CampaignDispatchTest extends TestCase
         $migration->up();
         $this->assertNull($this->row()->value('queue_token'));
         $this->assertSame(0, CampaignDispatch::pump());
+        Http::assertNothingSent();
+    }
+
+    public function test_repair_pages_and_bad_lease(): void
+    {
+        $rows = [];
+        for ($i = 2; $i <= 211; $i++) {
+            $rows[] = ['id' => 'hsm_'.$i, 'lote' => 'batch', 'contato' => 'c', 'numero' => 'line', 'setor' => 's', 'data' => '2020-01-01', 'status' => 'enfileirado', 'lease_until' => now()->timestamp - 1];
+        }
+        CampaignAudience::bulk($this->n, 'painel_envios', $rows);
+        $this->row()->update(['lease_until' => now()->timestamp + 999999]);
+        $this->assertSame(211, CampaignDispatch::reconcile());
+        $this->assertSame(0, CampaignDispatch::reconcile());
+        $this->assertSame(211, $this->n->table('painel_envios')->where('status', 'agendado')->whereNull('lease_until')->count());
+        Http::assertNothingSent();
+    }
+
+    public function test_dispatch_exception_releases_token(): void
+    {
+
+        $mock = \Mockery::mock(Dispatcher::class);
+        $mock->shouldReceive('dispatch')->once()->andThrow(new RuntimeException('broker'));
+        app()->instance(Dispatcher::class, $mock);
+        $this->assertSame(0, CampaignDispatch::pump());
+        $this->assertSame('agendado', $this->row()->value('status'));
+        $this->assertNull($this->row()->value('queue_token'));
+        $this->assertNull($this->row()->value('lease_until'));
+        Http::assertNothingSent();
+    }
+
+    public function test_pause_cancel_and_missing_model(): void
+    {
+        $batch = $this->n->table('marketing_batches');
+        $job = new SendCampaign('uni', 'hsm_1');
+        $this->assertSame(1, $job->tries);
+        foreach (['pausada' => 'agendado', 'agendada' => 'bloqueado', 'cancelada' => 'cancelado'] as $state => $expected) {
+            $batch->update(['state' => $state, 'draft' => '{"native":true,"number":"line"}']);
+            $this->row()->update(['status' => 'agendado']);
+            $job->handle();
+            $this->assertSame($expected, $this->row()->value('status'));
+        }
         Http::assertNothingSent();
     }
 }

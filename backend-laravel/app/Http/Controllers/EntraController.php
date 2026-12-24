@@ -16,7 +16,7 @@ final class EntraController
     {
         $url = config('app.url');
 
-        return Str::isUuid((string) config('services.entra.tenant'))
+        return config('nexo.entra_enabled') && Str::isUuid((string) config('services.entra.tenant'))
             && Str::isUuid((string) config('services.entra.client'))
             && filled(config('services.entra.secret'))
             && filter_var($url, FILTER_VALIDATE_URL)

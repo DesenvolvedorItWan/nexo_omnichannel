@@ -5,7 +5,7 @@ for(const [width,height] of [[1024,768],[1440,900],[1920,1080]]){
   test.setTimeout(85000)
   await page.setViewportSize({width,height})
   const errors=[],updates=[]
-  const lists={contactClasses:['Lead','Cliente'],categories:['Comercial'],classes:['Solicitação']}
+  const lists={days:[1,2,3,4,5],start:'08:00',end:'18:00',projects:[],globals:[],replies:[],contactClasses:['Lead','Cliente'],categories:['Comercial'],classes:['Solicitação']}
   let session=false
   page.on('pageerror',e=>errors.push(e.message))
   await page.route('**/*',route=>{
@@ -15,15 +15,22 @@ for(const [width,height] of [[1024,768],[1440,900],[1920,1080]]){
    switch(u.pathname){
     case '/api/auth/status':return send({authenticated:session,microsoft:false,user:session?{id:'owner',name:'Administrador',dono:true}:null})
     case '/itwan.svg':return route.fulfill({path:'backend-laravel/public/itwan.svg',contentType:'image/svg+xml'})
-    case '/api/rede':return send({dono:true,empresas:[{nome:'Conta de teste',unidades:[{id:'u'}]}],unidadeAtual:{id:'u'},empresaAtual:{nome:'Conta de teste'}})
+    case '/api/rede':return send({dono:true,empresas:[{id:'c',nome:'Conta de teste',unidades:[{id:'u',status:'ativa'}]}],unidadeAtual:{id:'u'},empresaAtual:{nome:'Conta de teste'}})
     case '/api/admin/agents':return send({agents:[],supervisors:[],accounts:[],contacts:[],profiles:[],pauseTypes:[],shifts:[],services:[{id:'s',nome:'Comercial'}],timezone:'America/Belem',unit:'u'})
     case '/api/admin/agents/services':return send({unit:'u',groups:[],rows:[{id:'s',nome:'Comercial',ordem:1}],channels:[],members:[],bots:[],distribution:{ligada:true},closing:{ligada:false}})
     case '/api/admin/agents/archive':return send({rows:[],classes:[],paging:{total:0}})
+    case '/api/admin/company/estate':return send({unit:'u',projects:[],properties:[],clients:[]})
+    case '/api/admin/company/insights':return send({unit:'u',rows:[],timezone:'America/Belem'})
+    case '/api/admin/company/campaigns':return send({unit:'u',service:'s',services:[],numbers:[],people:[],projects:[],shifts:[],campaigns:[],batches:[]})
+    case '/api/admin/company/meta':return send({numbers:[],drafts:[]})
+    case '/api/admin/operations':return send({queues:[],driver:'redis'})
+    case '/api/admin/leal/flow':return send({services:[],bot:{},variable:'DIALOGFLOW_CREDENTIALS',ready:false})
+    case '/api/admin/flows':return send({flows:[],registry:{},services:[],globals:[],agents:[],shifts:[]})
     case '/api/admin/leal':
       if(route.request().method()==='POST'){const body=route.request().postDataJSON();updates.push(body);Object.assign(lists,body)}
       return send(lists)
     case '/api/admin/company/business':return send({unit:'u',account:{phones:[]},lines:[],missing:[],sources:[],usage:[]})
-    case '/api/admin/company':return send({unit:{id:'u'},company:{nome:'Conta de teste'},channels:[{type:'whatsapp',id:'w',name:'Comercial',active:true,enabled:true,connected:false,service:'s'}],destinations:[{id:'s',nome:'Comercial'}],flows:[]})
+    case '/api/admin/company':return send({unit:{id:'u'},company:{id:'c',nome:'Conta de teste'},channels:[{type:'whatsapp',id:'w',name:'Comercial',active:true,enabled:true,connected:false,service:'s'}],destinations:[{id:'s',nome:'Comercial'}],flows:[]})
     default:return u.pathname.startsWith('/api/')?send({enabled:false}):route.continue()
    }
   })
@@ -57,6 +64,7 @@ for(const [width,height] of [[1024,768],[1440,900],[1920,1080]]){
   const password=page.locator('#login-password')
   await password.pressSequentially('abc123')
   await expect(page.locator('.glass-password button')).toHaveCount(1)
+  await page.locator('.glass-password').screenshot({path:info.outputPath('senha.png')})
   await button('Mostrar senha').click()
   await expect(password).toHaveAttribute('type','text')
   await button('Ocultar senha').click()
@@ -138,6 +146,39 @@ for(const [width,height] of [[1024,768],[1440,900],[1920,1080]]){
   await expect(button('Autorizar no Meta Business')).toBeFocused()
   await expect(button('Autorizar no Meta Business')).toBeInViewport({ratio:1})
   await screen('credenciais')
+  const rail=page.getByRole('navigation',{name:'Áreas'})
+  for(const [group,links] of [
+   ['', ['Monitoramento','Indicadores e satisfação']],
+   ['Marketing',['Campanhas','Disparos agendados','Templates HSM']],
+   ['Imobiliário',['Ficha do cliente','Empreendimentos','Unidades imobiliárias']],
+   ['Automação',['Fluxos','Mensagens pré-definidas','Triagem anterior','Dialogflow ES']],
+   ['Administração',['Empresas','Integrações','Meta Business','Filas e infraestrutura']]
+  ]){
+   if(group){
+    await rail.getByRole('button',{name:group,exact:true}).click()
+    await expect(rail.getByRole('button',{name:links.at(-1),exact:true})).toBeInViewport({ratio:1})
+   }
+   for(const name of links){
+    const item=rail.getByRole('button',{name,exact:true})
+    await item.click()
+    await expect(item).toHaveAttribute('aria-current','page')
+    await expect(page.locator('.main-area').locator('h1,h2,.fx-screen>header').first()).toBeVisible()
+    await expect(page.locator('.main-area [role=alert]')).toHaveCount(0)
+    await screen(name)
+    if(name==='Triagem anterior'){
+     for(const caption of ['Mensagens','Empreendimentos e variáveis','Testar triagem']){
+      await button(caption).click()
+      await expect(page.locator('.lm-settings form')).toBeVisible()
+      await screen(caption)
+     }
+    }
+   }
+  }
+  await page.keyboard.press('Control+k')
+  await search.fill('historico')
+  await search.press('Enter')
+  await expect(rail.getByRole('button',{name:'Atendimentos',exact:true})).toBeFocused()
+  await expect(button('Encerrados')).toBeVisible()
   expect(errors).toEqual([])
  })
 }

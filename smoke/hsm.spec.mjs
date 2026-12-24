@@ -80,6 +80,10 @@ test('Campanha · só aprovados, mídia e invalidação ao voltar à janela',asy
  await page.getByLabel('WhatsApp oficial',{exact:false}).selectOption('line')
  const models=page.getByLabel('Modelo de marketing')
  await expect(models.locator('option')).toHaveCount(2)
+ await expect(models.locator('option[value=""]')).toBeDisabled()
+ await expect(models).not.toContainText('Texto de rascunho')
+ await expect(page.locator('.cm-editor textarea[readonly]').first()).toBeVisible()
+ await expect(button('Salvar e revisar rascunho')).toBeDisabled()
  await models.selectOption('convite')
  await page.getByPlaceholder('Texto para todos').fill('Clara')
  await expect(view).toContainText('Olá, Clara!')
@@ -110,7 +114,7 @@ test('Campanha · só aprovados, mídia e invalidação ao voltar à janela',asy
  line.rejected=['convite']
  await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
  await expect(models).toBeDisabled()
- await expect(page.getByText(/Modelo rejeitado pela Meta/)).toBeVisible()
+ await expect(page.getByRole('alert').filter({hasText:/Modelo rejeitado pela Meta.*Selecione outro HSM aprovado/})).toBeVisible()
  await expect(button('Aprovar e agendar')).toHaveCount(0)
  expect(errors).toEqual([])
 })
@@ -131,7 +135,7 @@ test('Revisão bloqueia aprovação após rejeição mesmo com público e data e
  await page.evaluate(()=>window.dispatchEvent(new Event('focus')))
  await expect(button('Confirmar envio')).toBeDisabled()
  await expect(button('Aprovar e agendar')).toBeDisabled()
- await expect(page.getByText(/Modelo rejeitado pela Meta/)).toBeVisible()
+ await expect(page.getByRole('alert').filter({hasText:/Modelo rejeitado pela Meta.*Revise o disparo antes de agendar/})).toBeVisible()
  expect(errors).toEqual([])
 })
 

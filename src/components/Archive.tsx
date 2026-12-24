@@ -77,7 +77,7 @@ export function Archive({page,company}:{page:string,company:string}){
   }catch(e){warn((e as Error).message)}finally{lock(false)}
  }
  return <div className="it-desk"><section>
- <DeskHeading icon={people?Users:MessagesSquare} title={title} hint={company}>
+ <DeskHeading icon={people?Users:MessagesSquare} title={title} hint={selected?company:''}>
  {selected?<button onClick={()=>{select(undefined);warn('')}}>Voltar à lista</button>:<>
  {people&&<button className="primary" onClick={()=>select({})}><Plus size={15}/>Novo contato</button>}
  <IconAction icon={Download} label="Exportar lista" disabled={busy||!matches.length} onClick={exportList}/></>}

@@ -5,7 +5,7 @@ import './whatsapp-preview.css'
 export type Sample={token:string;file:File}
 type Message={header?:string;media?:string;body:string;examples?:string[];buttons:string[];footer?:string}
 type Props={model:Message;sender?:string;sample?:Sample;unit:string;admin?:boolean}
-type Asset={token:string;filename?:string;image?:string;failed?:boolean}
+type Asset={token:string;unit:string;filename?:string;image?:string;failed?:boolean}
 
 export function WhatsAppPreview({model,sender,sample,unit,admin=true}:Props){
  const {header:kind,media:token}=model
@@ -15,21 +15,31 @@ export function WhatsAppPreview({model,sender,sample,unit,admin=true}:Props){
   if(!token?.startsWith('tm_')||!kind||kind==='NONE')return
   if(sample?.token===token){
    const image=kind==='IMAGE'?URL.createObjectURL(sample.file):undefined
-   set({token,image,filename:sample.file.name})
+   set({token,unit,image,filename:sample.file.name})
    return ()=>{if(image)URL.revokeObjectURL(image)}
   }
   if(!admin)return
   const controller=new AbortController()
-  fetch('/api/admin/company/meta/media/preview',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({unit,token,kind})})
+  let url:string|undefined
+  fetch('/api/admin/company/meta/media/preview',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json',Accept:kind==='IMAGE'?'image/png, image/jpeg, application/json':'application/json'},body:JSON.stringify({unit,token,kind})})
    .then(async r=>{
     if(!r.ok)throw Error()
-    const {filename,image}=await r.json()
-    if(!filename||kind==='IMAGE'&&!/^data:image\/(jpeg|png);base64,/.test(image))throw Error()
-    if(!controller.signal.aborted)set({token,filename,image})
-   }).catch(()=>{if(!controller.signal.aborted)set({token,failed:true})})
-  return ()=>controller.abort()
+    if(kind==='IMAGE'){
+     if(!['image/jpeg','image/png'].includes(r.headers.get('Content-Type')||'')||Number(r.headers.get('Content-Length'))>5000000)throw Error()
+     const blob=await r.blob()
+     if(!blob.size||blob.size>5000000)throw Error()
+     if(controller.signal.aborted)return
+     url=URL.createObjectURL(blob)
+     set({token,unit,image:url})
+    }else{
+     const {filename}=await r.json()
+     if(!filename)throw Error()
+     if(!controller.signal.aborted)set({token,unit,filename})
+    }
+   }).catch(()=>{if(!controller.signal.aborted)set({token,unit,failed:true})})
+  return ()=>{controller.abort();if(url)URL.revokeObjectURL(url)}
  },[token,kind,sample,unit,admin])
- const asset=saved?.token===token?saved:undefined
+ const asset=saved?.unit===unit&&saved.token===token?saved:undefined
  const text=model.body.replace(/\{\{(\d+)\}\}/g,(key,i)=>model.examples?.[Number(i)-1]||key)
  const title=sender||'Conta comercial'
  return <aside className="wa-sim" aria-label="Pré-visualização do WhatsApp">

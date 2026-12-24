@@ -3,6 +3,7 @@
 namespace App\Services\Flows;
 
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 final class Graph
 {
@@ -99,7 +100,7 @@ final class Graph
                 foreach ($validator->errors()->messages() as $field => $messages) {
                     $errors[$field] = array_map(fn ($message) => "Nó {$id}: {$message}", $messages);
                 }
-                throw \Illuminate\Validation\ValidationException::withMessages($errors);
+                throw ValidationException::withMessages($errors);
             }
             foreach ([$cfg['variable'] ?? null, $cfg['resultVar'] ?? null, ...array_column($cfg['assignments'] ?? [], 'variable')] as $name) {
                 abort_if(in_array($name, ['_page', '_deadline', '_choices', '_upload'], true), 422, 'Variável interna reservada.');

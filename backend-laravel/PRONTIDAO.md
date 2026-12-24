@@ -1,5 +1,50 @@
 # NEXO | Parecer de prontidão
 
+## Resultado da validação atual — 23/12/2026
+
+Base `c7da998`, com as alterações locais. Data do laboratório Windows. A validação é local, com SQL Server em `tempdb`, dados de teste e disparos desativados.
+
+### Evidência atual
+
+| Diretório | Comando | Resultado |
+|---|---|---|
+| Raiz | `npm run typecheck` | Passou |
+| Raiz | `npm run build` | Passou |
+| Raiz | `npm run smoke` | Playwright 10/10 |
+| backend-laravel | `php vendor/bin/phpunit --display-skipped` | 112 testes, 1.495 asserções, nenhum skip |
+| backend-laravel | `php vendor/bin/pint --test` | Passou no backend completo |
+| backend-laravel | `composer validate --strict` | Passou |
+| backend-laravel | `composer audit` | Nenhum aviso após atualizar OpenSpout de 4.33.0 para 5.16.2 ([GHSA-84qc-g7hh-cwgg](https://github.com/openspout/openspout/security/advisories/GHSA-84qc-g7hh-cwgg)) |
+| Raiz | `npm audit` | 0 vulnerabilidades |
+| Raiz | `git -c core.safecrlf=false diff --check` | Passou |
+
+O editor exige HSM de marketing aprovado e sincronizado na linha para salvar e revisar. A mensagem é somente leitura. Rascunhos antigos de texto livre exigem seleção de HSM para novo salvamento. O teste de campanha em `smoke/hsm.spec.mjs` verifica o bloqueio inicial e a prévia após selecionar o modelo.
+
+### Ambiente e bloqueios
+
+Nenhum dos nove gates ficou bloqueado. O perfil local de PHP 8.4.28 já continha `extension=zip`. Para reproduzir no PowerShell deste laboratório, em `backend-laravel`, com SQL Server local de teste e autenticação integrada:
+
+```powershell
+$env:PHPRC = Join-Path $env:LOCALAPPDATA 'ITWAN/Nexo/php84'
+$env:Path = "$env:TEMP/nexo-hsm-tools/node_modules/@ffprobe-installer/win32-x64;$env:LOCALAPPDATA/Microsoft/WinGet/Packages/PHP.PHP.8.4_Microsoft.Winget.Source_8wekyb3d8bbwe;$env:Path"
+$env:DB_USERNAME = 'null'
+$env:DB_PORT = 'null'
+$env:DB_HOST = 'localhost'
+$env:DB_TRUST_SERVER_CERTIFICATE = 'true'
+$env:NEXO_ALLOW_DISPATCH = 'false'
+$env:NEXO_ALLOW_CAMPAIGNS = 'false'
+php --ri zip
+php vendor/bin/phpunit --display-skipped
+```
+
+Houve timeouts temporários no Packagist. A resolução usou metadados locais, o pacote foi baixado e a auditoria final foi online. Na instalação Windows foram dispensadas somente as extensões Unix pcntl e posix do Horizon, com scripts desativados. Os workers Linux e integrações reais continuam fora desta rodada.
+
+### Evidências históricas
+
+A rodada anterior informada registrou 112 testes, 1.491 asserções e um skip em `tests/Feature/AudienceTest.php:125` por ausência de ZipArchive. A leitura XLSX ficou sem cobertura naquela execução. O Pint falhava em `app/Services/Flows/Graph.php`. A correção importou ValidationException com `use` e manteve a mesma classe. Os números nas etapas abaixo pertencem às respectivas rodadas anteriores.
+
+---
+
 20/12/2026, relógio local do laboratório. Revisão base c34a101 com alterações locais anteriores e desta etapa. Escopo de MMI e Leal Moreira.
 
 **NO-GO para produção controlada e uso de dados reais. GO restrito ao laboratório com dados sintéticos.** A validação integrada precisa de infraestrutura de homologação, contas de teste autorizadas e aceite dos responsáveis. Não houve disparo externo, rotação de credenciais reais ou alteração da infraestrutura de produção. Não há aprovação registrada. Ver [matriz, ativação gradual e rollback](../HOMOLOGACAO.md).
@@ -14,7 +59,7 @@
 | Alta | Leituras concorrentes causaram erro de painel e deadlocks SQLSTATE 40001. O painel reconfirma o protocolo. Inbox usa trava transacional por evento e trava de contato antes de abrir protocolo. Calendário e serviço são reutilizados por requisição na mesa. | Duas rodadas finais sem falha. Repetir sob carga prolongada com a configuração de isolamento alvo. Laboratório usa READ_COMMITTED_SNAPSHOT. Não aplicar alteração de isolamento no servidor real sem análise do DBA. |
 | Alta | Sem Redis acessível. Sem teste conjunto SQL, Redis e consumidores. | Bloquear produção. Repetir teste com AOF, Horizon e workers reais. Isolar filas restauradas até conciliação. Confirmar restauração das chaves e dos anexos no ambiente de contingência. |
 | Alta | Possibilidade de IDs externos, mensagens de exceção e parâmetros sensíveis nos logs. Reduzidos campos de entrega, relatórios de exceções em produção e formato de acesso Apache da imagem. Respostas 5xx genéricas. | Antes de inserir dados reais verificar erros do Apache, proxy, APM, Horizon e failed_jobs com marcadores fictícios. Restringir acesso e retenção. Sem certificação de ausência total de dados sensíveis. |
-| Alta | Uploads têm lista de formatos, finfo, limites, vínculo e entrega assinada. Imagem de até 5 MB e 24 MP, entrada Webchat até 3 MB. | Sem comprovação de antivírus ativo. Bloquear anexos não confiáveis no piloto até disponibilizar quarentena e varredura ou aceite formal da mitigação em [Mídias](MIDIAS.md). Links assinados são credenciais temporárias. Não registrar a URL. |
+| Alta | Uploads têm lista de formatos, finfo, limites, vínculo e entrega assinada. Imagem de até 5 MB e 24 MP, entrada Webchat até 3 MB. | A [política de uploads](SEGURANCA-OPERACIONAL.md) exige scanner em produção e rejeita arquivos em caso de indisponibilidade. Homologação com antivírus ativo ainda pendente. Links assinados são credenciais temporárias. Não registrar a URL. |
 
 ### Webhooks, limites e credenciais
 
@@ -243,10 +288,20 @@ A consulta externa usa as páginas de 50 registros de SourcesController, credenc
 
 A unificação administrativa exige telefone, serviço e linha idênticos. O vínculo cliente_id retira o duplicado do público sem apagar as mensagens ou mudar os protocolos históricos. As consultas de atendimento aberto consideram os vínculos. CSAT é contado por protocolo. A migração 000018 adiciona o histórico de importações, o vínculo da decisão de marketing e os valores individuais. Antes de reverter, pause as campanhas e preserve o backup conjunto com a chave de criptografia. O rollback da migração remove esses metadados. Não retome lotes com mapeamento sem restaurar os valores.
 
-Evidências locais da seleção de destinatários
+Evidências históricas da seleção de destinatários
 
 - SQL Server em tempdb com prefixo por teste, PHPUnit 112/112 e 1.495 asserções, memória de pico da suíte de 110 MB. Pint passou nos arquivos PHP tocados.
 - Entrada manual, CV CRM e Sienge foram exercitados até 1.400 contatos por origem. CSV chegou à aprovação, 1.400 alvos, 1.400 envios e 1.400 jobs simulados. Um job foi conferido com HTTP falso. XLSX foi validado com arquivo pequeno e bloqueio de fórmula.
 - Composer validate --strict e audit --locked passaram após atualização de league/commonmark para 2.11.1. A instalação local Windows dispensou os requisitos pcntl e posix do Horizon. Use o ambiente Linux com essas extensões para os workers.
 - Para executar localmente com o perfil PHP ITWAN/Nexo, reinicie o servidor PHP após habilitar ZIP e upload_max_filesize de 5M. Em uma atualização de ambiente, instale o lock e aplique a migração antes de abrir o agendamento.
 - Interface verificada com typecheck, build e Playwright 10/10. O fluxo de CSV valida o download, a declaração inicialmente desmarcada, a exigência de referência e a substituição de variável na prévia.
+
+## Passo 25 — Matrix → NEXO · 23/12/2026
+
+**Evidência isolada.** PHP 8.4.28 e PHPUnit 12.5.48, comando `php vendor/bin/phpunit tests/Feature/MatrixImportTest.php --colors=never` em backend-laravel. Passaram 5 testes e 82 asserções com fixture sintética e destino em memória. Três contatos em lotes de dois e um, repetição sem inserção, divergências por falta, alteração e excesso, rollback lógico e falha de lote. Conferência estática de campos, sem aplicar DDL. Nenhuma conexão a dados reais.
+
+**Homologação integrada BLOQUEADA.** Faltam exportação Matrix homologada, credenciais e banco isolados, antivírus real, janela de manutenção, backup e prova de restauração. O teste em memória não comprova execução do adaptador SQL Server. Sem autorização de produção. [Roteiro e limites](MATRIX-MIGRACAO.md) e [matriz por módulo](PARIDADE-MATRIX.md).
+
+## Integrações e HSM — 23/12/2026
+
+Rodada final isolada com PHP 8.4.28 e SQL Server local. Contratos selecionados passaram com 68 testes e 982 asserções em 41,587 s. LargePdfTest executado separadamente passou com 196 asserções, 15,562 s de gravação e leitura e pico de 60 MiB. A forte variação em relação aos 323,287 s concorrentes permanece risco de capacidade. Pint e diff --check passaram. Homologação externa e worker real pendentes. Sem autorização de produção. Consultar [matriz e comandos](INTEGRACOES-HOMOLOGACAO.md).

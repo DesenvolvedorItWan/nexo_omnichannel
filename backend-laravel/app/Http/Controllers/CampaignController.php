@@ -8,6 +8,7 @@ use App\Services\CampaignOrigin;
 use App\Services\Distribution;
 use App\Services\Marketing;
 use App\Services\Nexo;
+use App\Services\ServiceClock;
 use App\Services\TemplateRules;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -281,7 +282,12 @@ final class CampaignController
             if ($action === 'approve' && $batch->state === 'rascunho') {
                 abort_unless($admin && $r->boolean('confirm'), 403);
                 abort_unless((config('nexo.dispatch') && config('nexo.campaigns')), 409, 'Envios externos desativados neste ambiente.');
-                abort_unless(! empty($d['date']) && strtotime($d['date']) > time() && ! empty($d['number']) && ! empty($d['model']) && ($n->settings('nx_service_'.$service)['active'] ?? true), 422);
+                abort_unless(! empty($d['number']) && ! empty($d['model']), 422, 'Selecione uma linha com HSM de marketing aprovado para agendar.');
+                abort_unless(! empty($d['date']) && strtotime($d['date']) > now()->timestamp, 422, 'Escolha uma data e hora futuras.');
+                abort_unless($n->settings('nx_service_'.$service)['active'] ?? true, 422, 'Serviço inativo. Escolha um serviço ativo.');
+                abort_unless($n->table('nx_campaigns')->where('id', $d['campaign'] ?? '')->exists(), 409, 'Campanha indisponível nesta conta.');
+                // A closed but valid shift may be scheduled for later.
+                (new ServiceClock($n))->campaignOpen($d['shift'] ?? null);
                 $m->template($d);
                 $project = empty($d['project']) ? '' : (string) $n->table('estate_projects')->where('id', $d['project'])->value('name');
                 $planned = array_sum(array_column($d['targets'], 'copies'));

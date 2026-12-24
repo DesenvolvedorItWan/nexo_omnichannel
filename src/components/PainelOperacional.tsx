@@ -1,7 +1,8 @@
+import {lazy} from 'react'
 import {AgentStatus,statusName,type Presence} from './AgentStatus'
 import {prepararEmail} from '../lib/rascunhoAtendimento'
 import {AdminMenu} from './AdminHome'
-import {AgentDesk} from './AgentDesk'
+const AgentDesk=lazy(()=>import('./AgentDesk').then(m=>({default:m.AgentDesk})))
 import {Bubble,ChannelBadge,channels,inPeriod} from './ConversationUI'
 import {SlidersHorizontal,ChevronRight,NotebookPen,PanelRight,Inbox as AllChats,Undo2,Menu} from 'lucide-react'
 import {numberOf} from './Archive'
@@ -13,8 +14,8 @@ import React, {useEffect,useState,useRef} from 'react';
 import {NexoLogo} from './MarcaCorporativa';
 import {Search, LogOut, MessageCircle, Clock, Send, Paperclip, Users, History, ArrowRightLeft, Bot, Power, Tag, Hourglass, Calendar} from 'lucide-react';
 import './painel-operacional.css';
-import {Insights} from './Insights'
-import {Campaigns} from './Campaigns'
+const Insights=lazy(()=>import('./Insights').then(m=>({default:m.Insights})))
+const Campaigns=lazy(()=>import('./Campaigns').then(m=>({default:m.Campaigns})))
 import {ConversationFile} from './RealEstate'
 
 type Contato={code:string;protocolCode:string;username?:string;channel_id?:string;channel_type?:string;campaign?:string;campaign_id?:string;lastSender?:string;wa_numero_id?:string;canal?:string;transferido?:boolean;naoLidas?:number;digitando?:boolean;provedor?:string;janela?:string;linha?:string;sla?:{minutes:number;target:number;late:boolean;alert:boolean};respondeu:number;id:string;name:string;phone:string;setor_id:string;atendente_id:string;atendente_nome:string;atendente_em:string;aberto_em:string;last_message_at:string;finalizada_em:string;protocolo:string;pendente:number;categoria:string;classificacao:string;ultimo:string};

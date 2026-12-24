@@ -9,6 +9,7 @@ use App\Services\Channels\Delivery;
 use App\Services\Channels\OutboundMessage;
 use App\Services\Marketing;
 use App\Services\Nexo;
+use App\Services\ServiceClock;
 use App\Services\TemplateMedia;
 use App\Services\TemplateRules;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -82,24 +83,23 @@ final class SendCampaign implements ShouldBeUnique, ShouldQueue
 
                 return;
             }
-            if (! empty($d['shift'])) {
-                $shift = collect($n->settings('itwan_work_hours'))->firstWhere('id', $d['shift']);
-                $now = now('America/Belem');
-                if (! $shift || ! ($shift['active'] ?? true) || empty($shift['slots'])) {
-                    CampaignDispatch::state($n, $this->send, 'revisar');
+            try {
+                $model = $m->template($d, false);
+            } catch (HttpException $error) {
+                $this->blockTemplate($n, $batchId, $error);
+
+                return;
+            }
+            try {
+                if (! (new ServiceClock($n))->campaignOpen($d['shift'] ?? null)) {
+                    CampaignDispatch::state($n, $this->send, 'agendado', now()->timestamp + 60);
 
                     return;
                 }
-                if (in_array($now->toDateString(), $shift['exceptions'] ?? [])) {
-                    CampaignDispatch::state($n, $this->send, 'agendado', time() + 60);
+            } catch (HttpException) {
+                CampaignDispatch::state($n, $this->send, 'revisar');
 
-                    return;
-                }
-                if (! collect($shift['slots'])->contains(fn ($s) => in_array($now->dayOfWeek, $s['days']) && $s['start'] <= $now->format('H:i') && $now->format('H:i') < $s['end'])) {
-                    CampaignDispatch::state($n, $this->send, 'agendado', time() + 60);
-
-                    return;
-                }
+                return;
             }
             $target = $n->table('marketing_targets')->where(['batch' => $item->lote, 'contact' => $item->contato])->first();
             $p = $m->audience($item->setor, $item->contato)->get($item->contato);
@@ -109,7 +109,6 @@ final class SendCampaign implements ShouldBeUnique, ShouldQueue
                 && $n->table('wa_setores')->where('id', $item->setor)->exists();
             if ($valid) {
                 try {
-                    $model = $m->template($d, false);
                     $name = (! empty($d['updateName']) ? ($d['names'][$p['id']] ?? null) : null) ?: $p['name'];
                     $project = empty($d['project']) ? '' : $n->table('estate_projects')->where('id', $d['project'])->value('name');
                     if (array_filter($d['mapping'] ?? [])) {
@@ -120,15 +119,10 @@ final class SendCampaign implements ShouldBeUnique, ShouldQueue
                     $params = TemplateRules::personalized($d, (string) $name, (string) $project);
                     $header = $model['asset'] ? TemplateMedia::parameter($n, $model['asset'], $n->config($line)) : null;
                 } catch (HttpException $error) {
-                    $modelBlocked = true;
-                    logger()->warning('hsm.template_blocked', ['batch' => $batchId, 'status' => $error->getStatusCode()]);
-                    $valid = false;
-                }
-            }
-            if (isset($modelBlocked)) {
-                $n->table('painel_envios')->where('lote', $batchId)->whereIn('status', ['agendado', 'enfileirado'])->update(['status' => 'bloqueado', 'lease_until' => null]);
+                    $this->blockTemplate($n, $batchId, $error);
 
-                return;
+                    return;
+                }
             }
             $delivery = Delivery::scheduled($n, $item, $line, $valid);
             if (! $delivery) {
@@ -147,6 +141,12 @@ final class SendCampaign implements ShouldBeUnique, ShouldQueue
         if (! $message) {
             $this->fail(new \RuntimeException('Falha de envio de modelo registrada no NEXO.'));
         }
+    }
+
+    private function blockTemplate(Nexo $n, string $batchId, HttpException $error): void
+    {
+        logger()->warning('hsm.template_blocked', ['trace' => hash_hmac('sha256', $n->unit.':'.$batchId, (string) config('app.key')), 'status' => $error->getStatusCode()]);
+        $n->table('painel_envios')->where('lote', $batchId)->whereIn('status', ['agendado', 'enfileirado'])->update(['status' => 'bloqueado', 'lease_until' => null, 'queue_token' => null]);
     }
 
     public function failed(\Throwable $error): void

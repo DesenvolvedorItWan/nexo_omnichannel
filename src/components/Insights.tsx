@@ -46,7 +46,7 @@ export function Insights({admin=false}:{admin?:boolean}){
    <div className="it-kpis">
     {Object.entries({'Encerrados':sum('closed'),'Marcados como resolvidos':sum('resolved'),'Respostas à pesquisa':sum('answered')+' de '+sum('invited'),'Satisfação (CSAT)':percent(sum('satisfied'),sum('answered'))}).map(([title,v])=><div key={title}>{title}<strong style={{display:'block',fontSize:24,marginTop:4}}>{v}</strong></div>)}
    </div>
-   <div className="nx-hours"><strong>Resolução por serviço</strong>{rows.map(r=><label key={r.id||'history'}>{r.nome}<meter max={r.closed||1} value={r.resolved}/>{percent(r.resolved,r.closed)}</label>)}</div>
+   <div className="nx-hours"><strong>Resolução por serviço</strong>{!rows.length&&<span>Nenhum atendimento encerrado no período.</span>}{rows.map(r=><label key={r.id||'history'}>{r.nome}<meter max={r.closed||1} value={r.resolved}/>{percent(r.resolved,r.closed)}</label>)}</div>
    <div className="it-table"><table><thead><tr>{['Serviço','Encerrados','Resolvidos','1ª resposta média','Duração média','Respostas / enviadas','Notas 1 e 2','CSAT'].map(h=><th key={h}>{h}</th>)}</tr></thead>
     <tbody>{rows.map(r=><tr key={r.id||'history'}><td>{r.nome}</td><td>{r.closed}</td><td>{r.resolved}</td><td>{time(r.first)}</td><td>{time(r.duration)}</td><td>{r.answered} / {r.invited}</td><td>{r.low}</td><td><b>{percent(r.satisfied,r.answered)}</b></td></tr>)}</tbody></table>
    </div>

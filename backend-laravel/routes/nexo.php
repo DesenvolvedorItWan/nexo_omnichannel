@@ -34,7 +34,7 @@ Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, Sta
         Route::post('login', [NexoAuth::class, 'login'])->middleware('throttle:login-pair');
         Route::post('logout', [NexoAuth::class, 'logout']);
     });
-    Route::middleware(NexoSession::class.':staff')->group(function () {
+    Route::middleware([NexoSession::class.':staff', 'throttle:panel'])->group(function () {
         Route::match(['get', 'post'], 'conversas/views', [DeskController::class, 'views']);
         Route::get('conversas/indicadores', InsightsController::class);
         Route::match(['get', 'post'], 'conversas/campanhas', CampaignController::class);
@@ -62,7 +62,7 @@ Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, Sta
             return ['ok' => true];
         });
     });
-    Route::middleware(NexoSession::class.':admin')->group(function () {
+    Route::middleware([NexoSession::class.':admin', 'throttle:panel'])->group(function () {
         Route::get('admin/leal/flow', [Dialogflow::class, 'settings']);
         Route::post('admin/leal/dialogflow', [Dialogflow::class, 'settings']);
         Route::post('admin/leal/test', function (Request $r) {
@@ -101,8 +101,8 @@ Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, Sta
         Route::patch('conversas/{section}', [TeamController::class, 'update'])->whereIn('section', ['distribuicao', 'encerramento']);
         Route::post('admin/company/services', [TeamController::class, 'update'])->defaults('section', 'defaults');
     });
-    Route::get('admin/agents/archive/{id?}', [DeskController::class, 'archive'])->middleware(NexoSession::class.':admin');
-    Route::middleware(NexoSession::class.':admin')->prefix('admin/company')->group(function () {
+    Route::get('admin/agents/archive/{id?}', [DeskController::class, 'archive'])->middleware([NexoSession::class.':admin', 'throttle:panel']);
+    Route::middleware([NexoSession::class.':admin', 'throttle:panel'])->prefix('admin/company')->group(function () {
         Route::get('/', [MetaBusinessController::class, 'company']);
         Route::post('preview', [SourcesController::class, 'preview'])->middleware('throttle:30,1');
         Route::post('import', [SourcesController::class, 'import']);

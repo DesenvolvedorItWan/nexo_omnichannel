@@ -2,8 +2,8 @@
 
 namespace App\Providers;
 
+use App\Services\SqlServerConnector;
 use Illuminate\Cache\RateLimiting\Limit;
-use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Queue\Events\JobProcessed;
 use Illuminate\Queue\Events\QueueBusy;
@@ -21,7 +21,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->bind('db.connector.sqlsrv', SqlServerConnector::class);
     }
 
     /**
@@ -33,6 +33,16 @@ class AppServiceProvider extends ServiceProvider
             config(['session.secure' => true, 'session.http_only' => true, 'session.same_site' => 'lax', 'session.domain' => null, 'session.encrypt' => true]);
         }
         $limit = static fn (string $name, string $key) => Limit::perMinute(max(1, (int) config('nexo.limits.'.$name)))->by($name.':'.hash('sha256', $key));
+        RateLimiter::for('panel', static function ($r) use ($limit) {
+            $user = $r->session()->get('nexo_user');
+            $key = $user ? 'actor:'.$user : 'ip:'.$r->ip();
+            $limits = [$limit($r->isMethodSafe() ? 'panel_read' : 'panel_write', $key)];
+            if (! $r->isMethodSafe() && ($r->is('api/admin/flows/asset', 'api/admin/flows/header', 'api/admin/company/meta/media') || $r->hasFile('sheet') || $r->has('dataUrl'))) {
+                $limits[] = $limit('panel_upload', $key);
+            }
+
+            return $limits;
+        });
         RateLimiter::for('wa-hook', fn ($r) => [
             $limit('hook_ip', $r->ip()),
             $limit('hook_invalid', $r->ip())->after(fn ($response) => in_array($response->getStatusCode(), [400, 403, 404, 422], true)),
@@ -60,10 +70,5 @@ class AppServiceProvider extends ServiceProvider
         if (class_exists(Horizon::class)) {
             Horizon::auth(fn ($request) => (bool) $request->attributes->get('actor')?->dono);
         }
-        Event::listen(ConnectionEstablished::class, function ($event) {
-            if ($event->connection->getDriverName() === 'sqlsrv') {
-                $event->connection->statement('SET DATEFORMAT ymd');
-            }
-        });
     }
 }

@@ -148,6 +148,17 @@ final class ServiceClock
         return $this->calendar[$key] = array_values(array_filter($rows, fn ($r) => $r[1] > $r[0]));
     }
 
+    public function campaignOpen(?string $shift): bool
+    {
+        if ($shift === null || $shift === '') {
+            return true;
+        }
+        $group = $this->groups[$shift] ?? null;
+        abort_unless($group && ($group['active'] ?? true) && ! empty($group['slots']), 422, 'Grupo de horário indisponível.');
+
+        return $this->working($shift);
+    }
+
     public function working(?string $shift = null, ?\DateTimeInterface $instant = null): bool
     {
         $at = $instant ? CarbonImmutable::instance($instant)->setTimezone($this->zone) : CarbonImmutable::now($this->zone);

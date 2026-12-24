@@ -9,7 +9,9 @@ use App\Services\Flows\FlowConnections;
 use App\Services\Flows\FlowData;
 use App\Services\Flows\FlowStore;
 use App\Services\Flows\Graph;
+use App\Services\Media;
 use App\Services\Nexo;
+use App\Services\UploadScanner;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -58,6 +60,8 @@ final class FlowController
         $raw = base64_decode($d['file'], true);
         abort_unless($raw, 422);
         $meta = FlowData::asset($n, $raw, $r->boolean('image'));
+        Media::signature($meta['mime'], $raw);
+        app(UploadScanner::class)->bytes($raw);
         $key = hash('sha256', $raw);
         abort_unless(Storage::disk('local')->put(Advanced::path($n, $key), Crypt::encryptString($raw)), 500);
 
@@ -81,6 +85,8 @@ final class FlowController
         abort_unless($raw && strlen($raw) <= 1048576, 422, 'Envie uma imagem de até 1 MB.');
         $size = @getimagesizefromstring($raw);
         abort_unless($size && $size[0] * $size[1] <= 24000000 && in_array($size['mime'], ['image/png', 'image/jpeg'], true) && $size['mime'] === (new \finfo(FILEINFO_MIME_TYPE))->buffer($raw), 422, 'Imagem inválida.');
+        Media::signature($size['mime'], $raw);
+        app(UploadScanner::class)->bytes($raw);
         $hash = hash('sha256', $raw);
         abort_unless(Storage::disk('local')->put('flows/'.hash('sha256', $n->unit).'/'.$hash, Crypt::encryptString($raw)), 500);
 

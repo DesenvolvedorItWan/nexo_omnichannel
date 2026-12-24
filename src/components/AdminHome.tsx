@@ -3,10 +3,10 @@ import {ChartColumn,MessagesSquare,Users,Megaphone,Search,ChevronRight} from 'lu
 import './admin-home.css'
 const norm=(x:string)=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
 const supervisorMenu=[
- {name:'Estatísticas',Icon:ChartColumn,items:['Indicadores']},
  {name:'Atendimentos',Icon:MessagesSquare,items:['Monitoramento','Fila','Pendentes','Contatos','Agendamentos']},
  {name:'Agentes',Icon:Users,items:['Agentes','Perfis','Equipe']},
- {name:'Campanhas',Icon:Megaphone,items:['Disparos']}
+ {name:'Campanhas',Icon:Megaphone,items:['Disparos']},
+ {name:'Estatísticas',Icon:ChartColumn,items:['Indicadores']}
 ]
 const supervisorLabels:Record<string,string>={Indicadores:'Indicadores e satisfação',Agentes:'Lista de agentes',Perfis:'Perfil de agentes',Equipe:'Chat com agentes',Disparos:'Disparos agendados'}
 export function AdminMenu({go,tab,company,supervision}:{go:(id:string)=>void,tab:string,company?:string,supervision?:Record<string,number>}){

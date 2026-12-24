@@ -410,6 +410,7 @@ final class DeskController
                 $extra = [];
                 if ($op === 'attachment') {
                     $r->validate(['dataUrl' => 'required|string|max:8500000', 'filename' => 'required|string|max:255']);
+                    abort_unless(pathinfo($r->input('filename'), PATHINFO_EXTENSION) !== '', 422, 'Informe a extensão do arquivo.');
                     $extra = Media::save($n, $id, $p->id, $r->input('dataUrl'), $r->input('filename'));
                 } else {
                     $r->validate(['text' => 'required|string|max:4000']);

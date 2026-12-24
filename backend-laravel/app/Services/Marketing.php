@@ -81,6 +81,7 @@ final class Marketing
 
     public function template(array $d, bool $verify = true): array
     {
+        abort_unless(is_string($d['model'] ?? null) && trim($d['model']) !== '' && is_string($d['number'] ?? null) && trim($d['number']) !== '' && is_string($d['body'] ?? null), 409, 'Modelo de campanha incompleto.');
         $line = $this->numbers()->firstWhere('id', $d['number']);
         $m = $line ? $line['models']->firstWhere('name', $d['model']) : null;
         abort_unless($m, 409, 'Sincronize o modelo aprovado para esta linha.');

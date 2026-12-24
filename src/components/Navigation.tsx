@@ -12,7 +12,7 @@ export const areas:Area[]=[
   ['monitor','Monitoramento',Monitor,'supervisão'],['serviceBI','Indicadores e satisfação',ChartColumn,'relatórios csat']
  ]},
  {id:'marketing',title:'Marketing',icon:Megaphone,links:[
-  ['campaigns','Campanhas',Megaphone],['scheduled','Disparos agendados',CalendarClock,'HSM'],['templates','Templates HSM',FileText,'modelos WhatsApp']
+  ['campaigns','Campanhas',Megaphone],['scheduled','Disparos agendados',CalendarClock,'HSM'],['templates','Templates HSM',FileText,'modelos WhatsApp Meta']
  ]},
  {id:'estate',title:'Imobiliário',icon:House,links:[
   ['client360','Ficha do cliente',UserRoundSearch],['projects','Empreendimentos',Building2],['properties','Unidades imobiliárias',DoorOpen]
@@ -49,12 +49,16 @@ export function Navigation({current,navigate,logout}:{current:string,navigate:(i
   window.addEventListener('keydown',find)
   return ()=>window.removeEventListener('keydown',find)
  },[])
- useEffect(()=>{toggle(active?.id||'')},[active])
+ useEffect(()=>{toggle(active?.id||'')},[active,current])
  useEffect(()=>{
-  if(term&&nav.current)nav.current.scrollTop=0
-  else nav.current?.querySelector('[aria-current=page]')?.scrollIntoView({block:'nearest'})
- },[current,term,expanded])
+  const container=nav.current
+  if(!container)return
+  if(term||expanded==='desk'){container.scrollTop=0;return}
+  const group=container.querySelector('button[aria-expanded=true]')?.closest('section')
+  if(group)group.scrollIntoView({block:'nearest'})
+ },[term,expanded])
  function go(id:string){
+  if(query)toggle(areas.find(a=>a.links.some(([key])=>key===id))?.id||'')
   search('');navigate(id)
   if(query)setTimeout(()=>nav.current?.querySelector<HTMLButtonElement>('[aria-current=page]')?.focus(),0)
  }
@@ -83,10 +87,14 @@ export function Navigation({current,navigate,logout}:{current:string,navigate:(i
 
 export function Toolbar({name,area,warn}:{name:string,area:Area,warn:(msg:string)=>void}){
  const network=useRede()
+ const units=network.empresas.flatMap(c=>{
+  const choices=c.unidades.filter(u=>u.status!=='arquivada'||u.id===network.unidadeAtual?.id)
+  return choices.map(u=>({id:u.id,name:choices.length>1&&u.nome?c.nome+' · '+u.nome:c.nome}))
+ })
  return <header className="native-heading">
-  <label className="nx-unit"><Building2 size={18}/><select aria-label="Empresa" value={network.unidadeAtual?.id} onChange={e=>void abrirUnidade(e.target.value).catch(e=>warn(e.message))}>
-   {network.empresas.flatMap(c=>c.unidades.map(u=><option key={u.id} value={u.id}>{c.nome}</option>))}
-  </select><ChevronDown size={14}/></label>
+  {units.length>1?<label className="nx-unit"><Building2 size={18}/><select aria-label="Empresa" value={network.unidadeAtual?.id} onChange={e=>void abrirUnidade(e.target.value).catch(e=>warn(e.message))}>
+   {units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}
+  </select><ChevronDown size={14}/></label>:<span className="nx-company"><Building2 size={18}/>{units[0]?.name||network.empresaAtual?.nome}</span>}
   <span className="nx-area-label">{area.title}</span>
   <span className="nx-user">{name}<Initials name={name}/></span>
  </header>
