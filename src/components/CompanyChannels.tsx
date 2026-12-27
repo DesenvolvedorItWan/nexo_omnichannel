@@ -1,6 +1,6 @@
 import {IconAction,DeskHeading} from './WorkspaceParts'
 import {useState,useEffect} from 'react'
-import {Building2,Plus,Plug,Radio,Search,Pencil,Settings2,Play,CloudDownload} from 'lucide-react'
+import {Building2,Plus,Plug,Radio,Search,Pencil,Settings2,Play,CloudDownload,UsersRound,Landmark,ArrowRight,LockKeyhole,Save} from 'lucide-react'
 import {useRede,carregarRede,abrirUnidade,type Empresa} from '../lib/rede'
 
 
@@ -68,7 +68,7 @@ export function CompanyChannels({page,open}:{page:string;open:(id:string)=>void}
  {data&&(page==='accounts'?<>
  <div className="it-tools"><Search size={16}/><input type="search" aria-label="Buscar empresa" placeholder="Nome ou segmento" value={query} onChange={e=>filter(e.target.value)}/>
  <button disabled={busy||!!company} className="primary" onClick={()=>setCompany({nome:'',segmento:'',id:''})}><Plus size={16}/>Nova empresa</button></div>
- {company&&<form key={company.id} onSubmit={e=>{
+ {company&&<form className="mk-settings" key={company.id} onSubmit={e=>{
   e.preventDefault()
   void run(async()=>{
    const nome=company.nome.trim(),segmento=(company.segmento||'').trim()
@@ -84,37 +84,47 @@ export function CompanyChannels({page,open}:{page:string;open:(id:string)=>void}
  <label>Segmento (opcional)<input maxLength={100} value={company.segmento} onChange={e=>setCompany({...company,segmento:e.target.value})}/></label>
  <div className="it-actions"><button disabled={busy} className="primary">Salvar empresa</button><button type="button" disabled={busy} onClick={()=>setCompany(undefined)}>Cancelar</button></div>
  </form>}
- <div className="it-table company-list"><table><thead><tr><th>Empresa</th><th>Segmento</th><th>Ações</th></tr></thead><tbody>
- {companies.map(e=><tr key={e.id}><td><strong>{e.nome}</strong> {e.id===data.company.id&&<span className="online">Atual</span>}</td><td>{e.segmento||'—'}</td>
- <td><div className="it-actions"><IconAction icon={Pencil} label={'Editar '+e.nome} disabled={busy||!!company} onClick={()=>setCompany(e)}/>
- {e.id===data.company.id?<button disabled={busy||!!company} onClick={()=>open('channels')}>Canais</button>:<button disabled={busy||!!company||!destination(e)} onClick={()=>switchTo(e.id)}>{destination(e)?'Abrir empresa':'Indisponível'}</button>}</div></td></tr>)}
- </tbody></table>{!companies.length&&<p className="empty">Nenhuma empresa encontrada.</p>}</div>
+ <div className="mk-grid">
+ {companies.map(e=><article className="mk-card" key={e.id}>
+  <div className="mk-title"><i className="mk-icon" data-hue="blue"><Building2 size={20}/></i><h3>{e.nome}</h3>
+   <IconAction icon={Pencil} label={'Editar '+e.nome} disabled={busy||!!company} onClick={()=>setCompany(e)}/></div>
+  {e.segmento&&<p>{e.segmento}</p>}
+  <footer>{e.id===data.company.id?<><span className="mk-tag" data-hue="green">Conta atual</span><button disabled={busy||!!company} onClick={()=>open('channels')}><Radio size={16}/>Canais</button></>:<button disabled={busy||!!company||!destination(e)} onClick={()=>switchTo(e.id)}>{destination(e)?'Abrir empresa':'Indisponível'}<ArrowRight size={15}/></button>}</footer>
+ </article>)}
+ {!companies.length&&<p>Nenhuma empresa encontrada.</p>}</div>
  </>:<>
  <div className="it-tools nx-connect-tools">
  <button className="primary" disabled={busy||!!item} onClick={()=>{display(undefined);edit({type:"cvcrm",name:"",ref:"",id:""})}}><Plus size={15}/>Nova integração</button></div>
 
- {item&&<form onSubmit={e=>{e.preventDefault();void run(async()=>{await api(url+'/connectors',{...item,unit:data.unit.id});edit(undefined);return 'Configuração salva. Nenhum dado foi consultado.'})}}>
+ {item&&<form className="mk-settings" onSubmit={e=>{e.preventDefault();void run(async()=>{await api(url+'/connectors',{...item,unit:data.unit.id});edit(undefined);return 'Configuração salva. Nenhum dado foi consultado.'})}}>
+ <h3>{item.id?'Editar integração':'Nova integração'}</h3>
  <label>Tipo<select disabled={!!item.id} value={item.type} onChange={e=>edit({...item,ref:'',type:e.target.value as Connector['type']})}>{Object.entries(types).filter(([id])=>integrations===['cvcrm','sienge'].includes(id)).map(([id,title])=><option key={id} value={id}>{title}</option>)}</select></label>
  <label>Nome<input required maxLength={120} value={item.name} onChange={e=>edit({...item,name:e.target.value})}/></label>
  <label>Serviço de destino<select value={item.service||''} onChange={e=>edit({...item,service:e.target.value})}><option value="">Padrão · {item.type==='cvcrm'?'Comercial':'Relacionamento'}</option>{data.destinations.map(s=><option key={s.id} value={s.id}>{s.nome}</option>)}</select></label>
  <label>Endereço da empresa (opcional)<input placeholder={item.type==="cvcrm"?"https://empresa.cvcrm.com.br":"https://empresa.sienge.com.br"} type="url" maxLength={300} value={item.ref} onChange={e=>edit({...item,ref:e.target.value})}/></label>
- <small>Não inclua tokens, chaves ou senhas. Você pode salvar o cadastro sem o endereço.</small>
- {integrations&&<fieldset><legend>Configuração no servidor</legend>
+ <small>O endereço é opcional. Mantenha tokens e senhas no servidor.</small>
+ {integrations&&<details><summary><LockKeyhole size={15}/>Configuração no servidor</summary>
   <span>{item.type==='cvcrm'?'CV CRM · E-mail e token de leitura de leads':'Sienge · Usuário e senha da API de clientes'}</span>
   {item.api?<div style={{overflowWrap:'anywhere'}}>{item.api.keys.map((k,i)=><div key={k}><code>{k}</code>{i===0&&item.api?.tenant?' = '+item.api.tenant:''}</div>)}</div>:<span>Salve e abra a configuração para ver os nomes das variáveis desta integração.</span>}
- </fieldset>}
+ </details>}
 
 
 
- <button disabled={busy} className="primary">Salvar</button><button type="button" onClick={()=>edit(undefined)}>Cancelar</button></form>}
- <div className="it-table"><table><thead><tr><th>Nome</th><th>{integrations?'Serviço de destino':'Canal / origem'}</th><th>Situação</th><th/></tr></thead><tbody>
-
- {options.map(c=><tr key={c.id||c.type}><td>{c.name}</td><td>{integrations?destinationName(c):types[c.type]}</td><td>{integrations?c.api?.label||'Não configurada':c.api?.label||'Configurar'}</td>
- <td><div className="it-actions nx-integration-actions">
- <IconAction icon={Settings2} label={'Configurar '+c.name} disabled={busy||!!item} onClick={()=>{display(undefined);tell('');edit(c)}}/>
- {integrations&&<><IconAction icon={Play} label={'Simular '+c.name} disabled={busy||!!item} onClick={()=>consult(c,true)}/>
- <button title={!c.api?.ready?'Configure as credenciais para consultar a API.':undefined} disabled={busy||!!item||!c.api?.ready} onClick={()=>consult(c)}><CloudDownload size={15}/>Consultar API</button></>}</div></td></tr>)}
- </tbody></table></div>
+ <div className="it-actions"><button disabled={busy} className="primary"><Save size={16}/>Salvar</button><button type="button" disabled={busy} onClick={()=>edit(undefined)}>Cancelar</button></div></form>}
+ <div className="mk-grid">
+ {options.map(c=><article key={c.id||c.type} className="mk-card">
+  <div className="mk-title">
+   <i className="mk-icon" data-hue={c.type==='cvcrm'?'blue':'purple'}>{c.type==='cvcrm'?<UsersRound size={20}/>:<Landmark size={20}/>}</i>
+   <h3>{c.name}</h3>
+   <span className="mk-tag" data-hue={c.api?.ready?'green':'amber'}>{c.api?.label||'Não configurada'}</span>
+  </div>
+  <div className="mk-route"><span>{c.type==='cvcrm'?'Leads':'Clientes'}</span><ArrowRight size={16}/><strong>{destinationName(c)}</strong></div>
+  <footer>
+   <button disabled={busy||!!item} aria-label={'Configurar '+c.name} onClick={()=>{display(undefined);tell('');edit(c)}}><Settings2 size={15}/>Configurar</button>
+   <IconAction icon={Play} label={'Simular '+c.name} disabled={busy||!!item} onClick={()=>consult(c,true)}/>
+   <button title={!c.api?.ready?'Configure as credenciais para consultar a API.':undefined} disabled={busy||!!item||!c.api?.ready} onClick={()=>consult(c)}><CloudDownload size={15}/>Consultar API</button>
+  </footer></article>)}
+ </div>
  {integrations&&sample&&<>
   <div className="it-tools"><strong>{sample.demo?'Simulação local':'Prévia · Página '+sample.page} · {sample.source.name}</strong>
    {sample.demo?<span>Dados fictícios. Nenhuma consulta ou gravação.</span>:<span>{sample.rows.length} registros válidos · {sample.skipped.length} inativos ou incompletos</span>}

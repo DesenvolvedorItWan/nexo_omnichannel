@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import {ChartColumn,MessagesSquare,Users,Megaphone,Search,ChevronRight} from 'lucide-react'
+import {ChartColumn,MessagesSquare,Users,Megaphone,Search,ChevronRight,Monitor,Clock,Hourglass,ContactRound,CalendarDays,ShieldCheck,MessageCircle} from 'lucide-react'
 import './admin-home.css'
 const norm=(x:string)=>x.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
 const supervisorMenu=[
@@ -27,7 +27,8 @@ export function AdminMenu({go,tab,company,supervision}:{go:(id:string)=>void,tab
  const expanded=(open??current?.name)===name||!!search
  const link=(x:string)=>{
    const route=routeOf(name,x)
-   return <button className="zf-sub" key={x} aria-current={route===tab&&route!=='dashboard'&&current?.name===name?'page':undefined} onClick={()=>{setOpen(name);setQ('');go(route)}}>{display(name,x)}</button>
+   const Glyph=({Monitoramento:Monitor,Fila:Clock,Pendentes:Hourglass,Contatos:ContactRound,Agendamentos:CalendarDays,Agentes:Users,Perfis:ShieldCheck,Equipe:MessageCircle,Disparos:Megaphone,Indicadores:ChartColumn} as Record<string,typeof Monitor>)[x]||Icon
+   return <button className="zf-sub" key={x} aria-current={route===tab&&route!=='dashboard'&&current?.name===name?'page':undefined} onClick={()=>{setOpen(name);setQ('');go(route)}}><Glyph size={16}/>{supervisorLabels[x]||x}{!!supervision?.[x]&&<b>{supervision[x]}</b>}</button>
  }
  return <div key={name}>
   <button aria-expanded={expanded} className={current?.name===name?'current':''} onClick={()=>setOpen(expanded?'':name)}><Icon size={18}/>{name}<ChevronRight size={15}/></button>

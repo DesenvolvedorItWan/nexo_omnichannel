@@ -13,12 +13,6 @@ return [
         'write' => env('NEXO_FLOW_WRITE', false),
     ],
 
-    'entra' => [
-        'tenant' => strtolower((string) env('ENTRA_TENANT_ID')),
-        'client' => strtolower((string) env('ENTRA_CLIENT_ID')),
-        'secret' => env('ENTRA_CLIENT_SECRET'),
-    ],
-
     /*
     |--------------------------------------------------------------------------
     | Third Party Services

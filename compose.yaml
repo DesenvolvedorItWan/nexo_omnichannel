@@ -5,10 +5,16 @@ x-runtime: &runtime
     - path: ./backend-laravel/.env.production
       required: true
   restart: unless-stopped
+  volumes:
+    - private:/var/www/html/storage/app/private
+    - signatures:/var/lib/clamav:ro
   depends_on:
+    signatures:
+      condition: service_healthy
     redis:
       condition: service_healthy
   environment:
+    NEXO_CLAMSCAN: /usr/local/bin/nexo-scan
     APP_ENV: production
     APP_DEBUG: "false"
     LOG_CHANNEL: stderr
@@ -28,6 +34,20 @@ x-runtime: &runtime
     REVERB_SCHEME: http
     NEXO_REALTIME: "true"
 services:
+  signatures:
+    image: nexo:local
+    build: .
+    restart: unless-stopped
+    command: ["freshclam","--daemon","--foreground","--stdout"]
+    volumes:
+      - signatures:/var/lib/clamav
+    healthcheck:
+      test: ["CMD-SHELL", "printf 'nexo' | nexo-scan --no-summary - >/dev/null"]
+      interval: 5m
+      start_period: 10m
+      start_interval: 30s
+      timeout: 45s
+      retries: 3
   redis:
     image: redis:7.4-alpine
     restart: unless-stopped
@@ -46,20 +66,37 @@ services:
     ports: ["127.0.0.1:8184:80"]
   reverb:
     <<: *runtime
-    healthcheck: {disable: true}
+    healthcheck:
+      test: ["CMD","php","-r","exit(@fsockopen('127.0.0.1',8185) ? 0 : 1);"]
+      interval: 30s
+      timeout: 8s
+      start_period: 90s
+      retries: 3
     user: www-data
     command: ["php","artisan","reverb:start","--host=0.0.0.0","--port=8185"]
     ports: ["127.0.0.1:8185:8185"]
   horizon:
     <<: *runtime
-    healthcheck: {disable: true}
+    healthcheck:
+      test: ["CMD","php","artisan","horizon:status"]
+      interval: 30s
+      timeout: 8s
+      start_period: 90s
+      retries: 3
     user: www-data
     command: ["php","artisan","horizon"]
     stop_grace_period: 90s
   scheduler:
     <<: *runtime
-    healthcheck: {disable: true}
+    healthcheck:
+      test: ["CMD","php","-r","exit(@filemtime('storage/framework/scheduler.beat') > time()-150 ? 0 : 1);"]
+      interval: 30s
+      timeout: 8s
+      start_period: 90s
+      retries: 3
     user: www-data
     command: ["php","artisan","schedule:work"]
 volumes:
   cache:
+  signatures:
+  private:

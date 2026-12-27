@@ -29,7 +29,7 @@ body:has(.it-login),
   padding: 30px 0;
   width: min(90%, 1030px);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(342px, 29vw, 392px);
+  grid-template-columns: minmax(0, 1fr) 336px;
   align-items: center;
   gap: clamp(50px, 9vw, 142px);
 }
@@ -89,11 +89,11 @@ body:has(.it-login),
   background: #193f39;
   box-shadow: 0 21px 52px #02131159;
   border: 1px solid #a1ffdc10;
-  padding: clamp(30px, 4.8vh, 48px) clamp(30px, 3vw, 42px);
+  padding: 26px 30px 30px;
 }
 .glass-card h2 {
   font:
-    800 30px/1.25 'Plus Jakarta Sans Variable',
+    800 26px/1.25 'Plus Jakarta Sans Variable',
     'Segoe UI',
     sans-serif;
   text-align: center;
@@ -104,12 +104,12 @@ body:has(.it-login),
 .glass-card label {
   font-size: 14px;
   font-weight: 550;
-  margin: 19px 0 8px;
+  margin: 14px 0 6px;
 }
 .glass-card input {
   display: block;
   width: 100%;
-  height: 49px;
+  height: 40px;
   font: inherit;
   color: white;
   background: #30544e;
@@ -142,9 +142,9 @@ body:has(.it-login),
 .glass-password button {
   position: absolute;
   right: 3px;
-  top: 4px;
-  width: 41px;
-  height: 41px;
+  top: 2px;
+  width: 36px;
+  height: 36px;
   display: grid;
   place-items: center;
   background: none;
@@ -156,7 +156,7 @@ body:has(.it-login),
   font-size: 12px;
   font-weight: 550;
   padding: 0;
-  margin: 13px 0 22px;
+  margin: 8px 0 18px;
   background: none;
   color: #9af3d3;
 }
@@ -177,18 +177,15 @@ body:has(.it-login),
   border-left: 3px solid #ffada2;
   padding-left: 10px;
 }
-.glass-card .glass-submit,
-.glass-card .glass-entra {
+.glass-card .glass-submit {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  min-height: 47px;
+  min-height: 40px;
   border-radius: 9px;
   font-weight: 700;
   text-decoration: none;
-}
-.glass-card .glass-submit {
   background: #25e49e;
   color: #082f28;
   letter-spacing: 0.18em;
@@ -204,46 +201,11 @@ body:has(.it-login),
   cursor: wait;
   opacity: 0.7;
 }
-.login-divider {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 12px;
-  margin: 14px 0;
-  color: #b8d4cd;
-}
-.login-divider::before,
-.login-divider::after {
-  content: '';
-  height: 1px;
-  background: #ffffff26;
-  flex: 1;
-}
-.glass-card .glass-entra {
-  background: #f7fcfa;
-  color: #153c32;
-  font-size: 13px;
-}
-.glass-card .glass-entra:disabled {
-  background: #ffffff10;
-  color: #ccded9;
-  border: 1px solid #ffffff38;
-  cursor: not-allowed;
-}
-.glass-card #microsoft-info {
-  margin-top: 8px;
-  text-align: center;
-  font-size: 12px;
-  color: #bfd6d0;
-}
-.glass-card .glass-entra:enabled:hover {
-  background: #d3f4e7;
-}
 @media (max-width: 800px) {
   .login-layout {
     display: flex;
     flex-direction: column;
-    width: min(90%, 390px);
+    width: min(90%, 336px);
     gap: 24px;
   }
   .login-intro,

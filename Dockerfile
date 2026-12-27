@@ -7,12 +7,13 @@ COPY src ./src
 RUN npm run build
 
 FROM php:8.4-apache-bookworm AS php-base
-RUN apt-get update && apt-get install -y --no-install-recommends curl ffmpeg ca-certificates unixodbc-dev libzip-dev libonig-dev unzip \
+RUN apt-get update && apt-get install -y --no-install-recommends curl ffmpeg clamav clamav-freshclam ca-certificates unixodbc-dev libzip-dev libonig-dev unzip \
  && curl -fsSL https://packages.microsoft.com/config/debian/12/packages-microsoft-prod.deb -o /tmp/ms.deb \
  && dpkg -i /tmp/ms.deb && apt-get update \
  && ACCEPT_EULA=Y apt-get install -y --no-install-recommends msodbcsql18 \
- && docker-php-ext-install pcntl zip opcache \
- && pecl install sqlsrv pdo_sqlsrv && docker-php-ext-enable sqlsrv pdo_sqlsrv \
+ && rm -f /tmp/ms.deb && apt-get clean
+RUN docker-php-ext-install -j2 pcntl zip opcache
+RUN MAKE="make -j2" pecl install sqlsrv pdo_sqlsrv && docker-php-ext-enable sqlsrv pdo_sqlsrv \
  && php -r 'foreach (["pcntl","posix","pdo_sqlsrv","mbstring","sodium"] as $ext) if (!extension_loaded($ext)) exit(1);' \
  && sed -i 's/ combined$/ nexo/' /etc/apache2/sites-available/000-default.conf \
  && printf 'LogFormat "%%m %%>s %%D" nexo\n' > /etc/apache2/conf-enabled/nexo-log.conf \
@@ -40,7 +41,11 @@ RUN composer install --no-dev --no-scripts --no-interaction --prefer-dist --opti
 FROM php-base
 COPY --from=dependencies /var/www/html/ ./
 COPY --from=ui /build/backend-laravel/public/nexo-ui ./public/nexo-ui
-RUN php bootstrap/directories.php \
+RUN sed -i 's/\r$//' bootstrap/scan-upload.sh \
+ && sed -i '/^NotifyClamd[[:space:]]/d' /etc/clamav/freshclam.conf \
+ && install -m 755 bootstrap/scan-upload.sh /usr/local/bin/nexo-scan \
+ && clamscan --version && php bootstrap/directories.php \
+ && mkdir -p storage/app/private \
  && chown -R www-data:www-data storage bootstrap/cache
 ENV APP_ENV=production APP_DEBUG=false LOG_CHANNEL=stderr
 HEALTHCHECK --interval=20s --timeout=5s --start-period=15s --retries=3 CMD curl -fsS --max-time 4 http://127.0.0.1/up >/dev/null || exit 1

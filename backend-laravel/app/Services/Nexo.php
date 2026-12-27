@@ -43,6 +43,20 @@ final class Nexo
         return json_last_error() === JSON_ERROR_NONE ? $decoded : $plain;
     }
 
+    public function settingsMany(array $keys): array
+    {
+        $result = [];
+        foreach (array_chunk(array_unique($keys), 900) as $part) {
+            foreach ($this->table('settings')->whereIn('key', $part)->pluck('value', 'key') as $key => $value) {
+                if ($value !== null) {
+                    $result[$key] = json_decode(Crypt::decryptString($value), true, flags: JSON_THROW_ON_ERROR);
+                }
+            }
+        }
+
+        return $result;
+    }
+
     public function save(string $key, mixed $value): void
     {
         $this->put('settings', ['key' => $key], ['value' => Crypt::encryptString(json_encode($value, JSON_THROW_ON_ERROR))]);
@@ -85,11 +99,16 @@ final class Nexo
 
     public function grants(string $user)
     {
+        return $this->teamGrants([$user])->get($user, collect());
+    }
+
+    public function teamGrants(array $users)
+    {
         $company = $this->company();
 
         return DB::table('nexo_rede_acessos as a')->join('nexo_rede_cargos as c', 'c.id', '=', 'a.cargo_id')
-            ->where('user_id', $user)->where(fn ($q) => $q->where(['tipo' => 'unidade', 'alvo_id' => $this->unit])
+            ->whereIn('user_id', $users)->where(fn ($q) => $q->where(['tipo' => 'unidade', 'alvo_id' => $this->unit])
             ->orWhere(fn ($s) => $s->where(['tipo' => 'empresa', 'alvo_id' => $company->id])))
-            ->pluck('permissoes_json')->flatMap(fn ($v) => json_decode($v, true)['especiais'] ?? []);
+            ->get(['user_id', 'permissoes_json'])->groupBy('user_id')->map(fn ($rows) => $rows->flatMap(fn ($v) => json_decode($v->permissoes_json, true)['especiais'] ?? []));
     }
 }

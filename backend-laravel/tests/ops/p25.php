@@ -4,6 +4,7 @@ use App\Http\Controllers\ChannelController;
 use App\Http\Controllers\DeskController;
 use App\Services\CampaignDispatch;
 use App\Services\Channels\ChannelCatalog;
+use App\Services\DeskPages;
 use App\Services\Nexo;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Http\Request;
@@ -46,7 +47,7 @@ function query25($connection, string $sql): void
 }
 function parallel25($mode, $db, $n): array
 {
-    $count = $mode === 'panel' ? 10 : 4;
+    $count = $mode === 'panel' ? (getenv('P25_AGENTS') === '20' ? 20 : 10) : 4;
     $workers = [];
     try {
         for ($i = 0; $i < $count; $i++) {
@@ -62,18 +63,51 @@ function parallel25($mode, $db, $n): array
         }
         $start = microtime(true);
         DB::table('lab25')->insert(['id' => -1]);
-        $times = $starts = $ends = [];
+        $observed = ['samples' => 0, 'peak_grant_kb' => 0, 'peak_requested_kb' => 0, 'peak_waiters' => 0, 'peak_blocked' => 0, 'waits' => []];
+        if ($mode === 'panel') {
+            while (collect($workers)->contains(fn ($w) => $w->isRunning())) {
+                $rows = DB::select('SELECT r.wait_type, r.blocking_session_id, g.granted_memory_kb, g.requested_memory_kb FROM sys.dm_exec_requests r LEFT JOIN sys.dm_exec_query_memory_grants g ON g.session_id=r.session_id AND g.request_id=r.request_id WHERE r.database_id=DB_ID() AND r.session_id<>@@SPID');
+                $observed['samples']++;
+                $observed['peak_grant_kb'] = max($observed['peak_grant_kb'], array_sum(array_column($rows, 'granted_memory_kb')));
+                $observed['peak_requested_kb'] = max($observed['peak_requested_kb'], array_sum(array_column($rows, 'requested_memory_kb')));
+                $observed['peak_waiters'] = max($observed['peak_waiters'], count(array_filter($rows, fn ($r) => $r->requested_memory_kb && ! $r->granted_memory_kb)));
+                $observed['peak_blocked'] = max($observed['peak_blocked'], count(array_filter($rows, fn ($r) => $r->blocking_session_id > 0)));
+                foreach ($rows as $row) {
+                    $key = $row->wait_type ?: 'running';
+                    $observed['waits'][$key] = ($observed['waits'][$key] ?? 0) + 1;
+                }
+                if (microtime(true) - $start > 160) {
+                    break;
+                }
+                usleep(200000);
+            }
+        }
+        $times = $starts = $ends = $first = $remaining = [];
         $memory = 0;
+        $slowest = ['ms' => 0];
+        $queries = 0;
         foreach ($workers as $worker) {
             $worker->wait();
             $out = json_decode($worker->getOutput(), true);
             ensure25($worker->isSuccessful() && isset($out['samples']), 'child_'.($out['line'] ?? 0));
+            $first[] = $out['samples'][0];
+            if ($out['slowest']['ms'] > $slowest['ms']) {
+                $slowest = $out['slowest'];
+            }
+            $queries = max($queries, $out['queries']);
+            array_push($remaining, ...array_slice($out['samples'], 1));
             array_push($times, ...$out['samples']);
             $starts[] = $out['start'];
             $ends[] = $out['end'];
             $memory = max($memory, $out['peak']);
         }
         $m = metrics25($times, max($ends) - $start) + ['processes' => $count, 'overlap_ms' => round((min($ends) - max($starts)) * 1000, 2), 'max_process_bytes' => $memory];
+        $m['sql_observations'] = $observed;
+        $m['slowest_sql'] = $slowest;
+        $m['queries_per_worker'] = $queries;
+        $m['first_p95_ms'] = metrics25($first, 1)['p95_ms'];
+        $m['remaining_p95_ms'] = metrics25($remaining, 1)['p95_ms'];
+        $m['messages'] = $n->table('messages')->count();
         $m['protocols'] = $n->table('atendimento_protocolos')->count();
         if ($mode === 'webhook') {
             $m['unique_inbound'] = $n->table('messages')->where('sender', 'client')->count();
@@ -95,7 +129,9 @@ $db = $child ? ($argv[2] ?? '') : 'NexoLab'.bin2hex(random_bytes(6));
 $report = ['scenario' => $mode, 'utc' => gmdate('c'), 'commit' => getenv('P25_COMMIT'), 'owner' => 'Codex', 'php' => PHP_VERSION, 'os' => PHP_OS_FAMILY, 'command' => 'php tests/ops/p25.php '.$mode];
 $created = $restored = false;
 try {
-    ensure25(PHP_SAPI === 'cli' && PHP_OS_FAMILY === 'Windows' && getenv('P25_LAB') === 'synthetic' && getenv('APP_ENV') === 'testing' && getenv('APP_KEY') && preg_match('/^NexoLab[a-f0-9]{12}$/D', $db) && ($child || in_array($mode, ['panel', 'webhook', 'deadlock', 'backup'], true)), 'guard');
+    $offline = PHP_OS_FAMILY === 'Linux' && is_file('/.dockerenv') && glob('/sys/class/net/*') === ['/sys/class/net/lo']
+        && preg_match('/^[a-f0-9]{48}X!2a$/D', (string) getenv('MSSQL_SA_PASSWORD'));
+    ensure25(PHP_SAPI === 'cli' && (PHP_OS_FAMILY === 'Windows' || $offline) && getenv('P25_LAB') === 'synthetic' && getenv('APP_ENV') === 'testing' && getenv('APP_KEY') && preg_match('/^NexoLab[a-f0-9]{12}$/D', $db) && ($child || in_array($mode, ['panel', 'webhook', 'deadlock', 'backup'], true)), 'guard');
     foreach (['CACHE_STORE' => 'array', 'SESSION_DRIVER' => 'array', 'QUEUE_CONNECTION' => 'sync', 'LOG_CHANNEL' => 'null', 'BROADCAST_CONNECTION' => 'null'] as $k => $v) {
         putenv($k.'='.$v);
         $_SERVER[$k] = $_ENV[$k] = $v;
@@ -105,6 +141,9 @@ try {
     ensure25(! $app->configurationIsCached(), 'cached');
     $app->make(Kernel::class)->bootstrap();
     $sql = ['driver' => 'sqlsrv', 'pooling' => false, 'host' => 'lpc:localhost', 'database' => $db, 'username' => null, 'password' => null, 'encrypt' => 'yes', 'trust_server_certificate' => 'true', 'charset' => 'utf8'];
+    if ($offline) {
+        $sql = array_replace($sql, ['host' => '127.0.0.1', 'username' => 'sa', 'password' => getenv('MSSQL_SA_PASSWORD')]);
+    }
     config(['database.default' => 'sqlsrv', 'database.connections' => ['sqlsrv' => $sql, 'control' => array_replace($sql, ['database' => 'master'])], 'cache.default' => 'array', 'session.driver' => 'array', 'logging.default' => 'null', 'queue.default' => 'sync', 'nexo.dispatch' => false, 'nexo.campaigns' => false, 'nexo.realtime' => false, 'nexo.credentials' => [], 'nexo.dialogflow' => []]);
     Http::preventStrayRequests();
     $n = new Nexo('uni');
@@ -112,13 +151,13 @@ try {
         $master = DB::connection('control');
         $info = $master->selectOne("SELECT SERVERPROPERTY('Edition') edition, SERVERPROPERTY('ProductVersion') version, CONNECTIONPROPERTY('physical_net_transport') transport");
         $report['sql'] = $info;
-        ensure25(preg_match('/Developer|Express/i', $info->edition) && $info->transport === 'Shared memory', 'local_only');
+        ensure25(preg_match('/Developer|Express/i', $info->edition) && $info->transport === ($offline ? 'TCP' : 'Shared memory'), 'local_only');
         $report['lab'] = $db;
         $master->statement("CREATE DATABASE [$db]");
         $created = true;
         $master->statement("ALTER DATABASE [$db] SET READ_COMMITTED_SNAPSHOT ON");
         DB::statement('CREATE TABLE lab25 (id int primary key, stamp datetime2 default sysutcdatetime())');
-        if ($mode !== 'deadlock') {
+        if ($mode !== 'deadlock' || $offline) {
             foreach (glob(database_path('migrations/2026*.php')) as $file) {
                 (require $file)->up();
             }
@@ -150,6 +189,16 @@ try {
         }
         $start = microtime(true);
         $samples = [];
+        $slowest = ['ms' => 0];
+        $queries = 0;
+        DB::listen(function ($event) use (&$slowest, &$queries) {
+            $queries++;
+            if ($event->time > $slowest['ms']) {
+                $frames = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS);
+                $frame = collect($frames)->first(fn ($f) => str_contains(str_replace(chr(92), '/', $f['file'] ?? ''), '/app/'));
+                $slowest = ['ms' => $event->time, 'at' => basename($frame['file'] ?? 'unknown').':'.($frame['line'] ?? 0)];
+            }
+        });
         $panel = $mode === 'panel-child';
         for ($i = 0; $i < ($panel ? 5 : 50); $i++) {
             $t = hrtime(true);
@@ -157,6 +206,9 @@ try {
                 $r = Request::create('/api/conversas/painel', 'GET', ['page' => $i + 1]);
                 $r->attributes->add(['nexo' => $n, 'actor' => (object) ['id' => 'agent'.$id, 'dono' => false]]);
                 $res = (new DeskController)->panel($r);
+                if (getenv('P25_HISTORY') === '1') {
+                    ensure25($res['contatos'][0]['lastSender'] === 'client', 'summary');
+                }
                 ensure25($res['paging']['total'] == 1400 && count($res['contatos']) > 0, 'panel');
             } else {
                 $index = $id * 25 + intdiv($i, 2);
@@ -171,7 +223,7 @@ try {
             }
             $samples[] = (hrtime(true) - $t) / 1e6;
         }
-        emit25(compact('samples', 'start') + ['end' => microtime(true), 'peak' => memory_get_peak_usage(true)]);
+        emit25(compact('samples', 'start', 'slowest', 'queries') + ['end' => microtime(true), 'peak' => memory_get_peak_usage(true)]);
         exit;
     }
     if ($mode === 'deadlock') {
@@ -188,14 +240,26 @@ try {
         $accepted++;
         $rows = DB::table('lab25')->count();
         $metrics = compact('attempts', 'rows', 'accepted') + ['ms' => round((hrtime(true) - $t) / 1e6, 2), 'errors' => (int) ($rows !== 1 || $attempts !== 2 || $accepted !== 1)];
+        if ($offline) {
+            $reads = 0;
+            DB::connection()->beforeExecuting(function ($sql) use (&$reads) {
+                if (str_contains($sql, 'nexo_painel_envios') && ++$reads === 1) {
+                    $error = new PDOException('synthetic reconciliation victim');
+                    $error->errorInfo = ['40001', 1205];
+                    throw $error;
+                }
+            });
+            ensure25(CampaignDispatch::reconcile() === 0 && $reads === 2, 'reconcile_retry');
+            $metrics['reconcile_reads'] = $reads;
+        }
     } elseif ($mode === 'backup') {
         require __DIR__.'/p25-backup.php';
     } else {
         if ($mode === 'panel') {
-            foreach (range(0, 9) as $a) {
+            foreach (range(0, getenv('P25_AGENTS') === '20' ? 19 : 9) as $a) {
                 DB::table('nexo_auth_users')->insert(['id' => 'agent'.$a, 'name' => 'Lab', 'email' => 'a'.$a.'@lab.invalid', 'ativo' => 1, 'dono' => 0]);
             }
-            foreach (range(0, 9) as $a) {
+            foreach (range(0, getenv('P25_AGENTS') === '20' ? 19 : 9) as $a) {
                 $n->add('wa_setor_membros', ['user_id' => 'agent'.$a, 'setor_id' => 's']);
             }
             for ($i = 0; $i < 1400; $i += 100) {
@@ -206,9 +270,25 @@ try {
                 }
                 DB::table('nexo_contacts')->insert($c);
                 DB::table('nexo_atendimento_protocolos')->insert($p);
+                if (getenv('P25_HISTORY') === '1') {
+                    for ($k = 0; $k < 10; $k++) {
+                        $messages = [];
+                        foreach (range($i + 1, $i + 100) as $j) {
+                            $messages[] = ['scope_id' => 'uni', 'id' => 'm'.$j.'-'.$k, 'contact_id' => 'c'.$j, 'protocolo_id' => 'p'.$j, 'sender' => $k % 2 ? 'client' : 'human', 'body' => 'synthetic-'.$k, 'created_at' => now()->subMinutes(10 - $k)->toISOString(), 'meta_json' => '{}'];
+                        }
+                        DB::table('nexo_messages')->insert($messages);
+                    }
+                }
             }
         }
+        $warm = null;
+        if ($mode === 'panel' && getenv('P25_WARM') === '1') {
+            $begin = hrtime(true);
+            ensure25(DeskPages::warm($n) === 50, 'warm');
+            $warm = round((hrtime(true) - $begin) / 1e6, 2);
+        }
         $metrics = parallel25($mode, $db, $n);
+        $metrics['warm_ms'] = $warm;
     }
     $report['metrics'] = $metrics;
     $report['status'] = $metrics['errors'] ? 'FAIL' : 'PASS';

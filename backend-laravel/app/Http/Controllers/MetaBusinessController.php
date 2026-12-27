@@ -301,6 +301,7 @@ final class MetaBusinessController
                 'resposta_automatica' => (int) $r->boolean('auto', $old?->settings['auto'] ?? true), 'assinar' => (int) $r->boolean('sign', $old?->settings['sign'] ?? false),
                 'ativo' => (int) (! $import && $r->boolean('active', $old?->active() ?? true)), 'criado_em' => $previous?->criado_em ?? Nexo::now(), 'atualizado_em' => Nexo::now(),
             ]);
+            abort_if($r->has('destination') && ! in_array($r->input('destination'), ['flow', 'service'], true), 422, 'Escolha fluxo ou serviço.');
             abort_if($r->input('destination') === 'flow' && ! $r->filled('flow_id'), 422, 'Escolha um fluxo ativo.');
             $n->save('nx_channel_'.$id, ['flow_id' => $r->exists('flow_id') ? (new FlowStore($n))->binding($r->input('flow_id')) : ($old?->settings['flow_id'] ?? null), 'service' => $service, 'survey' => $r->boolean('survey', $old?->settings['survey'] ?? true)]);
             $channel = $catalog->whatsapp($n->table('wa_numeros')->where('id', $id)->first());
@@ -364,7 +365,6 @@ final class MetaBusinessController
 
         return ['company' => $n->company(), 'unit' => ['id' => $n->unit, 'nome' => $r->attributes->get('unit')->nome],
             'flows' => $n->table('flows')->where(['active' => true, 'status' => 'published'])->whereNull('archived_at')->whereNotNull('current_version_id')->orderBy('name')->get(['id', 'name']),
-            'legacyFlow' => (bool) config('nexo.legacy_flow'),
             'destinations' => $d, 'services' => $d->pluck('nome'), 'channels' => $channels, 'integrations' => $integrations,
             'connectors' => $integrations->concat($channels->whereIn('type', ['instagram', 'webchat'])),
             'numbers' => $channels->where('type', 'whatsapp')->values()->map(fn ($x) => ['id' => $x['id'], 'name' => $x['name'], 'type' => 'meta'])];
@@ -403,6 +403,7 @@ final class MetaBusinessController
             abort_if($others->where('type', $data['type'])->where('ref', $data['ref'] ?? '')->isNotEmpty(), 409);
             $item = compact('id') + $data;
             if ($social) {
+                abort_if($r->has('destination') && ! in_array($r->input('destination'), ['flow', 'service'], true), 422, 'Escolha fluxo ou serviço.');
                 abort_if($r->input('destination') === 'flow' && ! $r->filled('flow_id'), 422, 'Escolha um fluxo ativo.');
                 $item['flow_id'] = $r->exists('flow_id') ? (new FlowStore($n))->binding($r->input('flow_id')) : ($old?->settings['flow_id'] ?? null);
                 $item += ['service' => $old?->service ?? '', 'active' => $old?->active() ?? true, 'survey' => $old?->settings['survey'] ?? true];

@@ -46,7 +46,8 @@ try {
     $n->add('wa_presenca', ['user_id' => 'agent', 'disponivel' => 1, 'visto_em' => Nexo::now()]);
     $n->save('atendimento_distribuicao', ['ligada' => true]);
     $n->save('itwan_agent_agent', ['capacity' => 1]);
-    $n->save('leal_atendimento', ['days' => range(0, 6), 'start' => '00:00', 'end' => '24:00']);
+    $n->save('itwan_work_hours', [['id' => 'full', 'slots' => [['days' => range(0, 6), 'start' => '00:00', 'end' => '24:00']]]]);
+    $n->save('nx_default_shift', 'full');
     foreach (['a', 'b'] as $id) {
         $n->table('contacts')->insert(['scope_id' => 'alpha', 'id' => $id, 'setor_id' => 's']);
         $n->table('atendimento_protocolos')->insert(['scope_id' => 'alpha', 'contact_id' => $id]);

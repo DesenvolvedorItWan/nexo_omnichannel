@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Services\AgentPresence;
+use App\Services\Channels\MessageScope;
 use App\Services\Distribution;
 use App\Services\Nexo;
 use App\Services\ServiceClock;
@@ -27,7 +28,8 @@ class PresenceTest extends TestCase
             DB::table('nexo_rede_acessos')->insert(['user_id' => $id, 'tipo' => 'unidade', 'alvo_id' => 'alpha', 'cargo_id' => $id]);
             $n->add('wa_setor_membros', ['user_id' => $id, 'setor_id' => $id === 'x' ? 'other' : 's']);
         }
-        $n->save('leal_atendimento', ['days' => range(0, 6), 'start' => '00:00', 'end' => '24:00']);
+        $n->save('itwan_work_hours', [['id' => 'full', 'slots' => [['days' => range(0, 6), 'start' => '00:00', 'end' => '24:00']]]]);
+        $n->save('nx_default_shift', 'full');
         $n->save('atendimento_distribuicao', ['ligada' => true]);
         $n->add('wa_presenca', ['user_id' => 'a', 'disponivel' => 1, 'visto_em' => Nexo::now()]);
         foreach (['c1', 'c2'] as $id) {
@@ -40,6 +42,31 @@ class PresenceTest extends TestCase
     private function loginAs(string $id): void
     {
         $this->withSession(['nexo_user' => $id, 'nexo_unit' => 'alpha']);
+    }
+
+    public function test_desk_warm_is_read_only_and_rules_for_tied_messages_match_the_filter(): void
+    {
+        $n = $this->n;
+        $when = Nexo::now();
+        foreach (['a' => 'client', 'b' => 'human', 'c' => 'client'] as $id => $sender) {
+            $n->add('messages', ['id' => $id, 'created_at' => $when, 'contact_id' => 'c1', 'protocolo_id' => 'c1', 'sender' => $sender, 'body' => str_repeat('á', 160).'private-end']);
+        }
+        $n->add('painel_leitura', ['usuario' => 'a', 'protocolo' => 'c1', 'ultima' => 'a']);
+        $other = new Nexo('beta');
+        $other->add('messages', ['id' => 'z', 'created_at' => $when, 'contact_id' => 'c1', 'protocolo_id' => 'c1', 'sender' => 'client', 'body' => 'foreign']);
+        $beat = $n->table('wa_presenca')->value('visto_em');
+        $this->artisan('nexo:desk-warm alpha')->doesntExpectOutputToContain('private-end')->assertExitCode(0);
+        $this->artisan('nexo:desk-warm unknown')->assertExitCode(1);
+        $this->assertSame($beat, $n->table('wa_presenca')->value('visto_em'));
+        $this->assertSame(3, $n->table('messages')->count());
+        $this->assertNull($n->table('contacts')->value('atendente_id'));
+        $preview = MessageScope::previewQuery($n, ['c1'], 'a')->firstOrFail();
+        $this->assertSame(1, (int) $preview->unread);
+        $this->assertSame(1, (int) $preview->replied);
+        $this->assertSame(str_repeat('á', 160), $preview->preview);
+        $this->assertSame($when, $preview->incoming);
+        $this->assertSame('client', $preview->sender);
+        $this->getJson('/api/conversas/painel?status=unread')->assertOk()->assertJsonPath('paging.total', 1)->assertJsonPath('contatos.0.naoLidas', 1)->assertDontSee('foreign');
     }
 
     public function test_pause_expiry_heartbeat_and_audit(): void
@@ -194,6 +221,56 @@ class PresenceTest extends TestCase
         $this->postJson('/api/conversas/c1/atendimento', ['acao' => 'finalizar', 'classificacao' => 'Ok', 'protocolo' => 'c1'])->assertUnprocessable();
         $m->down();
         $this->assertNull($n->table('wa_setores')->where('id', 's')->value('ordem'));
+    }
+
+    public function test_panel_late_filter_pagination_and_service_rules(): void
+    {
+        $n = $this->n;
+        DB::table('nexo_auth_users')->where('id', 'a')->update(['dono' => 1]);
+        $this->travelTo(now()->parse('2026-12-28T12:00Z'));
+        foreach (['s' => 'Fila', 'plain' => 'Sem regra', 'off' => 'Desligado'] as $id => $nome) {
+            $n->add('wa_setores', ['id' => $id, 'nome' => $nome]);
+        }
+        $n->save('nx_service_s', ['active' => true, 'target' => 7, 'shift' => 'full']);
+        $n->save('nx_service_off', ['active' => false, 'target' => 5, 'shift' => 'missing']);
+        $n->save('nx_service_orphan', ['active' => true, 'target' => 10, 'shift' => 'full']);
+        $at = fn (int $seconds) => now('UTC')->subSeconds($seconds)->format('Y-m-d\TH:i:s.v\Z');
+        $n->table('atendimento_protocolos')->where('id', 'c1')->update(['aberto_em' => $at(420)]);
+        $n->table('atendimento_protocolos')->where('id', 'c2')->update(['aberto_em' => $at(419)]);
+        $rows = [
+            ['plainLate', 'plain', 300],
+            ['plainEarly', 'plain', 299],
+            ['orphanLate', 'orphan', 600],
+            ['orphanEarly', 'orphan', 599],
+            ['unknownLate', 'ghost', 300],
+            ['unknownEarly', 'ghost', 299],
+            ['nullLate', null, 300],
+            ['nullEarly', null, 299],
+            ['offOld', 'off', 86400],
+            ['replied', 's', 1000],
+        ];
+        foreach ($rows as [$id, $setor, $seconds]) {
+            $n->add('contacts', ['id' => $id, 'name' => $id, 'phone' => $id, 'setor_id' => $setor, 'created_at' => Nexo::now()]);
+            $n->add('atendimento_protocolos', ['id' => 'p_'.$id, 'contact_id' => $id, 'aberto_em' => $at($seconds)]);
+        }
+        $n->add('messages', ['id' => 'm_replied', 'contact_id' => 'replied', 'protocolo_id' => 'p_replied', 'sender' => 'human', 'body' => 'Oi', 'created_at' => Nexo::now()]);
+        $path = '/api/conversas/painel?status=late&size=3&page=';
+        $first = $this->getJson($path.'1')->assertOk()->assertJsonPath('paging.total', 5)
+            ->assertJsonCount(3, 'contatos')->json('contatos');
+        $second = $this->getJson($path.'2')->assertOk()->assertJsonPath('paging.total', 5)
+            ->assertJsonCount(2, 'contatos')->json('contatos');
+        $this->getJson($path.'3')->assertOk()->assertJsonCount(0, 'contatos');
+        $got = array_merge(array_column($first, 'id'), array_column($second, 'id'));
+        sort($got);
+        $this->assertSame(['c1', 'nullLate', 'orphanLate', 'plainLate', 'unknownLate'], $got);
+        $this->assertEmpty(array_intersect(array_column($first, 'id'), array_column($second, 'id')));
+        $this->getJson($path.'1&service=s')->assertOk()->assertJsonPath('paging.total', 1)
+            ->assertJsonPath('contatos.0.id', 'c1');
+        $this->getJson($path.'1&service=orphan')->assertOk()->assertJsonPath('paging.total', 1)
+            ->assertJsonPath('contatos.0.id', 'orphanLate');
+        $clock = new ServiceClock($n);
+        $this->assertTrue($clock->sla(['active' => true, 'target' => 7, 'shift' => 'full'], $at(420))['late']);
+        $this->assertFalse($clock->sla(['active' => true, 'target' => 7, 'shift' => 'full'], $at(419))['late']);
     }
 
     public function test_server_pagination_filters_and_export_permissions(): void

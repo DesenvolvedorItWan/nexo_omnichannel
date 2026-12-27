@@ -4,7 +4,7 @@
 
 | Funcionalidade | Matrix | NEXO | Paridade | Evidência/teste | Pendência | Responsável |
 |---|---|---|---|---|---|---|
-| Login e segregação | Agente, supervisor e ADM | Sessão e unidade | Parcial | NexoNativeTest | Comparar matriz de acessos e Entra | Segurança |
+| Login e segregação | Agente, supervisor e ADM | Sessão e unidade | Parcial | NexoNativeTest | Comparar permissões das contas locais | Segurança |
 | Contas e empresas | Conta por empresa | Empresa e unidade | Parcial | Nexo.php, NexoNativeTest | Homologar MMI e Leal com equivalentes fictícios | Administração |
 | Agentes, perfis e pausas | Perfil, turno, balanceamento | Presença e capacidade | Parcial | PresenceTest | Validar retomada e supervisor restrito | Supervisão |
 | Serviços e filas | Prioridade, carteira e horário | Distribuição e serviços | Parcial | Distribution.php, TeamController.php | Comparar concorrência e transbordo | Operações |

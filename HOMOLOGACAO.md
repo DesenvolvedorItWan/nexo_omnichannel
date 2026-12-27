@@ -2,9 +2,29 @@
 
 ## Resultado da validação atual — 23/12/2026
 
+Base local `99f2f69` com as alterações de unificação e migração reproduzível. A rodada anterior teve 132 testes e 1.708 asserções. O Padrão Leal Moreira passou do rascunho 124 à primeira publicação ativa, v125. Os 124 rascunhos originais permanecem intactos. Três classificações preservadas. Nenhum canal existente na unidade local. [Backup, comportamento e reversão](backend-laravel/FLUXOS.md).
+
+| Verificação local | Resultado |
+|---|---|
+| `npm run typecheck` e `npm run build` | Ambos passaram |
+| `npm run smoke` | Playwright 10/10 |
+| `php vendor/bin/phpunit --fail-on-skipped` | PHP 8.4.28 com ext-zip, SQL Server tempdb, 137 testes, 1.772 asserções e zero skips em 6 min 50 s |
+| `php vendor/bin/pint --test` | Passou |
+| `composer validate --strict` | Manifesto válido. Auditoria Composer sem avisos na rodada anterior |
+| `npm audit --audit-level=high` | Zero vulnerabilidades |
+| `git -c core.safecrlf=false diff --check` | Passou |
+
+O dry-run de `nexo:flow-migrate-leal` encontrou a revisão 125, sem mudanças ou publicação prevista na unidade local. A aplicação ocorreu apenas em base sintética. Os testes cobriram confirmação do plano, backup cifrado verificado por leitura, criação sem fluxo prévio, serviços ausentes, duplicados ou divergentes, mapeamento, idempotência e preservação de vínculos WhatsApp, Instagram e Webchat. O teste Inbox → Engine → adaptador simulado repetiu quatro entradas e verificou quatro respostas, uma sessão e transferência para CX. Também foram validados horário, fila sem fluxo e restauração de versão publicada. A restauração mantém os contadores de IDs avançados. Não houve disparo externo. Faltam canais de homologação, validação assistida dos textos e decisões sobre CPF, contratos, consulta de empreendimentos e Dialogflow. Os resultados de CI abaixo são anteriores a esta mudança.
+
+## GitHub Actions em Linux — 23/12/2026
+
+No commit `99f2f69`, os seis jobs de push e do PR #1 passaram. No push, Playwright passou em 10 de 10 testes e PHPUnit registrou 131 testes e 1.692 asserções sem skips. [Correções e evidências do CI](docs/FRONTEND-CI.md#correcoes-ci). A homologação externa continua separada.
+
+## Histórico da validação local em Windows — 23/12/2026
+
 Base `c7da998`, com as alterações locais. Data do laboratório Windows. A validação é local, com SQL Server em `tempdb`, dados de teste e disparos desativados.
 
-### Evidência atual
+### Evidência histórica da base c7da998
 
 | Diretório | Comando | Resultado |
 |---|---|---|
@@ -67,7 +87,7 @@ docker rm -f nexo-check
 
 - Valide em Linux a persistência do Redis, a execução das filas no Horizon e o recebimento de eventos pelo Reverb.
 - Confira o acesso de administrador, supervisor e agente em duas empresas e serviços distintos.
-- Use apenas contas de homologação para Entra ID, WhatsApp, Instagram, Webchat, CV CRM, Sienge e Dialogflow. Mantenha disparos e campanhas desativados até autorização específica.
+- Use apenas contas de homologação para WhatsApp, Instagram, Webchat, CV CRM, Sienge e Dialogflow. Mantenha disparos e campanhas desativados até autorização específica.
 - Registre a revisão do Git, o ambiente, o resultado e as falhas sem dados pessoais ou segredos. Não confunda o teste de inicialização da imagem com a homologação dos canais.
 
 ## Parecer da revisão em 20/12/2026
@@ -79,7 +99,6 @@ docker rm -f nexo-check
 | SQL Server | Parcial. SQL Server Developer local, migrações, concorrência, backup e restauração física | Repetir com TLS validado, usuário mínimo, volume, versão e isolamento reais |
 | Redis e Horizon | Falhou a conexão local com Redis. Docker e WSL indisponíveis | Redis com persistência, autenticação, monitoramento, reinício de workers, teste de queda e recuperação |
 | Reverb e Webchat | Parcial. Testes de sessão, mídia e origem. Ensaio anterior de reconexão local com Chrome e mensagens simuladas | WSS no domínio permitido, CORS, reconexão, dois visitantes e rejeição de outro domínio |
-| Entra ID | Revisados estado, nonce, PKCE e vínculo de identidade. Configuração real ausente | Callback HTTPS, tenant correto e incorreto, conta desabilitada, logout e expiração |
 | WhatsApp e HSM | Assinatura, simulação de envio, atribuição e recibos em testes | Linha de homologação, opt-in, template aprovado, entrega, leitura, resposta, atendimento, encerramento e opt-out |
 | Instagram | Testes simulados de perfil, leitura e mídia | Conta de teste, OAuth/permissões, webhook da conta correta e renovação |
 | CV CRM | Contrato simulado, falha transitória e importação por serviço. Sem homologação externa | Importar lead fictício duas vezes, conferir deduplicação, autorização e unidade |
@@ -142,7 +161,7 @@ php vendor/bin/pint --test
 Na raiz, copie [o modelo](backend-laravel/.env.production.example) para `backend-laravel/.env.production` somente no servidor. Preencha os campos vazios, substitua os domínios de exemplo e restrinja a leitura do arquivo. Não registre o conteúdo do ambiente, a saída expandida do Compose ou URLs assinadas.
 
 - Defina APP_KEY estável, APP_URL e NEXO_PUBLIC_URL com HTTPS canônico, APP_ENV=production e APP_DEBUG=false. Configure DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME e DB_PASSWORD para SQL Server com certificado confiável. Mantenha DB_ENCRYPT=yes e DB_TRUST_SERVER_CERTIFICATE=false.
-- Defina NEXO_REDIS_PASSWORD no arquivo usado na interpolação do Compose. O Compose configura sessão, cache e filas. Defina REVERB_APP_ID, REVERB_APP_KEY, REVERB_APP_SECRET, REVERB_ALLOWED_ORIGINS e NEXO_WS_URL com WSS. As variáveis opcionais de Entra, Meta, CV CRM, Sienge e Dialogflow ficam apenas no servidor.
+- Defina NEXO_REDIS_PASSWORD no arquivo usado na interpolação do Compose. O Compose configura sessão, cache e filas. Defina REVERB_APP_ID, REVERB_APP_KEY, REVERB_APP_SECRET, REVERB_ALLOWED_ORIGINS e NEXO_WS_URL com WSS. As variáveis opcionais de Meta, CV CRM, Sienge e Dialogflow ficam apenas no servidor.
 - NEXO_TRUSTED_PROXIES recebe o IP ou CIDR restrito do salto que chega ao PHP. Sem lista, cabeçalhos encaminhados são ignorados. A configuração rejeita curingas e redes /0. Mantenha NEXO_TRUSTED_HEADERS=for,proto. Só inclua port se o proxy definir a porta canônica. A aplicação ignora X-Forwarded-Host. Restrinja a porta de origem ao proxy e configure-o para substituir os cabeçalhos do cliente. Se houver Cloudflare, primeiro valide o remetente e resolva o IP no gateway.
 - No proxy TLS, bloqueie /up e encaminhe Host canônico, X-Forwarded-Proto=https e X-Forwarded-For com o endereço real já validado. O healthcheck usa GET local de 127.0.0.1 para 127.0.0.1 sem cabeçalhos encaminhados. Esse teste verifica o processo web, não o estado do SQL Server ou do Redis.
 - Execute `./production.ps1 config --quiet` ou `docker compose --env-file backend-laravel/.env.production config --quiet` com Compose 2.24 ou superior. O script interrompe o processo se faltar o arquivo. Não ativar NEXO_ALLOW_DISPATCH ou NEXO_ALLOW_CAMPAIGNS.
@@ -267,7 +286,7 @@ Resultado local da revisão da mesa. PHPUnit em PHP 8.4 e SQL Server com 99 test
 
 Executar na raiz `npm run typecheck`, `npm run build` e `npm run smoke`. Se 4196 estiver ocupada, definir NEXO_SMOKE_PORT com uma porta local livre. O cenário smoke/desktop.spec.mjs usa Chromium e APIs simuladas, sem gravar em contas reais.
 
-- Conferir login com Microsoft visível e desabilitada sem configuração.
+- Conferir acesso exclusivo por e-mail e senha, recusa de conta inativa e encerramento de sessão.
 - Percorrer as nove abas de Serviços com setas e Home, verificar foco visível e Tab para o formulário.
 - Alternar entre listas da central, verificar conservação das edições e envio exclusivo de contactClasses ao salvar contatos.
 - Conferir formulários de agentes, perfis, horários e contatos. Em Canais, verificar ativo sem conexão confirmada, abrir credenciais e acessar a autorização por teclado sem acioná-la.
@@ -320,3 +339,44 @@ Evidências históricas da seleção de destinatários
 ## Integrações e HSM — 23/12/2026
 
 Rodada final isolada com PHP 8.4.28 e SQL Server local. Contratos selecionados passaram com 68 testes e 982 asserções em 41,587 s. LargePdfTest executado separadamente passou com 196 asserções, 15,562 s de gravação e leitura e pico de 60 MiB. A forte variação em relação aos 323,287 s concorrentes permanece risco de capacidade. Pint e diff --check passaram. Homologação externa e worker real pendentes. Sem autorização de produção. Consultar [matriz e comandos](backend-laravel/INTEGRACOES-HOMOLOGACAO.md).
+
+## Histórico anterior à correção por lote • 24/12/2026
+
+Validação local com PHP 8.4.28, SQL Server em tempdb com prefixos isolados, HTTP simulado e interfaces com fixtures. Não houve importação de formatos externos nem disparo real.
+
+- `php vendor/bin/phpunit --display-skipped` passou com 148 testes, 1.996 asserções e zero skips em 4 min 11,837 s. A execução final em processo novo substitui a rodada intermediária que carregou classes de revisões diferentes.
+- `MarketingTest` cobre HSM de marketing, webhook assinado, CX/BDR/SDR como serviços de teste, fila sem fluxo, herança do canal, mudança de sessão em espera, protocolo humano, fluxo e serviço inativos, contexto ausente ou expirado, vínculo inválido e webhook repetido.
+- `npm run typecheck`, `npm run build` e `npm run smoke` passaram. Os 11 testes do Playwright incluem seleção e prévia em 1024, 1440 e 1920 px.
+- `php vendor/bin/pint --test`, `composer validate --strict`, `composer audit`, `npm audit` e `git -c core.safecrlf=false diff --check` passaram. As duas auditorias reportaram zero vulnerabilidades conhecidas.
+- Pendente em ambiente persistente autorizado: aplicar a [migração e o procedimento operacional](backend-laravel/FLUXOS.md#respostas-de-campanhas-do-whatsapp), verificar serviços por disparo e homologar sem destinatários reais.
+
+## Roteamento por disparo HSM • 24/12/2026
+
+Esta rodada substitui o comportamento anterior. A campanha guarda apenas nome, descrição e conta. Configure as respostas em **Marketing → Disparos agendados → Agendamento**. A rota aprovada pertence ao lote e é resolvida pelo identificador do lote no envio atribuído. A sessão mantém a fila nas esperas.
+
+| Verificação local | Resultado |
+|---|---|
+| `php vendor/bin/phpunit --display-skipped` | 150 testes, 2.037 asserções, zero skips em 3 min 45,494 s |
+| `php vendor/bin/phpunit --filter MarketingTest` | 19 testes, 392 asserções |
+| `php vendor/bin/phpunit --filter same_campaign_routes` | 1 teste, 14 asserções, dois lotes com fluxos e filas independentes após espera |
+| `php vendor/bin/pint --test`, `composer validate --strict` | Passaram |
+| `npm run typecheck`, `npm run build`, `npm run smoke` | Passaram. Playwright 11/11, incluindo card, detalhes, revisão e edição em 1024, 1440 e 1920 px |
+| `composer audit`, `npm audit` | Nenhum aviso de vulnerabilidade conhecido |
+| `git -c core.safecrlf=false diff --check` | Passou |
+
+Os subconjuntos acima já estão na suíte completa. PHP 8.4.28 e SQL Server tempdb isolado, dados sintéticos e HTTP simulado. Testes incluíram edição de campanha, revisão vencida, congelamento após aprovação, destinos inválidos, duplicata, atendimento humano, herança do canal e lote ausente. Nenhum envio real.
+
+A migration 000019 ainda não constava no banco local persistente consultado. Foi ajustada antes da aplicação. A implantação persistente continua pendente. Consulte [Fluxos](backend-laravel/FLUXOS.md#respostas-de-campanhas-do-whatsapp).
+
+## Estabilização P0 · 25/12/2026
+
+[Resultados da rodada local, implantação e rollback](docs/ESTABILIZACAO-P0.md). Mantido **NO-GO** para clientes. A execução isolada do Redis/Horizon em Linux, a validação das assinaturas do ClamAV e a recuperação completa seguem pendentes. Não habilitar envios.
+
+## Mesa com 20 agentes · 26/12/2026
+
+[Diagnóstico de memória, preparação da mesa, resultados e recuperação](docs/P0-MESA-26.md). A abertura a frio continua sujeita à degradação. A execução local não autoriza clientes reais nem habilita disparos.
+
+
+## Homologação local em Linux · 26/12/2026
+
+[Resultados e limitações do laboratório WSL2 e Docker](docs/P0-LINUX.md). A indisponibilidade local anterior do Linux foi superada. Cargas de 100, 500 e 1.400 jobs com HTTP simulado, reinício, recuperação de worker, proxy, alertas locais, webhooks e restauração exercitados. O teste com 20 agentes ficou em 6,62 s de P95 a frio e 1,12 s após preparação. NO-GO para produção.

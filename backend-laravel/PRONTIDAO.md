@@ -2,9 +2,29 @@
 
 ## Resultado da validação atual — 23/12/2026
 
+Base local `99f2f69` com as alterações de unificação e migração reproduzível. A rodada anterior teve 132 testes e 1.708 asserções. O Padrão Leal Moreira passou do rascunho 124 à primeira publicação ativa, v125. Os 124 rascunhos originais permanecem intactos. Três classificações preservadas. Nenhum canal existente na unidade local. [Backup, comportamento e reversão](FLUXOS.md).
+
+| Verificação local | Resultado |
+|---|---|
+| `npm run typecheck` e `npm run build` | Ambos passaram |
+| `npm run smoke` | Playwright 10/10 |
+| `php vendor/bin/phpunit --fail-on-skipped` | PHP 8.4.28 com ext-zip, SQL Server tempdb, 137 testes, 1.772 asserções e zero skips em 6 min 50 s |
+| `php vendor/bin/pint --test` | Passou |
+| `composer validate --strict` | Manifesto válido. Auditoria Composer sem avisos na rodada anterior |
+| `npm audit --audit-level=high` | Zero vulnerabilidades |
+| `git -c core.safecrlf=false diff --check` | Passou |
+
+O dry-run de `nexo:flow-migrate-leal` encontrou a revisão 125, sem mudanças ou publicação prevista na unidade local. A aplicação ocorreu apenas em base sintética. Os testes cobriram confirmação do plano, backup cifrado verificado por leitura, criação sem fluxo prévio, serviços ausentes, duplicados ou divergentes, mapeamento, idempotência e preservação de vínculos WhatsApp, Instagram e Webchat. O teste Inbox → Engine → adaptador simulado repetiu quatro entradas e verificou quatro respostas, uma sessão e transferência para CX. Também foram validados horário, fila sem fluxo e restauração de versão publicada. A restauração mantém os contadores de IDs avançados. Não houve disparo externo. Faltam canais de homologação, validação assistida dos textos e decisões sobre CPF, contratos, consulta de empreendimentos e Dialogflow. Os resultados de CI abaixo são anteriores a esta mudança.
+
+## GitHub Actions em Linux — 23/12/2026
+
+No commit `99f2f69`, os seis jobs de push e do PR #1 passaram. No push, Playwright passou em 10 de 10 testes e PHPUnit registrou 131 testes e 1.692 asserções sem skips. [Correções e evidências do CI](../docs/FRONTEND-CI.md#correcoes-ci). A homologação externa continua separada.
+
+## Histórico da validação local em Windows — 23/12/2026
+
 Base `c7da998`, com as alterações locais. Data do laboratório Windows. A validação é local, com SQL Server em `tempdb`, dados de teste e disparos desativados.
 
-### Evidência atual
+### Evidência histórica da base c7da998
 
 | Diretório | Comando | Resultado |
 |---|---|---|
@@ -70,7 +90,7 @@ Guardar segredos em cofre separado das cópias. Inventariar chave, serviço, res
 ## Evidências locais
 
 - Windows, PHP 8.4.28, Laravel 13.47, SQL Server Developer local. Baseline PHPUnit 30 testes e 441 asserções. Final 33 testes e 457 asserções, 38,42 s, incluindo ProductionTest. Pint, composer validate --strict, typecheck, build e git diff --check aprovados.
-- Flags efetivas da aplicação local desligadas. Credenciais globais de Entra, Meta, Dialogflow e conectores não configuradas no contexto verificado. Isso não exclui canais no banco. Não foram usados dados de clientes.
+- Flags efetivas da aplicação local desligadas. Credenciais globais de Meta, Dialogflow e conectores não configuradas no contexto verificado. Isso não exclui canais no banco. Não foram usados dados de clientes.
 - [Execução PowerShell](tests/ops/lab.ps1) e [cenário Laravel](tests/ops/exercise.php). Cada rodada usa uma campanha aprovada sintética com 40 destinatários, quatro processos e quatro identidades de agente. Cada processo executa dez ciclos de job HSM com HTTP simulado, webhook assinado com contexto, nova sessão Webchat e leitura de painel. Há 160 operações por rodada. Tempos incluem acesso ao SQL. A geração da massa e o backup estão fora da janela de carga.
 - São chamadas de serviço e controller, com fila síncrona, cache em memória e sem latência da Meta, sessões HTTP completas, workers Linux ou distribuição Redis. As quatro identidades consultam a mesa. Não são quatro operadores realizando atendimento completo. Não extrapolar a capacidade para produção. Redis local falhou na abertura da conexão. Docker e WSL indisponíveis.
 
@@ -150,12 +170,12 @@ A fila campaigns registra `nexo.queue.peak` acima de 1.800 itens e `nexo.queue.s
 
 - Rajada sintética de recibos repetidos e fora de ordem, limites reduzidos para provocar 429, falha de persistência com 503, segunda linha independente, isolamento por unidade, recuperação de anexos e leitura antecipada do Instagram.
 - Playwright com Chromium headless sobre o build de produção, API simulada, login inválido e válido, navegação para filas, conferência de 1.400 itens e logout. As sessões reais são cobertas separadamente em PHP.
-- Reverb local em loopback com chave efêmera, conexão WebSocket e ping/pong. Redis local indisponível. Docker e Horizon Linux ainda pendentes.
+- Reverb local em loopback com chave efêmera, conexão WebSocket e ping/pong. Redis local indisponível. Naquela rodada local, Docker e Horizon Linux ficaram pendentes. Os testes de fumaça posteriores estão registrados no início deste documento.
 - Backup sintético COPY_ONLY com CHECKSUM, VERIFYONLY, restore em base separada e DBCC CHECKDB. 962 páginas, 1.554 ms de verificação e restauração no laboratório. Antes e depois foram 40 disparos simulados, 40 respostas atribuídas, 40 entradas Webchat, 80 protocolos e decifragem válida. Sem base NexoLab ativa ao final. Backup sintético sujeito à retenção do SQL Server. A validação não mede RPO/RTO de produção nem recuperação conjunta do Redis.
 
 ### Fechamento da execução local
 
-PHP 8.4.28 com SQL Server, 50 testes PHPUnit e 618 asserções aprovadas. Houve uma falha transitória IMSSP do driver ODBC na montagem de uma base de teste. A repetição integral passou sem alterar ou excluir esse teste. Pint, validação estrita e auditoria do lock do Composer, typecheck, build Vite, auditoria npm e smoke Playwright passaram. Arquivos YAML foram lidos localmente. Execução remota do CI e construção da imagem Linux ainda sem evidência.
+PHP 8.4.28 com SQL Server, 50 testes PHPUnit e 618 asserções aprovadas. Houve uma falha transitória IMSSP do driver ODBC na montagem de uma base de teste. A repetição integral passou sem alterar ou excluir esse teste. Pint, validação estrita e auditoria do lock do Composer, typecheck, build Vite, auditoria npm e smoke Playwright passaram. Arquivos YAML foram lidos localmente. A execução remota e a imagem Linux foram validadas posteriormente no commit `99f2f69`.
 
 A publicação dos anexos foi testada com fila indisponível simulada. A primeira tentativa retorna 503 e mantém o dado cifrado. A recuperação e a reentrega do mesmo webhook preservam uma mensagem e uma publicação no cenário testado. A medição com 1.400 jobs continua distinta do ensaio de 40 atendimentos. Não houve teste local de 1.400 transmissões reais, nem autorização para fazê-lo.
 
@@ -173,7 +193,7 @@ O [núcleo de fluxos](FLUXOS.md) foi integrado à Inbox e ao Outbound. A migraç
 
 A suíte completa passou com 59 testes e 796 asserções. Em seguida foi incluído o cenário de capacidade do agente e reversão da migração. O conjunto final de FlowEngineTest passou com 7 testes e 127 asserções, incluindo esse cenário. Não somar as duas execuções, pois seis testes são comuns. Pint, typecheck, build e smoke Chromium passaram. A corrida com dois processos em SQL Server produziu uma sessão e um recibo, com RCSI ON e OFF.
 
-O ambiente de destino ainda requer migração, conferência de scheduler, serviço humano de contingência, validação dos textos e paridade assistida. Manter NEXO_LEGACY_FLOW=true durante essa etapa. O importador não vincula canais automaticamente. A versão testada usa texto alternativo para voz, sinaliza retenção por metadado e restringe HSM a UTILITY simples. Não houve envio externo nem aprovação para produção.
+O ambiente de destino ainda requer migração, conferência de scheduler, serviço humano de contingência, validação dos textos e paridade assistida. Configurar um fluxo publicado ou serviço humano no canal. A versão testada usa texto alternativo para voz, sinaliza retenção por metadado e restringe HSM a UTILITY simples. Não houve envio externo nem aprovação para produção.
 
 ## Editor visual de fluxos
 
@@ -201,7 +221,7 @@ Pendente antes de liberar: migrar base de destino com backup, instalar ffprobe l
 
 ServiceClock avalia instantes no fuso IANA nx_timezone (America/Belem por padrão). A API administrativa GET /api/admin/agents informa timezone, defaultShift, openNow e nextOpen. A tela atualiza a lista a cada minuto. A prévia é do grupo salvo. POST /api/admin/agents/shifts grava configuração e auditoria criptografada nx_hours_audit_* na mesma transação. Alterar o fuso afeta todos os grupos da unidade.
 
-A distribuição e a tomada manual escolhem o primeiro turno definido entre agente, perfil, serviço e padrão da unidade. Grupo inativo fecha o turno. Na ausência de padrão explícito, usar os horários legados de leal_atendimento. Triagem, handoff e SLA usam o serviço ou padrão. Um nó de horário pode escolher explicitamente o grupo. Um agente de plantão pode ter expediente diferente da triagem. O simulador legado usa o dia da semana corrente no fuso da unidade. O emulador de fluxo aceita data e hora.
+A distribuição e a tomada manual escolhem o primeiro turno definido entre agente, perfil, serviço e padrão da unidade. Grupo inativo fecha o turno. Sem turno aplicável, manter em fila humana. Triagem, handoff e SLA usam o serviço ou padrão. Um nó de horário pode escolher explicitamente o grupo. Um agente de plantão pode ter expediente diferente da triagem. O emulador de fluxo aceita data e hora.
 
 Prioridade por dia civil em ordem decrescente
 1. Data exata.
@@ -280,7 +300,7 @@ Resultado local de HSM e campanhas — typecheck e build passaram, Playwright 9/
 
 O agendamento oferece entrada manual, planilha e seleção no CV CRM ou Sienge. A consulta ao diretório é paginada em blocos de 100. Abrir um lote recupera também os contatos selecionados ainda visíveis no serviço. A seleção por telefone exige DDI e usa libphonenumber para validar o plano de numeração e o formato internacional E.164, com até 15 dígitos e sinal de mais opcional. O banco recebe dígitos. Use ponto e vírgula ou quebra de linha entre telefones formatados. Espaços podem separar números completos. Uma entrada inválida gera ocorrência em vez de truncamento.
 
-O modelo CSV UTF-8 com BOM usa ponto e vírgula. O cabeçalho inclui telefone, codigo, nome, variavel_1 até a última variável do HSM e outras_informacoes. Preencher telefone ou código. Se ambos forem fornecidos, devem identificar o mesmo cadastro. O código é da unidade. Colunas adicionais aceitam nomes simples com letras, algarismos, espaços e sublinhados. Selecione a origem de cada variável no editor. Não insira fórmulas ou links. São aceitas até 40 colunas, 200 caracteres por célula e nomes de até 180 caracteres. O XLSX admite uma aba, requer OpenSpout 4.33, ZIP, DOM, XMLReader, Fileinfo e PHP 8.4. A verificação da estrutura do ZIP limita o tamanho expandido a 24 MB e rejeita referências externas, macros e fórmulas. Arquivos de importação têm limite de 5 MB, sujeito aos limites do servidor HTTP e do PHP.
+O modelo CSV UTF-8 com BOM usa ponto e vírgula. O cabeçalho inclui telefone, codigo, nome, variavel_1 até a última variável do HSM e outras_informacoes. Preencher telefone ou código. Se ambos forem fornecidos, devem identificar o mesmo cadastro. O código é da unidade. Colunas adicionais aceitam nomes simples com letras, algarismos, espaços e sublinhados. Selecione a origem de cada variável no editor. Não insira fórmulas ou links. São aceitas até 40 colunas, 200 caracteres por célula e nomes de até 180 caracteres. O XLSX admite uma aba, requer OpenSpout 5.16.2, ZIP, DOM, XMLReader, Fileinfo e PHP 8.4. A verificação da estrutura do ZIP limita o tamanho expandido a 24 MB e rejeita referências externas, macros e fórmulas. Arquivos de importação têm limite de 5 MB, sujeito aos limites do servidor HTTP e do PHP.
 
 NEXO_AUDIENCE_LIMIT define o teto de linhas e mensagens entre 1.400 e 5.000, com padrão 5.000. Repetições manuais são removidas. As demais origens seguem manter, ignorar ou recusar. Manter permite até 20 cópias por contato. Linhas repetidas com informações diferentes precisam ser corrigidas antes de manter cópias. A aprovação grava alvos e envios em blocos de 100 dentro da transação. A fila mantém o controle de vazão independente. Dados individuais ficam cifrados em nexo_recipient_data. Em cada job, colunas são literais, campos do contato são resolvidos pelo serviço de modelos e a mídia vem do HSM aprovado. O servidor confere novamente contato, autorização, linha, expediente configurado e modelo.
 
@@ -305,3 +325,22 @@ Evidências históricas da seleção de destinatários
 ## Integrações e HSM — 23/12/2026
 
 Rodada final isolada com PHP 8.4.28 e SQL Server local. Contratos selecionados passaram com 68 testes e 982 asserções em 41,587 s. LargePdfTest executado separadamente passou com 196 asserções, 15,562 s de gravação e leitura e pico de 60 MiB. A forte variação em relação aos 323,287 s concorrentes permanece risco de capacidade. Pint e diff --check passaram. Homologação externa e worker real pendentes. Sem autorização de produção. Consultar [matriz e comandos](INTEGRACOES-HOMOLOGACAO.md).
+
+## Roteamento de respostas por disparo HSM • 24/12/2026
+
+Cada lote pode ter seu próprio fluxo e fila de contingência, respeitando a unidade e os serviços autorizados. A campanha agrupa disparos e não define o destino. A aprovação congela o vínculo do lote. A prévia lista destinos diretos da versão publicada. O processamento usa a atribuição existente por envio e mantém o atendimento humano em curso. Consulte [Fluxos](FLUXOS.md#respostas-de-campanhas-do-whatsapp) para implantação, alertas e reversão.
+
+Antes da liberação, aplique a migração das rotas de resposta, reinicie os workers e confirme uma fila ativa por unidade. Valide na homologação o vínculo com o fluxo publicado da operação. Os testes locais usam dados sintéticos e HTTP simulado. Nenhum envio comercial foi habilitado.
+
+## Estabilização P0 · 25/12/2026
+
+[Resultados da rodada local, implantação e rollback](../docs/ESTABILIZACAO-P0.md). Mantido **NO-GO** para clientes. A execução isolada do Redis/Horizon em Linux, a validação das assinaturas do ClamAV e a recuperação completa seguem pendentes. Não habilitar envios.
+
+## Mesa com 20 agentes · 26/12/2026
+
+[Diagnóstico de memória, preparação da mesa, resultados e recuperação](../docs/P0-MESA-26.md). A abertura a frio continua sujeita à degradação. A execução local não autoriza clientes reais nem habilita disparos.
+
+
+## Homologação local em Linux · 26/12/2026
+
+[Resultados e limitações do laboratório WSL2 e Docker](../docs/P0-LINUX.md). A indisponibilidade local anterior do Linux foi superada. Cargas de 100, 500 e 1.400 jobs com HTTP simulado, reinício, recuperação de worker, proxy, alertas locais, webhooks e restauração exercitados. O teste com 20 agentes ficou em 6,62 s de P95 a frio e 1,12 s após preparação. NO-GO para produção.

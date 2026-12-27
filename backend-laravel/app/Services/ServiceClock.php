@@ -20,7 +20,10 @@ final class ServiceClock
 
     private array $groups = [];
 
-    private ?array $legacy = null;
+    public function window(?string $shift): array
+    {
+        return $this->group($shift)['slots'][0] ?? [];
+    }
 
     public readonly string $zone;
 
@@ -86,9 +89,7 @@ final class ServiceClock
     {
         $shift = $shift ?: $this->defaultShift;
         if (! $shift) {
-            $f = $this->legacy ??= $this->n->settings('leal_atendimento');
-
-            return ['slots' => [['days' => $f['days'] ?? [1, 2, 3, 4, 5], 'start' => $f['start'] ?? '08:00', 'end' => $f['end'] ?? '18:00']], 'exceptions' => []];
+            return ['active' => false, 'slots' => [], 'exceptions' => []];
         }
 
         return $this->groups[$shift] ?? ['active' => false];
@@ -225,6 +226,36 @@ final class ServiceClock
         $target = max(1, (int) ($rule['target'] ?? 5));
 
         return ['minutes' => $minutes, 'target' => $target, 'late' => $minutes >= $target, 'alert' => $minutes >= max($target, (int) ($rule['alert'] ?? 10))];
+    }
+
+    // Latest opened epoch second whose SLA is already late at the reference instant.
+    public function lateCutoff(array $rule, ?CarbonImmutable $now = null): ?int
+    {
+        $remaining = max(1, (int) ($rule['target'] ?? 5)) * 60;
+        $at = ($now ? CarbonImmutable::instance($now) : CarbonImmutable::now())->setTimezone($this->zone);
+        $group = $this->group($rule['shift'] ?? null);
+        if (! ($group['active'] ?? true) || (empty($group['slots']) && empty($group['exceptions'] ?? []))) {
+            return null;
+        }
+        $limit = $at->timestamp;
+        $day = $at->startOfDay();
+        for ($i = 0; $i < 3660; $i++, $day = $day->subDay()) {
+            $intervals = $this->intervals($rule, $day);
+            usort($intervals, static fn ($a, $b) => $b[1] <=> $a[1]);
+            foreach ($intervals as [$from, $to]) {
+                $end = min($to, $limit);
+                if ($end <= $from) {
+                    continue;
+                }
+                $length = $end - $from;
+                if ($remaining <= $length) {
+                    return $end - $remaining;
+                }
+                $remaining -= $length;
+            }
+        }
+
+        return null;
     }
 
     // Caller holds the open protocol lock. SLA observations never count as customer activity.

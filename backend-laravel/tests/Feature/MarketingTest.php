@@ -11,6 +11,7 @@ use App\Services\CampaignOrigin;
 use App\Services\Channels\ChannelCatalog;
 use App\Services\Channels\Delivery;
 use App\Services\Channels\WhatsAppReceipts;
+use App\Services\Flows\FlowStore;
 use App\Services\Nexo;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -18,12 +19,25 @@ use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Tests\TestCase;
 
 final class MarketingTest extends TestCase
 {
     #[TestWith([2])]
     #[TestWith([72])]
+    #[TestWith([72, 'routeCX'])]
+    #[TestWith([72, 'routeBDR'])]
+    #[TestWith([72, 'routeSDR'])]
+    #[TestWith([72, 'routeDisabled'])]
+    #[TestWith([72, 'routeMissing'])]
+    #[TestWith([72, 'routeExpired'])]
+    #[TestWith([72, 'routeChannel'])]
+    #[TestWith([72, 'routeQueue'])]
+    #[TestWith([72, 'routeLost'])]
+    #[TestWith([72, 'routeWaiting'])]
+    #[TestWith([72, 'routeHuman'])]
+    #[TestWith([72, 'routeService'])]
     #[TestWith([2, 'early'])]
     #[TestWith([2, 'clock'])]
     #[TestWith([2, 'persistence'])]
@@ -56,16 +70,71 @@ final class MarketingTest extends TestCase
         $insight($req(['from' => '2026-12-01', 'to' => '2026-12-21'], 'GET'));
 
         $camp = new CampaignController;
+        $routing = str_starts_with($scenario, 'route');
+        $binding = [];
+        if ($routing) {
+            $publish = function ($service, $name) use ($n) {
+                $n->add('wa_setores', ['id' => $service, 'nome' => $name]);
+
+                return (new FlowStore($n))->save('admin', ['name' => 'Fluxo '.$name, 'definition' => ['nodes' => [
+                    ['id' => 'start_1', 'type' => 'start', 'position' => ['x' => 0, 'y' => 0], 'config' => []],
+                    ['id' => 'svc_1', 'type' => 'handoff', 'position' => ['x' => 240, 'y' => 0], 'config' => ['service' => $service]],
+                ], 'edges' => [['id' => 'e1', 'source' => 'start_1', 'source_port' => 'next', 'target' => 'svc_1']]]], null, 'publish')['id'];
+            };
+            $target = 'dest_'.substr($scenario, 5);
+            $flow = $publish($target, substr($scenario, 5));
+            $n->save('nx_channel_line', ['flow_id' => $publish('channel', 'Canal')]);
+            if ($scenario === 'routeWaiting') {
+                $waiting = (new FlowStore($n))->save('admin', ['name' => 'Canal em espera', 'definition' => ['nodes' => [
+                    ['id' => 'start_1', 'type' => 'start', 'position' => ['x' => 0, 'y' => 0], 'config' => []],
+                    ['id' => 'wait_1', 'type' => 'wait', 'position' => ['x' => 150, 'y' => 0], 'config' => ['seconds' => 60]],
+                    ['id' => 'end_1', 'type' => 'end', 'position' => ['x' => 300, 'y' => 0], 'config' => []],
+                ], 'edges' => [
+                    ['id' => 'e1', 'source' => 'start_1', 'source_port' => 'next', 'target' => 'wait_1'],
+                    ['id' => 'e2', 'source' => 'wait_1', 'source_port' => 'next', 'target' => 'end_1'],
+                ]]], null, 'publish')['id'];
+                $n->save('nx_channel_line', ['flow_id' => $waiting]);
+            }
+            $binding = ['response_flow_id' => in_array($scenario, ['routeChannel', 'routeQueue']) ? null : $flow, 'fallback_service_id' => 's'];
+            if ($scenario === 'routeQueue') {
+                $n->save('nx_channel_line', []);
+            }
+        }
         $id = $camp($req(['name' => 'Convite', 'action' => 'createCampaign']))['id'];
+        if ($scenario === 'routeCX') {
+            $catalog = $camp($req(['catalog' => 1], 'GET'));
+            $this->assertArrayNotHasKey('responseFlows', $catalog);
+            $this->assertArrayNotHasKey('response_flow_id', (array) $catalog['campaigns']->sole());
+            $options = $camp($req(['form' => 1], 'GET'));
+            $this->assertSame([$target], collect($options['responseFlows'])->firstWhere('id', $flow)['services']);
+            $this->assertTrue($options['fallbackServices']->contains('id', 's'));
+            foreach ([['response_flow_id' => 'foreign'], ['fallback_service_id' => null], ['fallback_service_id' => 'foreign']] as $invalid) {
+                try {
+                    $camp($req(['action' => 'save', 'service' => 's', 'campaign' => $id, 'ids' => []] + $invalid + $binding));
+                    $this->fail('Invalid route accepted');
+                } catch (HttpExceptionInterface $error) {
+                    $this->assertSame(422, $error->getStatusCode());
+                }
+            }
+        }
         $camp($req(['action' => 'consent', 'service' => 's', 'contact' => 'c', 'phone' => '5591999999999', 'allowed' => true, 'source' => 'teste']));
         $this->assertSame('c', $camp($req(['service' => 's', 'code' => '1'], 'GET'))['people']->sole()['id']);
         $this->assertCount(0, $camp($req(['service' => 's', 'code' => '2'], 'GET'))['people']);
-        $batch = $camp($req(['action' => 'save', 'service' => 's', 'title' => 'Agenda', 'campaign' => $id, 'body' => 'Convite', 'skipOpen' => false, 'byCode' => true, 'codes' => ['1'], 'duplicate' => 'skip']))['id'];
+        $draft = ['action' => 'save', 'service' => 's', 'title' => 'Agenda', 'campaign' => $id, 'body' => 'Convite', 'skipOpen' => false, 'byCode' => true, 'codes' => ['1'], 'duplicate' => 'skip'];
+        $batch = $camp($req($draft + $binding))['id'];
         $list = $camp($req(['service' => 's'], 'GET'));
         if ($list['batches'][0]['planned'] !== 1) {
             throw new Exception('batch');
         }
 
+        if ($scenario === 'routeCX') {
+            $other = $publish('dest_other', 'Outro');
+            $second = $camp($req(['title' => 'Segundo', 'response_flow_id' => $other, 'fallback_service_id' => 's'] + $draft))['id'];
+            $camp($req(['action' => 'editCampaign', 'name' => 'Convite editado', 'id' => $id, 'previous' => ['name' => 'Convite']]));
+            $routes = collect($camp($req(['service' => 's'], 'GET'))['batches'])->pluck('response_flow_id', 'id');
+            $this->assertSame($flow, $routes[$batch]);
+            $this->assertSame($other, $routes[$second]);
+        }
         config(['nexo.dispatch' => true, 'nexo.campaigns' => true]);
         Http::preventStrayRequests();
         Http::fake(['https://graph.facebook.com/*' => $scenario === 'timeout' ? Http::failedConnection() : Http::response(['messages' => [['id' => 'fake1']]])]);
@@ -73,6 +142,17 @@ final class MarketingTest extends TestCase
         $n->add('itwan_meta_catalog', ['number' => 'line', 'config_version' => 'x', 'models' => json_encode([['name' => 'convite', 'simple' => true, 'status' => 'APPROVED', 'language' => 'pt_BR', 'category' => 'MARKETING', 'body' => 'Convite']])]);
         $camp($req(['action' => 'save', 'id' => $batch, 'revision' => 1, 'service' => 's', 'title' => 'Agenda', 'campaign' => $id, 'body' => 'Convite', 'skipOpen' => false, 'ids' => ['c'], 'exportLog' => true, 'duplicate' => 'keep', 'copies' => ['c' => 2], 'number' => 'line', 'model' => 'convite', 'date' => now()->addDay()->toISOString()]));
         $camp($req(['action' => 'approve', 'id' => $batch, 'revision' => 2, 'service' => 's', 'confirm' => true, 'confirmCopies' => 2]));
+        if ($scenario === 'routeCX') {
+            foreach ([1, 3] as $revision) {
+                try {
+                    $camp($req(['id' => $batch, 'revision' => $revision, 'response_flow_id' => $other, 'fallback_service_id' => 's'] + $draft));
+                    $this->fail('Stale or approved batch modified');
+                } catch (HttpExceptionInterface $e) {
+                    $this->assertSame(409, $e->getStatusCode());
+                }
+            }
+            $this->assertSame($flow, $n->table('marketing_batches')->where('id', $batch)->value('response_flow_id'));
+        }
         $items = $n->table('painel_envios')->pluck('id');
         $n->table('painel_envios')->where('lote', $batch)->update(['data' => '2024-01-01']);
         $catalog = new ChannelCatalog($n);
@@ -193,6 +273,68 @@ final class MarketingTest extends TestCase
             return $n->table('messages')->where('external_message_id', $event)->firstOrFail();
         };
         $t = (int) $send->started_at;
+        if ($routing) {
+            if ($scenario === 'routeLost') {
+                $n->table('marketing_batches')->where('id', $batch)->delete();
+            }
+            if ($scenario === 'routeDisabled') {
+                $n->table('flows')->where('id', $flow)->update(['active' => 0]);
+            }
+            if ($scenario === 'routeService') {
+                $n->save('nx_service_'.$target, ['active' => false]);
+            }
+            if ($scenario === 'routeHuman') {
+                $prior = $receive('first', null, $t);
+                $n->table('contacts')->where('id', $prior->contact_id)->update(['atendente_id' => 'assigned', 'setor_id' => 's']);
+            }
+            if ($scenario === 'routeWaiting') {
+                $prior = $receive('first', null, $t);
+                $this->assertSame('waiting', $n->table('flow_sessions')->sole()->status);
+            }
+            $ref = $scenario === 'routeMissing' ? null : 'fake1';
+            if ($scenario === 'routeExpired') {
+                $this->travel($hours)->hours();
+                $t += $hours * 3600;
+            }
+            $reply = $receive('route-event', $ref, $t);
+            $this->assertSame($reply->id, $receive('route-event', $ref, $t)->id);
+            $expected = match ($scenario) {
+                'routeDisabled', 'routeService', 'routeHuman', 'routeQueue' => 's',
+                'routeMissing', 'routeExpired', 'routeChannel' => 'channel',
+                default => $target,
+            };
+            $contact = $n->table('contacts')->where('id', $reply->contact_id)->firstOrFail();
+            if ($scenario === 'routeLost') {
+                $this->assertNotNull($contact->setor_id);
+                $this->assertSame(1, $n->table('flow_traces')->where('event', 'campaign_missing_batch')->count());
+            } else {
+                $this->assertSame($expected, $contact->setor_id);
+            }
+            $this->assertSame(1, $n->table('atendimento_protocolos')->count());
+            $this->assertSame(1, $n->table('messages')->where('external_message_id', 'route-event')->count());
+            if (in_array($scenario, ['routeMissing', 'routeExpired'])) {
+                $this->assertNull($reply->origin_send_id);
+            } else {
+                $this->assertSame($items[0], $reply->origin_send_id);
+                $this->assertSame($id, $send->campaign_id);
+                $this->assertSame($batch, $send->batch_id);
+            }
+            if ($scenario === 'routeHuman') {
+                $this->assertSame($prior->protocolo_id, $reply->protocolo_id);
+                $this->assertSame('assigned', $contact->atendente_id);
+            }
+            if ($scenario === 'routeWaiting') {
+                $this->assertSame($prior->protocolo_id, $reply->protocolo_id);
+                $this->assertSame(1, $n->table('flow_sessions')->where(['status' => 'interrupted', 'is_open' => 0])->whereNull('wait_until')->count());
+            }
+            if ($scenario !== 'routeLost' && $expected === $target) {
+                $this->assertSame('handoff', $n->table('flow_sessions')->where('flow_id', $flow)->sole()->status);
+            } elseif (in_array($scenario, ['routeDisabled', 'routeService'])) {
+                $this->assertSame(1, $n->table('flow_traces')->where('event', 'campaign_invalid_flow')->count());
+            }
+
+            return;
+        }
         $r = $receive('reply1', 'fake1', $t);
         $this->assertSame($items[0], $r->origin_send_id);
         $this->assertSame($r->id, $receive('reply1', 'fake1', $t)->id);

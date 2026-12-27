@@ -1,8 +1,8 @@
 import {WhatsAppPreview,type Sample} from './WhatsAppPreview'
 import {TemplateUpload} from './TemplateUpload'
-import {DeskHeading} from './WorkspaceParts'
+import {DeskHeading,IconAction} from './WorkspaceParts'
 import {useEffect,useState} from 'react'
-import {ArrowLeft, CheckCircle2, FileText, Plus, RefreshCw, Smartphone} from 'lucide-react'
+import {ArrowLeft, Eye, Copy, Trash2, Pencil, FileText, Plus, RefreshCw, Smartphone} from 'lucide-react'
 import './meta-templates.css'
 
 type Model={number?:string;header?:string;footer?:string;media?:string;rejected_reason?:string;id:string;name:string;category:string;language:string;body:string;buttons:string[];status:string;examples?:string[];revision?:number;waba?:string}
@@ -86,11 +86,13 @@ export function MetaTemplates({channels}:{channels:()=>void}){
         {line&&<button disabled={busy||!line.ready} onClick={()=>act('sync')}><RefreshCw size={15}/>Verificar e sincronizar</button>}
         <button className="primary" disabled={busy} onClick={()=>start(empty)}><Plus size={15}/>Novo modelo</button>
       </div>
-      {line&&<div className="mt-info">
-        <strong>WABA {line.waba||'não informada'}</strong>
-        {!line.ready?'Complete o cadastro em Canais.':line.phone?<><CheckCircle2 size={15}/>{line.phone.display} · {line.phone.name} · Qualidade {line.phone.quality||'—'} · Verificação {line.phone.verification||'—'} · {new Date(line.synced!).toLocaleString('pt-BR')}</>:'Ainda sem sincronização.'}
-        {!line.signed&&<span>App Secret ausente no canal.</span>}
-      </div>}
+      {line&&<details className="mk-hsm-line"><summary><Smartphone size={16}/>{line.phone?.display||line.name}
+        <span className="mk-tag" data-hue={line.ready&&line.synced?'green':'amber'}>{!line.ready?'Cadastro incompleto':line.synced?'Sincronizado':'Sem sincronização'}</span>
+        {!line.signed&&<span className="mk-tag" data-hue="amber">App Secret ausente no canal.</span>}
+       </summary>
+       <div>WABA {line.waba||'não informada'}{!line.ready?' · Complete o cadastro em Canais.':line.phone&&<> · {line.phone.name} · Qualidade {line.phone.quality||'—'} · Verificação {line.phone.verification||'—'}</>}
+       {line.synced&&<> · {new Date(line.synced).toLocaleString('pt-BR')}</>}</div>
+      </details>}
       {busy&&<p role="status">Processando solicitação…</p>}
       <div className="it-tools">
         <div className="segmentado"><button className={!remote?'active':''} onClick={()=>switchTab(false)} aria-pressed={!remote}><FileText size={16}/>Meus modelos</button><button disabled={!line} className={remote?'active':''} onClick={()=>switchTab(true)} aria-pressed={remote}><Smartphone size={16}/>Catálogo da Meta</button></div>
@@ -98,17 +100,21 @@ export function MetaTemplates({channels}:{channels:()=>void}){
         <select aria-label="Filtrar por status" value={filter} onChange={e=>status(e.target.value)}><option value="">Todos os status</option>{[...new Set(items.map(x=>x.status))].map(x=><option key={x} value={x}>{statuses[x]||x}</option>)}</select>
       </div>
       {selected&&<div className="mt-details"><button onClick={()=>view(undefined)}>Fechar prévia</button><WhatsAppPreview model={selected} unit={unit} sender={sender} sample={sample}/></div>}
-      <div className="it-table"><table><thead><tr><th>Modelo</th><th>Categoria</th><th>Status</th><th>Ações</th></tr></thead>
-      <tbody>{rows.map(m=><tr key={m.id}><td>{m.name}<small>{m.language}{m.waba?' · WABA '+m.waba:''}</small></td><td>{categories[m.category]||m.category}</td><td><span className={m.status==='APPROVED'?'online':'it-badge'}>{statuses[m.status]||m.status}</span>{m.status==='REJECTED'&&<small>{m.rejected_reason||'Motivo não informado pela Meta.'}</small>}</td>
-      <td><div className="it-actions"><button onClick={()=>view(m)}>Prévia</button>
+      <div className="mk-grid">{rows.map(m=><article key={m.id} className="mk-card">
+       <div className="mk-title"><i className="mk-icon" data-hue="green"><FileText size={19}/></i><h3>{m.name}</h3>
+        <span className="mk-tag" data-hue={m.status==='APPROVED'?'green':m.status==='REJECTED'?'red':m.status==='DRAFT'?'gray':'amber'}>{statuses[m.status]||m.status}</span></div>
+       <small>{categories[m.category]||m.category} · {m.language}{m.waba?' · WABA '+m.waba:''}</small>
+       <p className="mk-excerpt">{m.body}</p>
+       {m.status==='REJECTED'&&<span className="mk-tag" data-hue="red">{m.rejected_reason||'Motivo não informado pela Meta.'}</span>}
+       <footer><button onClick={()=>{view(m);requestAnimationFrame(()=>document.querySelector<HTMLElement>('.mt-details button')?.focus())}}><Eye size={16}/>Prévia</button>
       {!remote&&m.status==='DRAFT'&&<>
-        <button disabled={busy} onClick={()=>start(m)}>Editar</button>
-        <button disabled={busy} className="danger" onClick={()=>act('remove',m)}>Excluir</button>
+        <IconAction icon={Pencil} label={'Editar '+m.name} disabled={busy} onClick={()=>start(m)}/>
+        <IconAction icon={Trash2} label={'Excluir '+m.name} disabled={busy} onClick={()=>act('remove',m)}/>
         {line?.ready&&<button disabled={busy} onClick={()=>act('submit',m)}>Enviar para análise</button>}
       </>}
       {!remote&&m.status==='APPROVED'&&<button disabled={busy||!data.testing||m.number!==number} onClick={()=>act('test',m)}>Enviar teste</button>}
-      {!remote&&m.status!=='DRAFT'&&<button disabled={busy} onClick={()=>start({...m,id:'',name:m.name+'_copia'})}>Duplicar</button>}
-      </div></td></tr>)}</tbody></table>
+      {!remote&&m.status!=='DRAFT'&&<button disabled={busy} onClick={()=>start({...m,id:'',name:m.name+'_copia'})}><Copy size={15}/>Duplicar</button>}
+      </footer></article>)}
       {!rows.length&&<p className="empty">{query||filter?'Nenhum resultado.':remote?'Nenhum modelo sincronizado.':'Crie um rascunho para preparar mensagens e convites.'}</p>}</div>
     </>}
   </section></div>

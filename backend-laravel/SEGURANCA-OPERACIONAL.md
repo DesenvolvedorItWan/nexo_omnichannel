@@ -2,7 +2,7 @@
 
 ## Limites por minuto
 
-O middleware `throttle:panel` cobre todos os grupos staff e admin de `routes/nexo.php`, incluindo o arquivo de atendimentos. Abrange as famílias `/api/conversas`, `contacts`, `desk-media`, `rede`, `customers`, `admin/leal`, `admin/operations`, `admin/contact-labels`, `admin/flows`, `admin/agents` e `admin/company`. Os limites específicos de integração, mídia, login e webhook permanecem independentes.
+O middleware `throttle:panel` cobre todos os grupos staff e admin de `routes/nexo.php`, incluindo o arquivo de atendimentos. Abrange as famílias `/api/conversas`, `contacts`, `desk-media`, `rede`, `customers`, `admin/desk-options`, `admin/dialogflow`, `admin/operations`, `admin/contact-labels`, `admin/flows`, `admin/agents` e `admin/company`. Os limites específicos de integração, mídia, login e webhook permanecem independentes.
 
 | Variável | Padrão | Consumo |
 |---|---:|---|

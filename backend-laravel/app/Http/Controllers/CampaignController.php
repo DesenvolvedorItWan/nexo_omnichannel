@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\BusinessCode;
 use App\Services\CampaignAudience;
 use App\Services\CampaignOrigin;
+use App\Services\CampaignRouting;
 use App\Services\Distribution;
 use App\Services\Marketing;
 use App\Services\Nexo;
@@ -41,6 +42,7 @@ final class CampaignController
             abort_unless(is_string($service) && $services->containsStrict('id', $service), 403);
         }
         $marketing = new Marketing($n);
+        $routing = new CampaignRouting($n, $services->pluck('id')->all());
         if ($r->isMethod('POST')) {
             $r->validate(['unit' => 'required|string', 'action' => 'required|string', 'id' => 'nullable|string|max:100']);
 
@@ -73,10 +75,10 @@ final class CampaignController
                 });
             }
 
-            return DB::transaction(function () use ($r, $marketing, $n, $admin, $user, $service) {
+            return DB::transaction(function () use ($r, $marketing, $n, $admin, $user, $service, $routing) {
                 DB::table('nexo_rede_unidades')->where('id', $n->unit)->lockForUpdate()->firstOrFail();
 
-                return $this->change($r, $marketing, $admin, $user->id, $service);
+                return $this->change($r, $marketing, $admin, $user->id, $service, $routing);
             });
         }
         $data = ['unit' => $n->unit, 'company' => $n->company()->nome, 'campaigns' => $n->table('nx_campaigns')->orderBy('name')->get()];
@@ -136,19 +138,21 @@ final class CampaignController
             if (in_array($state, ['agendada', 'pausada']) && $sends->count() && ! $sends->whereIn('status', ['agendado', 'enfileirado', 'processando'])->count()) {
                 $state = 'concluída';
             }
-            $rows[] = ['funnel' => CampaignOrigin::funnel($n, $batch->id), 'id' => $batch->id, 'service' => $batch->service, 'title' => $batch->title, 'revision' => (int) $batch->revision, 'changed' => $batch->changed,
+            $rows[] = ['response_flow_id' => $batch->response_flow_id, 'fallback_service_id' => $batch->fallback_service_id, 'funnel' => CampaignOrigin::funnel($n, $batch->id), 'id' => $batch->id, 'service' => $batch->service, 'title' => $batch->title, 'revision' => (int) $batch->revision, 'changed' => $batch->changed,
                 'draft' => $d, 'state' => $state, 'total' => $sends->count(), 'answered' => $answers->count(), 'counts' => $counts, 'contacts' => $contacts, 'planned' => $planned,
                 'ended' => $n->table('nx_batch_end')->where('batch', $batch->id)->value('ended')];
         }
 
-        return $data + ['limit' => config('nexo.audience_limit'), 'connectors' => $connectors, 'more' => $more, 'attribution' => $admin ? CampaignOrigin::overview($n) : null, 'service' => $service ?? '', 'services' => $services, 'batches' => $rows, 'people' => ($r->filled('code') ? $people->whereStrict('code', (string) BusinessCode::parse($r->query('code'))) : $people)->values(), 'numbers' => $marketing->numbers(),
+        return $data + ['responseFlows' => $routing->options(), 'fallbackServices' => $services->where('active', true)->values(), 'limit' => config('nexo.audience_limit'), 'connectors' => $connectors, 'more' => $more, 'attribution' => $admin ? CampaignOrigin::overview($n) : null, 'service' => $service ?? '', 'services' => $services, 'batches' => $rows, 'people' => ($r->filled('code') ? $people->whereStrict('code', (string) BusinessCode::parse($r->query('code'))) : $people)->values(), 'numbers' => $marketing->numbers(),
             'projects' => $n->table('estate_projects')->get(['id', 'name']), 'shifts' => $n->settings('itwan_work_hours'), 'dispatch' => (config('nexo.dispatch') && config('nexo.campaigns'))];
     }
 
-    private function change(Request $r, Marketing $m, bool $admin, string $actor, ?string $service): array
+    private function change(Request $r, Marketing $m, bool $admin, string $actor, ?string $service, CampaignRouting $routing): array
     {
         $n = $m->n;
         $action = $r->input('action');
+        $hasRoute = $r->hasAny(['response_flow_id', 'fallback_service_id']);
+        abort_if($hasRoute && $action !== 'save', 422, 'Configure a resposta somente no rascunho do disparo.');
         $id = $r->input('id');
         if (in_array($action, ['createCampaign', 'editCampaign'])) {
             abort_unless($admin, 403);
@@ -198,6 +202,11 @@ final class CampaignController
             }
             $people = $m->audience($service, null, $keys);
             abort_if($batch && $batch->state !== 'rascunho', 409);
+            $route = $hasRoute
+                ? $r->validate(['response_flow_id' => 'present|nullable|string|max:220', 'fallback_service_id' => 'present|nullable|string|max:220'])
+                : ['response_flow_id' => $batch?->response_flow_id, 'fallback_service_id' => $batch?->fallback_service_id];
+            $routing->validate($route['response_flow_id'], $route['fallback_service_id']);
+            $row += $route;
             $d = $r->validate(['title' => 'required|string|max:150', 'campaign' => 'required|string', 'body' => 'required|string|max:4000',
                 'date' => 'nullable|date', 'skipOpen' => 'required|boolean', 'duplicate' => 'required|in:keep,skip,reject',
                 'codes' => 'array|max:5000|prohibits:ids',  'ids' => 'array|max:5000',  'copies' => 'array',
@@ -281,6 +290,7 @@ final class CampaignController
             $sends = $n->table('painel_envios')->where('lote', $id);
             if ($action === 'approve' && $batch->state === 'rascunho') {
                 abort_unless($admin && $r->boolean('confirm'), 403);
+                $routing->validate($batch->response_flow_id, $batch->fallback_service_id);
                 abort_unless((config('nexo.dispatch') && config('nexo.campaigns')), 409, 'Envios externos desativados neste ambiente.');
                 abort_unless(! empty($d['number']) && ! empty($d['model']), 422, 'Selecione uma linha com HSM de marketing aprovado para agendar.');
                 abort_unless(! empty($d['date']) && strtotime($d['date']) > now()->timestamp, 422, 'Escolha uma data e hora futuras.');

@@ -1,0 +1,443 @@
+{
+  "base": "e89aca1c + alterações locais documentadas em P0-LINUX.md",
+  "items": [
+    {
+      "scenario": "100",
+      "utc": "2026-12-26T23:27:43-03:00",
+      "owner": "Codex",
+      "command": "python tests/ops/p25-run.py 100",
+      "commit": "e89aca1cc6e9c1156fc6b94af06b851c5f6cbc98",
+      "os": "Linux",
+      "status": "PASS",
+      "environment": "Docker internal, Horizon x2, Redis, SQL Developer, HTTP fake",
+      "metrics": {
+        "size": 100,
+        "sent": 100,
+        "review": 0,
+        "attempts": 100,
+        "receipts": 100,
+        "failed": 0,
+        "active": 0,
+        "depth": 0,
+        "workers": 2,
+        "restart": false,
+        "restartedWith": 0,
+        "killed": false,
+        "http_fake": 100,
+        "unique": 100,
+        "seconds": 11.373,
+        "sent_per_s": 8.79,
+        "worker_p95_ms": 202.796,
+        "max_worker_bytes": "40370176"
+      },
+      "image": "sha256:57e5c6d89485c4edf1e437f97aa160d1a2ee00ba22f4e4e54f1aa369880d74d8"
+    },
+    {
+      "scenario": "500",
+      "utc": "2026-12-26T23:29:18-03:00",
+      "owner": "Codex",
+      "command": "python tests/ops/p25-run.py 500",
+      "commit": "e89aca1cc6e9c1156fc6b94af06b851c5f6cbc98",
+      "os": "Linux",
+      "status": "PASS",
+      "environment": "Docker internal, Horizon x2, Redis, SQL Developer, HTTP fake",
+      "metrics": {
+        "size": 500,
+        "sent": 500,
+        "review": 0,
+        "attempts": 500,
+        "receipts": 500,
+        "failed": 0,
+        "active": 0,
+        "depth": 0,
+        "workers": 2,
+        "restart": false,
+        "restartedWith": 0,
+        "killed": false,
+        "http_fake": 500,
+        "unique": 500,
+        "seconds": 42.598,
+        "sent_per_s": 11.74,
+        "worker_p95_ms": 201.356,
+        "max_worker_bytes": "40370176"
+      },
+      "image": "sha256:5ff82e9c890d26c1efabd95742989c43b8bae032f8174a4617c86c4501a37136"
+    },
+    {
+      "scenario": "1400",
+      "utc": "2026-12-26T23:30:41-03:00",
+      "owner": "Codex",
+      "command": "python tests/ops/p25-run.py 1400",
+      "commit": "e89aca1cc6e9c1156fc6b94af06b851c5f6cbc98",
+      "os": "Linux",
+      "status": "PASS",
+      "environment": "Docker internal, Horizon x2, Redis, SQL Developer, HTTP fake",
+      "metrics": {
+        "size": 1400,
+        "sent": 1400,
+        "review": 0,
+        "attempts": 1400,
+        "receipts": 1400,
+        "failed": 0,
+        "active": 0,
+        "depth": 0,
+        "workers": 2,
+        "restart": false,
+        "restartedWith": 0,
+        "killed": false,
+        "http_fake": 1400,
+        "unique": 1400,
+        "seconds": 111.14,
+        "sent_per_s": 12.6,
+        "worker_p95_ms": 218.547,
+        "max_worker_bytes": "44564480"
+      },
+      "image": "sha256:5ff82e9c890d26c1efabd95742989c43b8bae032f8174a4617c86c4501a37136"
+    },
+    {
+      "scenario": "deploy",
+      "utc": "2026-12-26T23:34:25-03:00",
+      "owner": "Codex",
+      "command": "python tests/ops/p25-run.py deploy",
+      "commit": "e89aca1cc6e9c1156fc6b94af06b851c5f6cbc98",
+      "os": "Linux",
+      "status": "PASS",
+      "environment": "Docker internal, Horizon x2, Redis, SQL Developer, HTTP fake",
+      "metrics": {
+        "size": 100,
+        "sent": 100,
+        "review": 0,
+        "attempts": 100,
+        "receipts": 100,
+        "failed": 0,
+        "active": 0,
+        "depth": 0,
+        "workers": 4,
+        "restart": true,
+        "restartedWith": 96,
+        "killed": false,
+        "http_fake": 100,
+        "unique": 100,
+        "seconds": 17.75,
+        "sent_per_s": 5.63,
+        "worker_p95_ms": 228.931,
+        "max_worker_bytes": "40370176"
+      },
+      "image": "sha256:5ff82e9c890d26c1efabd95742989c43b8bae032f8174a4617c86c4501a37136"
+    },
+    {
+      "scenario": "kill",
+      "utc": "2026-12-26T23:39:12-03:00",
+      "owner": "Codex",
+      "command": "python tests/ops/p25-run.py kill",
+      "commit": "e89aca1cc6e9c1156fc6b94af06b851c5f6cbc98",
+      "os": "Linux",
+      "status": "FAIL",
+      "environment": "Docker internal, Horizon x2, Redis, SQL Developer, HTTP fake",
+      "sql_error": 1205,
+      "origin": [
+        "CampaignDispatch.php:210"
+      ],
+      "type": "Illuminate\\Database\\QueryException",
+      "line": "Connection.php:866",
+      "image": "sha256:1ab44789eb92c0463558e6197d47da5ae510b93c7979a9b4952e0878b6679023"
+    },
+    {
+      "scenario": "kill",
+      "utc": "2026-12-26T23:41:11-03:00",
+      "owner": "Codex",
+      "command": "python tests/ops/p25-run.py kill",
+      "commit": "e89aca1cc6e9c1156fc6b94af06b851c5f6cbc98",
+      "os": "Linux",
+      "status": "PASS",
+      "environment": "Docker internal, Horizon x2, Redis, SQL Developer, HTTP fake",
+      "metrics": {
+        "size": 100,
+        "sent": 99,
+        "review": 1,
+        "attempts": 100,
+        "receipts": 99,
+        "failed": 1,
+        "active": 0,
+        "depth": 0,
+        "workers": 3,
+        "restart": false,
+        "restartedWith": 0,
+        "killed": true,
+        "http_fake": 100,
+        "unique": 100,
+        "seconds": 69.095,
+        "sent_per_s": 1.43,
+        "worker_p95_ms": 493.631,
+        "max_worker_bytes": "40370176"
+      },
+      "image": "sha256:131f3f5d239db47de3a4108796df9f4c0ba47915750a26e4254613055e1d2fd4"
+    },
+    {
+      "scenario": "kill",
+      "utc": "2026-12-26T23:45:25-03:00",
+      "owner": "Codex",
+      "command": "python tests/ops/p25-run.py kill",
+      "commit": "e89aca1cc6e9c1156fc6b94af06b851c5f6cbc98",
+      "os": "Linux",
+      "status": "PASS",
+      "environment": "Docker internal, Horizon x2, Redis, SQL Developer, HTTP fake",
+      "metrics": {
+        "size": 100,
+        "sent": 99,
+        "review": 1,
+        "attempts": 100,
+        "receipts": 99,
+        "failed": 1,
+        "active": 0,
+        "depth": 0,
+        "workers": 3,
+        "restart": false,
+        "restartedWith": 0,
+        "killed": true,
+        "http_fake": 100,
+        "unique": 100,
+        "seconds": 71.828,
+        "sent_per_s": 1.38,
+        "worker_p95_ms": 242.562,
+        "max_worker_bytes": "40370176"
+      },
+      "image": "sha256:a56b3d351f61120b4972305fac15bb22dba1329af6102295581192ad7dcb3f61"
+    },
+    {
+      "scenario": "deadlock",
+      "utc": "2026-12-26T23:45:11-03:00",
+      "commit": "e89aca1cc6e9c1156fc6b94af06b851c5f6cbc98",
+      "owner": "Codex",
+      "php": "8.4.29",
+      "os": "Linux",
+      "command": "php tests/ops/p25.php deadlock",
+      "sql": {
+        "edition": "Developer Edition (64-bit)",
+        "version": "16.0.4335.5",
+        "transport": "TCP"
+      },
+      "lab": "NexoLabae8256a61007",
+      "metrics": {
+        "attempts": 2,
+        "rows": 1,
+        "accepted": 1,
+        "ms": 69.54,
+        "errors": 0,
+        "reconcile_reads": 2
+      },
+      "status": "PASS",
+      "cleanup": true,
+      "image": "sha256:8c6931f335b612b8a27654db631f740bb44a8405529ba94ec383ff49659f315e"
+    },
+    {
+      "scenario": "webhook",
+      "utc": "2026-12-26T23:35:59-03:00",
+      "commit": "e89aca1cc6e9c1156fc6b94af06b851c5f6cbc98",
+      "owner": "Codex",
+      "php": "8.4.29",
+      "os": "Linux",
+      "command": "php tests/ops/p25.php webhook",
+      "sql": {
+        "edition": "Developer Edition (64-bit)",
+        "version": "16.0.4335.5",
+        "transport": "TCP"
+      },
+      "metrics": {
+        "operations": 200,
+        "seconds": 2.951,
+        "per_s": 67.77,
+        "p50_ms": 58.5,
+        "p95_ms": 120.74,
+        "max_ms": 351.53,
+        "processes": 4,
+        "overlap_ms": 2786.93,
+        "max_process_bytes": 25165824,
+        "sql_observations": {
+          "samples": 0,
+          "peak_grant_kb": 0,
+          "peak_requested_kb": 0,
+          "peak_waiters": 0,
+          "peak_blocked": 0,
+          "waits": []
+        },
+        "slowest_sql": {
+          "ms": 189.08,
+          "at": "BusinessCode.php:33"
+        },
+        "queries_per_worker": 800,
+        "first_p95_ms": 351.53,
+        "remaining_p95_ms": 109.06,
+        "messages": 100,
+        "protocols": 100,
+        "unique_inbound": 100,
+        "replays": 100,
+        "errors": 0,
+        "warm_ms": null
+      },
+      "status": "PASS",
+      "cleanup": true
+    },
+    {
+      "scenario": "backup",
+      "utc": "2026-12-26T23:36:04-03:00",
+      "commit": "e89aca1cc6e9c1156fc6b94af06b851c5f6cbc98",
+      "owner": "Codex",
+      "php": "8.4.29",
+      "os": "Linux",
+      "command": "php tests/ops/p25.php backup",
+      "sql": {
+        "edition": "Developer Edition (64-bit)",
+        "version": "16.0.4335.5",
+        "transport": "TCP"
+      },
+      "verification": {
+        "seq": 13,
+        "rows": 13,
+        "padding": 4096,
+        "receipt_recovered_twice_no_replay": true
+      },
+      "metrics": {
+        "before": 5,
+        "writes_during": 10,
+        "backup_ms": 259.78,
+        "last": 31,
+        "restored": 13,
+        "lost": 18,
+        "rpo_ms": 305.078,
+        "rto_ms": 2122.28,
+        "errors": 0
+      },
+      "status": "PASS",
+      "cleanup": true
+    },
+    {
+      "scenario": "panel",
+      "utc": "2026-12-26T23:36:15-03:00",
+      "commit": "e89aca1cc6e9c1156fc6b94af06b851c5f6cbc98",
+      "owner": "Codex",
+      "php": "8.4.29",
+      "os": "Linux",
+      "command": "php tests/ops/p25.php panel",
+      "sql": {
+        "edition": "Developer Edition (64-bit)",
+        "version": "16.0.4335.5",
+        "transport": "TCP"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 25.71,
+        "per_s": 3.89,
+        "p50_ms": 4225.81,
+        "p95_ms": 6622.1,
+        "max_ms": 9756.09,
+        "processes": 20,
+        "overlap_ms": 16510.23,
+        "max_process_bytes": 27262976,
+        "sql_observations": {
+          "samples": 105,
+          "peak_grant_kb": 28960,
+          "peak_requested_kb": 28960,
+          "peak_waiters": 0,
+          "peak_blocked": 2,
+          "waits": {
+            "PAGELATCH_SH": 2,
+            "running": 1329,
+            "PREEMPTIVE_OS_FLUSHFILEBUFFERS": 9,
+            "WRITELOG": 3,
+            "WAIT_ON_SYNC_STATISTICS_REFRESH": 2,
+            "LCK_M_SCH_S": 1,
+            "RESOURCE_SEMAPHORE_QUERY_COMPILE": 23,
+            "RESERVED_MEMORY_ALLOCATION_EXT": 1
+          }
+        },
+        "slowest_sql": {
+          "ms": 7788.72,
+          "at": "MessageScope.php:45"
+        },
+        "queries_per_worker": 250,
+        "first_p95_ms": 7827.95,
+        "remaining_p95_ms": 5208.28,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0,
+        "warm_ms": null
+      },
+      "status": "PASS",
+      "cleanup": true
+    },
+    {
+      "scenario": "panel",
+      "utc": "2026-12-26T23:36:51-03:00",
+      "commit": "e89aca1cc6e9c1156fc6b94af06b851c5f6cbc98",
+      "owner": "Codex",
+      "php": "8.4.29",
+      "os": "Linux",
+      "command": "php tests/ops/p25.php panel",
+      "sql": {
+        "edition": "Developer Edition (64-bit)",
+        "version": "16.0.4335.5",
+        "transport": "TCP"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 4.429,
+        "per_s": 22.58,
+        "p50_ms": 753.04,
+        "p95_ms": 1118.45,
+        "max_ms": 1217.69,
+        "processes": 20,
+        "overlap_ms": 3722.99,
+        "max_process_bytes": 27262976,
+        "sql_observations": {
+          "samples": 20,
+          "peak_grant_kb": 13904,
+          "peak_requested_kb": 13904,
+          "peak_waiters": 0,
+          "peak_blocked": 2,
+          "waits": {
+            "running": 104,
+            "PREEMPTIVE_OS_FLUSHFILEBUFFERS": 6,
+            "LCK_M_SCH_S": 1,
+            "WAIT_ON_SYNC_STATISTICS_REFRESH": 1,
+            "LCK_M_S": 1,
+            "MEMORY_ALLOCATION_EXT": 1
+          }
+        },
+        "slowest_sql": {
+          "ms": 474.67,
+          "at": "MessageScope.php:45"
+        },
+        "queries_per_worker": 250,
+        "first_p95_ms": 1027.85,
+        "remaining_p95_ms": 1118.45,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0,
+        "warm_ms": 416.62
+      },
+      "status": "PASS",
+      "cleanup": true
+    }
+  ],
+  "tls": [
+    "TLS + HSTS, public health hidden, spoof blocked",
+    "Reverb WSS ping/pong, foreign origin denied"
+  ],
+  "restore": "SQL + Redis AOF + encrypted file restored in 5146 ms (quiescent synthetic checkpoint, no traffic or worker restart)",
+  "health": [
+    "OK redis",
+    "OK worker",
+    "OK clock",
+    "ALERT clock",
+    "OK clock",
+    "ALERT worker",
+    "ALERT redis",
+    "OK redis",
+    "OK worker"
+  ],
+  "scanner": [
+    "ClamAV 1.4.6/28222/Sat Dec 26 06:27:06 2026",
+    "stdin: OK"
+  ]
+}

@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
-import {Activity,Bot,BriefcaseBusiness,Building2,CalendarClock,ChartColumn,ChevronDown,Clock3,ContactRound,DoorOpen,FileText,House,Infinity as Meta,Landmark,LogOut,Megaphone,MessagesSquare,Monitor,Network,Plug,Radio,Search,Settings2,ShieldCheck,Tags,TextQuote,UserRoundSearch,UsersRound,Workflow,X,type LucideIcon} from 'lucide-react'
+import {Activity,Bot,BriefcaseBusiness,Building2,CalendarClock,ChartColumn,ChevronDown,Clock3,ContactRound,DoorOpen,FileText,House,Infinity as Meta,Landmark,LogOut,Megaphone,MessagesSquare,Monitor,Plug,Radio,Search,Settings2,ShieldCheck,Tags,TextQuote,UserRoundSearch,UsersRound,Workflow,X,type LucideIcon} from 'lucide-react'
 import {NexoLogo} from './MarcaCorporativa'
 import {Initials} from './WorkspaceParts'
 import {abrirUnidade,useRede} from '../lib/rede'
@@ -22,7 +22,6 @@ export const areas:Area[]=[
  ]},
  {id:'automation',title:'Automação',icon:Workflow,links:[
   ['flows','Fluxos',Workflow,'bot editor'],['Sistema/Mensagens pré-definidas','Mensagens pré-definidas',TextQuote,'respostas rápidas'],
-  ['Sistema/Horário de Atendimento','Triagem anterior',Network,'horário de atendimento textos testar empreendimentos'],
   ['dialogflow','Dialogflow ES',Bot]
  ]},
  {id:'admin',title:'Administração',icon:Settings2,links:[

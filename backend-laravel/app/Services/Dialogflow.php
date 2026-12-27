@@ -99,7 +99,7 @@ final class Dialogflow
 
             return in_array($name, ['cx', 'comercial', 'relacionamento', 'atendimento', 'atendente'], true) ? $name : null;
         } catch (Throwable) {
-            logger()->warning('Dialogflow indisponível. Triagem local aplicada.');
+            logger()->warning('Dialogflow indisponível.');
 
             return null;
         }

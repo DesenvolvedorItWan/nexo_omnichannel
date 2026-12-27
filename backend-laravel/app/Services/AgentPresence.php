@@ -22,8 +22,13 @@ final class AgentPresence
     public function state(string $id): array
     {
         $p = $this->n->table('wa_presenca')->where('user_id', $id)->first();
+
+        return self::snapshot($p, $this->n->settings('nx_block_'.$id));
+    }
+
+    public static function snapshot(?object $p, array $block): array
+    {
         $live = $p && strtotime($p->visto_em) > now()->timestamp - 90;
-        $block = $this->n->settings('nx_block_'.$id);
         if (($block['until'] ?? 0) > now()->timestamp) {
             return $block + ['live' => $live];
         }

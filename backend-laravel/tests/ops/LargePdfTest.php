@@ -1,6 +1,6 @@
 <?php
 
-namespace Tests\Ops;
+namespace Tests\ops;
 
 use App\Services\Nexo;
 use App\Services\TemplateMedia;

@@ -107,11 +107,11 @@ final class TeamController
             return ['id' => $s->id, 'nome' => $s->nome, 'ordem' => $s->ordem > 0 ? (int) $s->ordem : null, 'criado_em' => $s->criado_em,
                 'membros' => $members->filter(fn ($m) => $m['services']->containsStrict($s->id))->pluck('id')->values()] + $cfg;
         });
-        $flow = $n->settings('leal_atendimento');
+        $flow = $n->settings('nx_desk_options');
         if ($r->is('*/services')) {
             $channels = (new ChannelCatalog($n))->all()->map(fn ($ch) => ['name' => $ch->name, 'type' => $ch->label()]);
 
-            return ['queueStats' => (new ServiceClock($n))->stats(), 'channels' => $channels, 'unit' => $n->unit, 'flow' => $flow['enabled'] ?? false, 'groups' => $groups, 'rows' => $services, 'members' => $members,
+            return ['queueStats' => (new ServiceClock($n))->stats(), 'channels' => $channels, 'unit' => $n->unit, 'groups' => $groups, 'rows' => $services, 'members' => $members,
                 'bots' => $n->table('agents')->get(['id', 'name']), 'distribution' => $n->settings('atendimento_distribuicao', ['ligada' => false, 'limite' => 10, 'voltaParaQuem' => false]),
                 'closing' => $n->settings('atendimento_encerramento', ['ligada' => false, 'texto' => ''])];
         }

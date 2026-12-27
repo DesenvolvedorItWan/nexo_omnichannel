@@ -37,22 +37,46 @@ final class MessageScope
         return self::previewQuery($n, $contacts, $user)->get()->keyBy('protocolo_id');
     }
 
-    public static function previewQuery(Nexo $n, Builder $contacts, string $user): Builder
+    // Bound workspace requests for concurrent page reads in SQL Server's default pool.
+    public static function pageSummaries(Nexo $n, array $contacts, string $user)
     {
+        $query = self::previewQuery($n, $contacts, $user);
+
+        return collect(DB::select($query->toSql().' OPTION (MAX_GRANT_PERCENT=0.5)', $query->getBindings()))->keyBy('protocolo_id');
+    }
+
+    public static function previewQuery(Nexo $n, Builder|array $contacts, string $user): Builder
+    {
+        // Keep large message bodies and metadata out of the window sorts. Compute
+        // the marker before ranking so SQL Server does not carry another LOB.
+        $wrap = DB::connection()->getQueryGrammar()->wrap(...);
+        $sender = $wrap('m.sender');
+        $id = $wrap('m.id');
+        $marker = $wrap('l.ultima');
+        $body = $wrap('m.body');
+        // A single bound JSON array keeps the SQL shape stable across page sizes.
+        $ids = is_array($contacts)
+            ? DB::query()->fromRaw("OPENJSON(?) WITH ([contact] nvarchar(240) '$') AS page_ids", [json_encode(array_values($contacts), JSON_THROW_ON_ERROR)])
+                ->selectRaw('contact COLLATE Latin1_General_100_BIN2')
+            : (clone $contacts)->select('id');
         $source = self::matching($n)
-            ->whereNull('p.encerrado_em')->whereIn('m.contact_id', (clone $contacts)->select('id'))
+            ->whereNull('p.encerrado_em')
+            ->whereIn('m.contact_id', $ids)
             ->leftJoin('nexo_painel_leitura as l', fn ($j) => $j->on('l.scope_id', '=', 'm.scope_id')
                 ->on('l.protocolo', '=', 'm.protocolo_id')->where('l.usuario', $user))
-            ->select(['m.protocolo_id', 'm.id', 'm.sender', 'm.created_at', 'm.body', 'l.ultima']);
+            ->select(['m.protocolo_id', 'm.id', 'm.created_at'])
+            ->selectRaw("CAST(LEFT($body,160) AS nvarchar(320)) AS preview, CAST($sender AS nvarchar(32)) AS sender,
+                CASE WHEN $sender = 'client' THEN 1 WHEN $sender = 'human' THEN 2 ELSE 0 END AS role_code,
+                CASE WHEN $id = $marker AND $sender = 'client' THEN 0 ELSE 1 END AS unread_flag");
         $order = 'PARTITION BY protocolo_id ORDER BY created_at DESC, id DESC';
         $ranked = DB::query()->fromSub($source, 'visible_messages')
-            ->selectRaw("protocolo_id, sender, LEFT(body,160) AS preview,
+            ->selectRaw("protocolo_id, sender, preview, role_code,
                 ROW_NUMBER() OVER ($order) AS position,
-                MAX(CASE WHEN sender = 'client' THEN created_at END) OVER (PARTITION BY protocolo_id) AS incoming,
-                MAX(CASE WHEN sender = 'human' THEN 1 ELSE 0 END) OVER (PARTITION BY protocolo_id) AS replied,
-                MIN(CASE WHEN id = ultima AND sender = 'client' THEN 0 ELSE 1 END) OVER ($order ROWS UNBOUNDED PRECEDING) AS after_marker");
+                MAX(CASE WHEN role_code = 1 THEN created_at END) OVER (PARTITION BY protocolo_id) AS incoming,
+                MAX(CASE WHEN role_code = 2 THEN 1 ELSE 0 END) OVER (PARTITION BY protocolo_id) AS replied,
+                MIN(unread_flag) OVER ($order ROWS UNBOUNDED PRECEDING) AS after_marker");
         $counted = DB::query()->fromSub($ranked, 'ranked_messages')
-            ->selectRaw("*, SUM(CASE WHEN sender = 'client' THEN after_marker ELSE 0 END) OVER (PARTITION BY protocolo_id) AS unread");
+            ->selectRaw('*, SUM(CASE WHEN role_code = 1 THEN after_marker ELSE 0 END) OVER (PARTITION BY protocolo_id) AS unread');
 
         return DB::query()->fromSub($counted, 'previews')->where('position', 1);
     }

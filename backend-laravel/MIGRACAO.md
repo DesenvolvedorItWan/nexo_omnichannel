@@ -23,9 +23,9 @@ Para uma nova implantação, instale as dependências com composer install usand
 
 Aplique o esquema com `php artisan migrate`. Em uma base existente, confira o backup antes de aplicar novas migrações.
 
-## Microsoft Entra ID
+## Acesso local
 
-Configure ENTRA_TENANT_ID, ENTRA_CLIENT_ID e ENTRA_CLIENT_SECRET no ambiente do Laravel. Registre a URL de retorno APP_URL/api/auth/microsoft/callback no aplicativo web. Vincule cada identidade com `php artisan itwan:entra <tenant> <object-id> <id-local>`. O login local continua disponível.
+O NEXO aceita apenas e-mail e senha de uma conta local ativa. Antes da atualização, confirme que os administradores conseguem entrar com senha. A migração 000020 remove a tabela de vínculos externos somente quando vazia. Se houver registros, exporte-os com segurança, confira as contas locais e faça a remoção autorizada dos vínculos antes de repetir a migração. A reversão recria a tabela vazia. Não altera contas nem senhas.
 
 ## Integrações e publicação
 
@@ -52,20 +52,22 @@ Na pasta backend-laravel, execute php vendor/bin/phpunit com PHP 8.4 e PDO SQLSR
 
 ## Publicação em Linux
 
-O Dockerfile usa Node apenas na etapa de compilação. O pacote de execução usa Apache com PHP 8.4, PDO SQLSRV, PCNTL e POSIX. O Compose declara web, Redis, Reverb, Horizon e agendador. A instância SQL Server é externa. A montagem da imagem e a inicialização do Compose ainda precisam de validação em um host Linux com Docker.
+O Dockerfile usa Node apenas na etapa de compilação. O pacote de execução usa Apache com PHP 8.4, PDO SQLSRV, PCNTL e POSIX. O Compose declara web, Redis, Reverb, Horizon e agendador. A instância SQL Server é externa. A imagem e a configuração foram verificadas no laboratório Linux. Valide o conjunto de serviços no servidor de destino antes de habilitar tráfego.
 
-1. Na raiz, configure NEXO_REDIS_PASSWORD no ambiente ou em um .env privado baseado em .env.example. Crie backend-laravel/.env.production a partir do exemplo usando segredos privados. Preserve APP_KEY para bases já importadas. Configure SQL Server acessível pelos contêineres, APP_URL e NEXO_PUBLIC_URL com HTTPS, SESSION_SECURE_COOKIE=true, REVERB_APP_ID, REVERB_APP_KEY e REVERB_APP_SECRET. Defina NEXO_WS_URL com a origem wss pública e REVERB_ALLOWED_ORIGINS com os nomes dos hosts da interface, sem esquema. Informe NEXO_TRUSTED_PROXIES somente com IPs dos proxies que sobrescrevem X-Forwarded-Proto.
-2. Injete NEXO_REDIS_PASSWORD no ambiente do Compose por um gerenciador de segredos. O Redis é interno e usa volume persistente. Não publique a porta 6379. Preserve os envios desligados.
+1. Crie backend-laravel/.env.production a partir do exemplo da mesma pasta. Inclua NEXO_REDIS_PASSWORD nesse arquivo privado. Preserve APP_KEY para bases já importadas. Configure SQL Server acessível pelos contêineres, APP_URL e NEXO_PUBLIC_URL com HTTPS, SESSION_SECURE_COOKIE=true, REVERB_APP_ID, REVERB_APP_KEY e REVERB_APP_SECRET. Defina NEXO_WS_URL com a origem wss pública e REVERB_ALLOWED_ORIGINS com os nomes dos hosts da interface, sem esquema. Informe NEXO_TRUSTED_PROXIES somente com IPs dos proxies que sobrescrevem X-Forwarded-Proto.
+2. Evite exportar NEXO_REDIS_PASSWORD com valor diferente no shell, pois a variável tem precedência sobre o arquivo. O Redis é interno e usa volume persistente. Não publique a porta 6379. Preserve os envios desligados.
 3. Antes de iniciar, faça backup do SQL Server. Execute os comandos abaixo na raiz para validar a configuração, preparar a imagem e aplicar o esquema. Use banco de homologação no primeiro ensaio.
 
 ```sh
-docker compose config --quiet
-docker compose build web
-docker compose up -d redis
-docker compose run --rm web php artisan migrate --force
-docker compose up -d --no-build
-docker compose exec web php artisan horizon:status
-docker compose exec web php artisan schedule:list
+set -eu
+python3 scripts/preflight.py
+dc() { docker compose --env-file backend-laravel/.env.production -f compose.yaml "$@"; }
+dc build web
+dc up -d --no-build --wait redis signatures
+dc run --rm --no-deps web php artisan migrate --force
+dc up -d --no-build --wait
+dc exec horizon php artisan horizon:status
+dc exec scheduler php artisan schedule:list
 ```
 
 4. Encaminhe o HTTP para 127.0.0.1:8184 e o WebSocket /app/ para 127.0.0.1:8185. Preserve o cabeçalho Host. Não publique a API interna /apps/ do Reverb. O painel Filas e infraestrutura consulta o estado dos serviços e oferece acesso ao Horizon quando ativo. As filas replies, campaigns e default usam processos separados.
@@ -85,7 +87,7 @@ Para Dialogflow ES, configure NEXO_DIALOGFLOW_FILES como objeto JSON que associa
 
 ## Antes da troca definitiva
 
-Validar Redis e Horizon no Linux, autenticação Entra, canais, respostas de APIs reais, mídia, relatórios e distribuição avançada. Confira totais e reconcilie mensagens e lotes antes da troca.
+Validar Redis e Horizon no Linux, autenticação por e-mail e senha, canais, respostas de APIs reais, mídia, relatórios e distribuição avançada. Confira totais e reconcilie mensagens e lotes antes da troca.
 
 ## Atendimento e anexos
 

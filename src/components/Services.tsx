@@ -13,7 +13,7 @@ const defaults={
 type Service=typeof defaults
 type Data={
  queueStats?:Record<string,{waiting:number,pending:number,late:number,alerts:number}>
- unit:string;flow:boolean;channels:{name:string,type:string}[];bots:{id:string,name:string}[]
+ unit:string;channels:{name:string,type:string}[];bots:{id:string,name:string}[]
  distribution:{batchSize?:number,ligada:boolean,limite:number,voltaParaQuem:boolean}
  closing:{ligada:boolean,texto:string}
  rows:Service[];members:{id:string,nome:string,role:string|null}[]
@@ -155,7 +155,7 @@ function Editor({data,initial,readOnly,busy,company,cancel,save}:EditorProps){
  <label>Grupo de horário<select value={form.shift} onChange={e=>patch({shift:e.target.value})}><option value="">Horário da conta</option>{data.groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
  {group&&<div className="wide nx-hours-summary">{group.slots.map((r,i)=><span key={i}>{r.days.map(d=>['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'][d]).join(', ')} · {r.start} às {r.end}</span>)}<span>{group.exceptions.length} exceções · Fuso da unidade</span></div>}
  <label className="wide">Descrição<textarea rows={2} maxLength={2000} value={form.description} onChange={e=>patch({description:e.target.value})}/></label>
- <h3>Disponibilidade</h3>
+ <h3><Briefcase size={16}/>Disponibilidade</h3>
  {flag('active','Serviço ativo','Permite novas entradas e transferências.')}
  {flag('balance','Incluir na fila de balanceamento',data.distribution.ligada?'A distribuição da conta está ativa.':'Ative também a distribuição nas regras da conta.')}
  {flag('fixed','Respeitar carteira fixa','Aguarda o responsável pela carteira quando houver vínculo.')}
@@ -164,11 +164,11 @@ function Editor({data,initial,readOnly,busy,company,cancel,save}:EditorProps){
  <label>Distribuição<select value={form.mode} onChange={e=>patch({mode:e.target.value})}><option value="load">Menor carga</option><option value="rotate">Alternada</option></select></label>
  <label>Ao receber mensagem em uma pendência<select value={form.resume} onChange={e=>patch({resume:e.target.value})}>
  <option value="keep">Manter pendência</option><option value="agent">Retomar com o agente</option><option value="offline">Fila prioritária se o agente estiver offline</option><option value="queue">Sempre enviar à fila prioritária</option><option value="flow">Retornar ao Flow</option>
- </select>{form.resume==='flow'&&!data.flow&&<small>Ative a triagem da conta para o Flow assumir o retorno.</small>}</label>
- <h3>Primeira resposta · minutos de expediente</h3>
+ </select>{form.resume==='flow'&&<small>O retorno usa o fluxo publicado do canal. Sem fluxo ativo, segue para a fila humana.</small>}</label>
+ <h3><Clock size={16}/>Primeira resposta · minutos de expediente</h3>
  <small className="wide">A pendência impede distribuição. O SLA continua durante o expediente até a primeira resposta humana.</small>
  {duration('target','SLA de resposta')}{duration('alert','Exibir alerta após')}
- <h3>Automação · minutos corridos</h3>
+ <h3><Settings2 size={16}/>Automação · minutos corridos</h3>
  <small className="wide">Use zero para desativar cada prazo. O tempo conta a partir da última atividade no protocolo.</small>
  {duration('pendingMinutes','Marcar pendência após resposta do agente')}
  {duration('closePending','Encerrar pendência por inatividade')}
@@ -178,7 +178,7 @@ function Editor({data,initial,readOnly,busy,company,cancel,save}:EditorProps){
  {flag('transfer','Receber transferências de agentes')}
  {flag('direct','Permitir transferência direta a outro agente')}
  {flag('withinHours','Exibir como destino apenas no expediente do grupo')}
- <h3>Destinos permitidos</h3><small className="wide">Sem seleção, todos os destinos autorizados pelo perfil e horário ficam disponíveis.</small>
+ <h3><Network size={16}/>Destinos permitidos</h3><small className="wide">Sem seleção, todos os destinos autorizados pelo perfil e horário ficam disponíveis.</small>
  {data.rows.filter(s=>s.id!==form.id).map(s=><label key={s.id}><input type="checkbox" checked={form.targets.includes(s.id)} onChange={()=>patch({targets:toggle(form.targets,s.id)})}/>{s.nome}{!s.active?' · Inativo':''}</label>)}
  </>:tab==='Encerramento'?<>
  {flag('note','Observação obrigatória')}

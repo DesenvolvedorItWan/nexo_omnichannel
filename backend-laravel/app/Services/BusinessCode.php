@@ -2,31 +2,63 @@
 
 namespace App\Services;
 
+use Closure;
+use Illuminate\Database\ConcurrencyErrorDetector;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 final class BusinessCode
 {
     public const TABLES = ['contacts', 'atendimento_protocolos'];
 
+    private const ATTEMPTS = 8;
+
+    private static function retryable(Throwable $e): bool
+    {
+        if ($e instanceof UniqueConstraintViolationException) {
+            return str_contains((string) $e->getSql(), 'code_counters');
+        }
+
+        return (new ConcurrencyErrorDetector)->causedByConcurrencyError($e);
+    }
+
     // Keep the increment and insert in one transaction, including under an outer import.
+    private static function allocate(Nexo $n, string $kind, int $amount, Closure $then): mixed
+    {
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                return DB::transaction(function () use ($n, $kind, $amount, $then) {
+                    $counter = $n->table('code_counters')->where('kind', $kind);
+                    $last = (clone $counter)->lockForUpdate()->value('last_code');
+                    $end = (int) ($last ?? 0) + $amount;
+                    if ($last === null) {
+                        $n->add('code_counters', ['kind' => $kind, 'last_code' => $end]);
+                    } else {
+                        $counter->update(['last_code' => $end]);
+                    }
+
+                    return $then($end);
+                }, 1);
+            } catch (Throwable $e) {
+                if ($attempt >= self::ATTEMPTS || ! self::retryable($e)) {
+                    throw $e;
+                }
+                usleep(random_int(1000, 4000) * $attempt);
+            }
+        }
+    }
+
     public static function insert(Nexo $n, string $table, array $values): int
     {
         if (! in_array($table, self::TABLES, true)) {
             throw new \InvalidArgumentException('Tabela sem numeração.');
         }
 
-        return DB::transaction(function () use ($n, $table, $values) {
-            $counter = $n->table('code_counters')->where('kind', $table);
-            $last = (clone $counter)->lockForUpdate()->value('last_code');
-            $code = ($last ?? 0) + 1;
-            if ($last === null) {
-                $n->add('code_counters', ['kind' => $table, 'last_code' => $code]);
-            } else {
-                $counter->update(['last_code' => $code]);
-            }
-            $n->table($table)->insert(['scope_id' => $n->unit, 'code' => $code] + $values);
+        return self::allocate($n, $table, 1, function (int $end) use ($n, $table, $values) {
+            $n->table($table)->insert(['scope_id' => $n->unit, 'code' => $end] + $values);
 
-            return $code;
+            return $end;
         });
     }
 
@@ -35,17 +67,10 @@ final class BusinessCode
         if (! $rows) {
             return;
         }
-        DB::transaction(function () use ($n, $rows) {
-            $q = $n->table('code_counters')->where('kind', 'contacts');
-            $last = (clone $q)->lockForUpdate()->value('last_code');
-            $end = ($last ?? 0) + count($rows);
-            if ($last === null) {
-                $n->add('code_counters', ['kind' => 'contacts', 'last_code' => $end]);
-            } else {
-                $q->update(['last_code' => $end]);
-            }
+        self::allocate($n, 'contacts', count($rows), function (int $end) use ($n, $rows) {
+            $code = $end - count($rows);
             foreach ($rows as &$row) {
-                $row['code'] = ++$last;
+                $row['code'] = ++$code;
                 $row['scope_id'] = $n->unit;
             }
             unset($row);

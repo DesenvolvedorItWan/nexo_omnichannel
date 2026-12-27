@@ -1,0 +1,1 @@
+Ilustrações SVG de [unDraw](https://undraw.co/license) armazenadas localmente para uso no NEXO. [Houses](https://undraw.co/illustration/houses_owky) e [Chatting](https://undraw.co/illustration/chatting_5u5z). Ícones SVG por lucide-react (https://lucide.dev/icons/).

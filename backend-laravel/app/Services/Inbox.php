@@ -64,7 +64,12 @@ final class Inbox
                 if (! $wa) {
                     $n->put('nx_social', ['contact' => $id], ['connector' => $line, 'remote' => $remote, 'source' => $settings['ref'], 'received' => now()->getTimestampMs()]);
                 }
-                if (! $downloads && ! isset($meta['imageUrl']) && $c?->finalizada_em && preg_match('/^nota\s+([1-5])$/iu', trim($body), $match)) {
+                // Serialize ownership changes before deciding whether a bot may take over.
+                $c = $n->table('contacts')->where('id', $id)->lockForUpdate()->firstOrFail();
+                $inbound = Nexo::id('msg');
+                $decision = $wa ? CampaignOrigin::decide($n, $origin, $meta, $inbound, $remote) : [];
+                $direct = ($decision['attribution'] ?? null) === 'direct' && ! empty($decision['origin_send_id']);
+                if (! $direct && ! $downloads && ! isset($meta['imageUrl']) && $c?->finalizada_em && preg_match('/^nota\s+([1-5])$/iu', trim($body), $match)) {
                     $closed = $n->table('atendimento_protocolos')->where(['contact_id' => $id, 'encerrado_em' => $c->finalizada_em])->value('id');
                     $survey = $n->table('service_results')->where('protocol', $closed)->where('invited', '>=', now()->utc()->subDay()->format('Y-m-d\TH:i:s.v\Z'))->lockForUpdate()->first();
                     if ($survey) {
@@ -77,8 +82,6 @@ final class Inbox
                     }
                 }
                 $changed = ['last_message_at' => $now, 'finalizada_em' => null];
-                // Lock a concrete parent even when the open protocol does not exist yet.
-                $n->table('contacts')->where('id', $id)->lockForUpdate()->firstOrFail();
                 $protocol = $n->table('atendimento_protocolos')->where('contact_id', $id)->whereNull('encerrado_em')->first();
                 if ($protocol) {
                     $protocol = $n->table('atendimento_protocolos')->where('id', $protocol->id)->whereNull('encerrado_em')->lockForUpdate()->firstOrFail();
@@ -95,7 +98,6 @@ final class Inbox
                     $n->add('atendimento_protocolos', $origin + ['id' => $pid, 'contact_id' => $id, 'aberto_em' => $now]);
                     $changed += ['atendente_id' => null, 'atendente_nome' => null, 'atendente_em' => null];
                 }
-                $inbound = Nexo::id('msg');
                 $private = $protocol && $n->table('flow_sessions')->where(['protocol_id' => $pid, 'is_open' => 1])->whereIn('status', ['collecting', 'uploading'])->exists();
                 if ($private) {
                     if (isset($meta['uploadName'])) {
@@ -109,7 +111,6 @@ final class Inbox
                     if (preg_match('/^(sair|parar|cancelar|cancelar inscrição|descadastrar|stop)$/iu', trim($body))) {
                         (new Marketing($n))->record($remote, false, 'Descadastro pelo WhatsApp', 'cliente');
                     }
-                    $decision = CampaignOrigin::decide($n, $origin, $meta, $inbound, $remote);
                     $fields += $decision;
                     if (! $protocol) {
                         unset($decision['provider_at']);
@@ -137,11 +138,13 @@ final class Inbox
                     $ref = $meta['ad'];
                     $n->put('nx_meta_sources', ['kind' => 'WhatsApp', 'external' => $event], ['contact' => $id, 'ad' => $ref['source_id'], 'campaign' => $ref['campaign_id'] ?? '', 'origin' => $ref['ctwa_clid'] ?? '', 'title' => Str::limit($ref['headline'] ?? '', 160), 'created' => $now]);
                 }
-                $text = trim(strtolower(Str::ascii($body)));
+                $human = $direct && $protocol && ($c->atendente_id || $c->setor_id);
                 $returnFlow = false;
                 if ($protocol && $n->table('painel_estado')->where('protocolo', $pid)->value('pendente')) {
                     $resume = $n->settings('nx_service_'.$c->setor_id)['resume'] ?? 'keep';
-                    if ($resume !== 'keep') {
+                    if ($human) {
+                        $n->table('painel_estado')->where('protocolo', $pid)->update(['pendente' => 0]);
+                    } elseif ($resume !== 'keep') {
                         $n->table('painel_estado')->where('protocolo', $pid)->update(['pendente' => 0]);
                         if (in_array($resume, ['queue', 'flow']) || ($resume === 'offline' && (! $c->atendente_id || ! (new Distribution($n))->online($c->atendente_id)))) {
                             $changed += ['atendente_id' => null, 'atendente_nome' => null, 'atendente_em' => null];
@@ -157,50 +160,22 @@ final class Inbox
                 $engine = new Engine($n);
                 $handled = false;
                 $flowId = $settings['flow_id'] ?? null;
-                $eligible = ! $protocol || ! $c?->setor_id || $returnFlow;
-                if ($protocol && ! $returnFlow) {
+                $eligible = ! $human && (! $protocol || ! $c?->setor_id || $returnFlow);
+                if ($protocol && ! $returnFlow && ! $direct) {
                     $handled = $engine->handleInput($pid, $inbound, $body);
                 }
-                if (! $handled && $eligible && ($flowId || (! $channel->service && ! config('nexo.legacy_flow')))) {
-                    if (! $protocol || $returnFlow) {
-                        $changed['setor_id'] = null;
-                    }
+                if (! $handled && $eligible) {
                     $n->table('contacts')->where('id', $id)->update($changed);
-                    if ($flowId && (! $protocol || $returnFlow)) {
+                    if ($direct) {
+                        (new CampaignRouting($n))->start($engine, $fields['origin_send_id'], $id, $pid, $inbound, $body, $flowId, $channel->service);
+                    } elseif ($flowId && (! $protocol || $returnFlow)) {
                         $engine->start($pid, $flowId, $inbound, $body, $channel->service);
                     } elseif ($flowId) {
                         $engine->fallback((object) ['id' => $id], null, $channel->service, 'missing_session');
                     } else {
-                        $engine->fallback((object) ['id' => $id], null, $channel->service, 'legacy_disabled');
+                        $engine->queue((object) ['id' => $id], $channel->service);
                     }
                     $changed = [];
-                } elseif (! $handled && $eligible) {
-                    $target = $settings['service'] ?? '';
-                    $flow = $n->settings('leal_atendimento');
-                    $auto = ! $wa || ($settings['auto'] ?? false);
-                    $reply = null;
-                    if (! $target) {
-                        $stage = $n->settings('nx_stage_'.$id, '');
-                        $time = now((new ServiceClock($n))->zone);
-                        if ($auto && ($flow['enabled'] ?? false) && ! in_array($text, ['1', '2', '3', '4', 'atendimento', 'atendente', 'humano', 'sair', 'stop'])) {
-                            $text = (new Dialogflow)->intent($n, $id, $body, $c?->setor_id ?? '') ?? $text;
-                        }
-                        $decision = $this->triage($text, $stage, (bool) $auto, $time->dayOfWeek, $time->format('H:i'), $name, $type);
-                        $target = $decision['target'];
-                        $reply = $decision['reply'];
-                        $n->save('nx_stage_'.$id, $decision['stage']);
-                    }
-                    if ($target && ($n->settings('nx_service_'.$target)['active'] ?? true)) {
-                        $changed['setor_id'] = $target;
-                        $calendar = new ServiceClock($n);
-                        $shift = $n->settings('nx_service_'.$target)['shift'] ?? null;
-                        if (! $calendar->working($shift)) {
-                            $reply = strtr($flow['away'] ?? 'Estamos fora do expediente. Sua mensagem ficou na fila.', ['{inicio}' => $flow['start'] ?? '08:00', '{fim}' => $flow['end'] ?? '18:00', '{servico}' => $n->table('wa_setores')->where('id', $target)->value('nome') ?? '']).$calendar->notice($shift);
-                        }
-                    }
-                    if ($reply) {
-                        $this->outgoing($id, $pid, $reply, 'ai');
-                    }
                 }
                 if ($changed) {
                     $n->table('contacts')->where('id', $id)->update($changed);
@@ -212,89 +187,6 @@ final class Inbox
         if ($downloads) {
             MediaOutbox::publish($fingerprint);
         }
-    }
-
-    public function triage(string $text, string $stage, bool $auto, int $day, string $clock, string $name, string $channel): array
-    {
-        $n = $this->n;
-        $flow = $n->settings('leal_atendimento');
-        $reply = null;
-        $target = null;
-        $projectName = '';
-        $start = $flow['start'] ?? '08:00';
-        $end = $flow['end'] ?? '18:00';
-        $calendar = new ServiceClock($n);
-        $instant = now($calendar->zone);
-        $instant->addDays($day - $instant->dayOfWeek)->setTimeFromTimeString($clock);
-        $open = $calendar->working(null, $instant);
-        $dest = match (true) {
-            $stage === 'client' && $text === '2' => 'CX',
-            $stage === 'client' && in_array($text, ['1', '3', '4']) => 'Relacionamento',
-            $text === '4' => 'client',
-            (bool) preg_match('/\b(cx|defeito|vazamento|assistencia|garantia|reclamacao|manutencao)\b/', $text) => 'CX',
-            (bool) preg_match('/\b(boleto|contrato|relacionamento|chaves|pagamento|parcela)\b/', $text) => 'Relacionamento',
-            in_array($text, ['1', '2']) || (bool) preg_match('/\b(comercial|comprar|venda|preco|financiar|corretor)\b/', $text) => 'Comercial',
-            in_array($text, ['3', 'atendimento', 'atendente', 'humano']) || ($stage === 'retry' && ($flow['escalate'] ?? true)) => $flow['direct'] ?? 'Relacionamento',
-            default => '',
-        };
-        $matched = null;
-        if (! $dest) {
-            foreach ($n->table('estate_projects')->get(['name', 'location', 'phase', 'material']) as $project) {
-                if ($project->name && str_contains($text, strtolower(Str::ascii($project->name)))) {
-                    $matched = $project;
-                    $dest = 'Comercial';
-                    break;
-                }
-            }
-        }
-        if (! $dest) {
-            foreach ($flow['projects'] ?? [] as $project) {
-                if ($project && str_contains($text, strtolower(Str::ascii($project)))) {
-                    $dest = 'Comercial';
-                    $projectName = $project;
-                    break;
-                }
-            }
-        }
-        if (! $auto || ! ($flow['enabled'] ?? false)) {
-            $dest = $flow['direct'] ?? 'Relacionamento';
-        }
-        if ($dest === 'client' || ! $dest) {
-            $welcome = in_array($text, ['oi', 'ola', 'bom dia', 'boa tarde', 'boa noite']);
-            $reply = $dest === 'client' ? ($flow['client'] ?? '1 - Boletos e pagamentos • 2 - Reclamações • 3 - Cadastro • 4 - Atendimento') :
-                ($welcome ? ($flow['welcome'] ?? "Olá! Seja bem-vindo ao atendimento da Leal Moreira. 😊\n\nComo podemos ajudar você hoje?") : ($flow['fallback'] ?? 'Não entendi. Para falar com uma pessoa, digite atendimento.'));
-            $next = $dest ?: ($welcome ? 'welcome' : 'retry');
-        } else {
-            $target = $n->table('wa_setores')->where('nome', $dest)->value('id');
-            $next = 'welcome';
-            if ($auto && ($flow['enabled'] ?? false)) {
-
-                $start = $flow['start'] ?? '08:00';
-                $end = $flow['end'] ?? '18:00';
-                $open = $calendar->working($n->settings('nx_service_'.$target)['shift'] ?? null, $instant);
-                $reply = strtr($open ? ($flow['handoff'] ?? 'Vou encaminhar você para {servico}.') : ($flow['away'] ?? 'Nosso atendimento funciona das {inicio} às {fim}.'), ['{servico}' => $dest, '{inicio}' => $start, '{fim}' => $end]);
-            }
-        }
-
-        $projectName = $matched->name ?? $projectName;
-        if ($reply) {
-            $vars = ['{nome}' => $name, '{canal}' => $channel, '{dia}' => ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'][$day],
-                '{hora}' => $clock, '{inicio}' => $start, '{fim}' => $end, '{servico}' => $dest, '{empreendimento}' => $projectName,
-                '{periodo}' => $clock < '12:00' ? 'manhã' : ($clock < '18:00' ? 'tarde' : 'noite'), '{saudacao}' => $clock < '12:00' ? 'Bom dia' : ($clock < '18:00' ? 'Boa tarde' : 'Boa noite')];
-            foreach ($flow['globals'] ?? [] as $v) {
-                if (! str_contains($v, '=')) {
-                    continue;
-                }
-                [$key,$value] = explode('=', $v, 2);
-                $vars += ['{'.trim($key).'}' => trim($value)];
-            }
-            $reply = strtr($reply, $vars);
-            if ($matched && ($flow['projectInfo'] ?? false)) {
-                $reply = implode(' · ', array_filter([$matched->name, $matched->location, $matched->phase, $matched->material]))."\n".$reply;
-            }
-        }
-
-        return ['stage' => $next, 'reply' => $reply, 'service' => $target ? $dest : null, 'target' => $target, 'project' => $projectName, 'open' => $open, 'engine' => 'NEXO'];
     }
 
     public function outgoing(string $contact, string $protocol, string $body, string $sender, ?string $name = null, array $extra = []): string

@@ -88,7 +88,7 @@ export function Properties({
   const pick = (key: string, label: string, values: Record<string, string>) =>
     select(key, label, Object.entries(values))
   const options: string[] = c.options || []
-  const details: Detail[] = c.details || options.map((_, i) => ({ ...choice(i), id: n.id + '_' + i }))
+  const details: Detail[] = c.details || options.map((_, i) => ({ ...choice(), id: n.id + '_' + i }))
   const change = (i: number, d: Partial<Detail>) =>
     patch({ details: details.map((v, j) => (i === j ? { ...v, ...d } : v)) })
   const extra: Config[] = c.assignments ?? []
@@ -541,7 +541,7 @@ export function Properties({
             onClick={() =>
               patch({
                 options: [...options, String(options.length + 1)],
-                details: [...details, choice(options.length + 1)],
+                details: [...details, choice()],
               })
             }
           >

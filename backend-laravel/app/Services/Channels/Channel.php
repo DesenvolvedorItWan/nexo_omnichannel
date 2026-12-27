@@ -16,7 +16,7 @@ final readonly class Channel implements \JsonSerializable
         $this->adapter = match ($type) {
             'whatsapp' => new WhatsAppAdapter,
             'instagram' => new InstagramAdapter,
-            'webchat' => new WebchatAdapter,
+            'webchat' => app(WebchatAdapter::class),
         };
     }
 

@@ -39,6 +39,41 @@ class CalendarTest extends TestCase
         $this->assertSame('2026-12-29', $n->settings('itwan_work_hours')[0]['exceptions'][0]);
     }
 
+    public function test_late_cutoff_matches_sla_across_boundaries(): void
+    {
+        $n = $this->setupUnit();
+        $clock = new ServiceClock($n);
+        $rule = ['shift' => 'a', 'target' => 5];
+        $cases = [
+            '2026-12-22T04:00Z' => '2026-12-22T03:55:00Z',
+            '2026-12-22T05:00Z' => '2026-12-22T04:55:00Z',
+            '2026-12-22T05:30Z' => '2026-12-22T04:55:00Z',
+            '2026-12-22T03:02Z' => '2026-12-22T02:57:00Z',
+            '2026-12-25T14:00Z' => '2026-12-25T13:55:00Z',
+        ];
+        foreach ($cases as $now => $expected) {
+            $instant = CarbonImmutable::parse($now);
+            $this->travelTo($instant);
+            $cutoff = $clock->lateCutoff($rule, $instant);
+            $this->assertSame(CarbonImmutable::parse($expected)->timestamp, $cutoff, $now);
+            $atCutoff = CarbonImmutable::createFromTimestampUTC($cutoff)->format('Y-m-d\TH:i:s.v\Z');
+            $afterCutoff = CarbonImmutable::createFromTimestampUTC($cutoff + 1)->format('Y-m-d\TH:i:s.v\Z');
+            $this->assertTrue($clock->sla($rule, $atCutoff)['late'], $now);
+            $this->assertFalse($clock->sla($rule, $afterCutoff)['late'], $now);
+        }
+        $this->assertNull($clock->lateCutoff(['shift' => 'missing', 'target' => 5]));
+        $n->save('itwan_work_hours', [
+            ['id' => 'off', 'active' => false, 'slots' => [['days' => range(0, 6), 'start' => '00:00', 'end' => '24:00']], 'exceptions' => []],
+            ['id' => 'special', 'active' => true, 'slots' => [], 'exceptions' => [['type' => 'date', 'date' => '2026-12-25', 'start' => '10:00', 'end' => '11:00']]],
+            ['id' => 'empty', 'active' => true, 'slots' => [], 'exceptions' => []],
+        ]);
+        $clock = new ServiceClock($n);
+        $this->assertNull($clock->lateCutoff(['shift' => 'off', 'target' => 5]));
+        $this->assertNull($clock->lateCutoff(['shift' => 'empty', 'target' => 5]));
+        $special = $clock->lateCutoff(['shift' => 'special', 'target' => 5], CarbonImmutable::parse('2026-12-25T14:00Z'));
+        $this->assertSame(CarbonImmutable::parse('2026-12-25T13:55:00Z')->timestamp, $special);
+    }
+
     public function test_scope_and_priority(): void
     {
         $n = $this->setupUnit();

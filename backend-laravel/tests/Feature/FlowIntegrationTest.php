@@ -8,6 +8,7 @@ use App\Services\Flows\FlowTransport;
 use App\Services\Flows\Graph;
 use App\Services\Flows\Runner;
 use App\Services\Nexo;
+use App\Services\ServiceClock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -125,6 +126,9 @@ final class FlowIntegrationTest extends TestCase
     {
         $n = new Nexo('alpha');
         $n->add('wa_setores', ['id' => 'sales', 'nome' => 'Comercial']);
+        $this->assertFalse((new ServiceClock($n))->working(null, new \DateTimeImmutable('2026-12-21T10:00:00-03:00')));
+        $n->save('itwan_work_hours', [['id' => 'office', 'slots' => [['days' => [1, 2, 3, 4, 5], 'start' => '08:00', 'end' => '18:00']]]]);
+        $n->save('nx_default_shift', 'office');
         $g = $this->graph(['start_1' => ['start'], 'ura_1' => ['ura', ['options' => ['1', '2'], 'text' => 'Oi {#primeiro_nome}', 'variable' => 'escolha', 'retries' => 0, 'timeout' => 120]], 'svc_1' => ['handoff', ['service' => 'sales']], 'end_1' => ['end']], ['ura_1' => ['option_1' => 'svc_1', 'option_2' => 'end_1', 'invalid' => 'end_1', 'timeout' => 'svc_1'], 'svc_1' => []]);
         foreach ([['1', 'option_1'], ['2', 'option_2'], ['x', 'invalid'], [null, 'timeout']] as [$input,$port]) {
             $res = $this->postJson('/api/admin/flows/simulate', ['definition' => $g, 'inputs' => [$input], 'channel' => 'instagram', 'name' => 'Ana Exemplo', 'time' => '2026-12-21T17:59'])->assertOk()->assertJsonPath('trace.path.2.port', $port)->assertJsonPath('variables.canal', 'Instagram')->assertJsonFragment(['text' => 'Oi Ana']);
