@@ -93,7 +93,7 @@ final class MenuBindings
             abort_unless($count === 1, 409, 'Canal mudou durante a migração.');
         }
         foreach ($plan['settings'] as $key => $value) {
-            $this->n->save($key,$value);
+            $this->n->save($key, $value);
         }
     }
 }
