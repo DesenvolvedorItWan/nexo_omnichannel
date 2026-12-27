@@ -3,11 +3,10 @@
 use App\Http\Controllers\CampaignController;
 use App\Http\Controllers\ChannelController;
 use App\Http\Controllers\DeskController;
-use App\Http\Controllers\EntraController;
+use App\Http\Controllers\DeskOptionsController;
 use App\Http\Controllers\EstateController;
 use App\Http\Controllers\FlowController;
 use App\Http\Controllers\InsightsController;
-use App\Http\Controllers\LealController;
 use App\Http\Controllers\MetaBusinessController;
 use App\Http\Controllers\MetaCatalogController;
 use App\Http\Controllers\NexoAuth;
@@ -16,7 +15,6 @@ use App\Http\Controllers\SourcesController;
 use App\Http\Controllers\TeamController;
 use App\Http\Middleware\NexoSession;
 use App\Services\Dialogflow;
-use App\Services\Inbox;
 use App\Services\Media;
 use App\Services\Realtime;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
@@ -24,12 +22,9 @@ use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Http\Request;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Str;
 
 Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, StartSession::class])->group(function () {
     Route::middleware(NexoSession::class)->prefix('auth')->group(function () {
-        Route::get('microsoft', [EntraController::class, 'begin'])->middleware('throttle:20,1');
-        Route::get('microsoft/callback', [EntraController::class, 'callback'])->middleware('throttle:20,1');
         Route::get('status', [NexoAuth::class, 'status']);
         Route::post('login', [NexoAuth::class, 'login'])->middleware('throttle:login-pair');
         Route::post('logout', [NexoAuth::class, 'logout']);
@@ -63,17 +58,8 @@ Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, Sta
         });
     });
     Route::middleware([NexoSession::class.':admin', 'throttle:panel'])->group(function () {
-        Route::get('admin/leal/flow', [Dialogflow::class, 'settings']);
-        Route::post('admin/leal/dialogflow', [Dialogflow::class, 'settings']);
-        Route::post('admin/leal/test', function (Request $r) {
-            $v = $r->validate(['text' => 'required|string|max:500', 'day' => 'required|integer|between:0,6', 'time' => 'required|date_format:H:i',
-                'stage' => 'nullable|in:welcome,client,retry', 'name' => 'nullable|string|max:100', 'channel' => 'required|in:WhatsApp,Webchat,Instagram']);
-            $result = (new Inbox($r->attributes->get('nexo')))->triage(
-                trim(strtolower(Str::ascii($v['text']))), $v['stage'] ?? 'welcome', true, $v['day'], $v['time'], $v['name'] ?? '', $v['channel']);
-            $result['reply'] ??= 'Triagem automática desativada.';
-
-            return $result;
-        });
+        Route::get('admin/dialogflow', [Dialogflow::class, 'settings']);
+        Route::post('admin/dialogflow', [Dialogflow::class, 'settings']);
         Route::get('admin/operations', OperationsController::class);
         Route::post('customers', [DeskController::class, 'customer']);
         Route::patch('admin/contact-labels/{id}', [DeskController::class, 'customer']);
@@ -93,7 +79,7 @@ Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, Sta
             Route::put('{id}', 'change');
             Route::post('{id}/{action}', 'change')->whereIn('action', ['publish', 'activate', 'deactivate', 'archive', 'duplicate']);
         });
-        Route::match(['get', 'post'], 'admin/leal', LealController::class);
+        Route::match(['get', 'post'], 'admin/desk-options', DeskOptionsController::class);
         Route::get('admin/agents', [TeamController::class, 'index']);
         Route::delete('admin/agents/services/{id}', [TeamController::class, 'removeService']);
         Route::get('admin/agents/services', [TeamController::class, 'index']);

@@ -51,7 +51,7 @@ class UploadScanner
         if (! is_file($binary) || ! is_executable($binary) || ! preg_match('~^(?:/|[a-zA-Z]:[\\\\/])~', $binary)) {
             return 2;
         }
-        $process = new Process([$binary, '--no-summary', '--alert-exceeds-max=yes', '-'], null, null, $input, 30);
+        $process = new Process([$binary, '--no-summary', '--max-filesize=100M', '--max-scansize=200M', '--alert-exceeds-max=yes', '-'], null, null, $input, 30);
         $process->disableOutput();
 
         return $process->run();

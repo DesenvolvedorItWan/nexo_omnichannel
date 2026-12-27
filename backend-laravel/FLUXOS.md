@@ -72,15 +72,63 @@ Inbox mantém deduplicação por evento externo, políticas keep, agent, offline
 
 O limite é de 50 passos por entrada e 500 por sessão. Cada espera, atraso ou timeout dura no máximo sete dias. O scheduler executa `php artisan nexo:flows-resume` a cada minuto, portanto a retomada pode atrasar até o próximo ciclo ou mais sob carga. Na simulação, envie null em inputs para avançar um prazo. A simulação verifica o caminho lógico. A disponibilidade efetiva do agente e o catálogo HSM são verificados na execução.
 
-O snapshot cifrado de handoff registra nó, fluxo, versão, protocolo, canal, variáveis, instante, fila e agente. Traces guardam identificadores técnicos e eventos por 30 dias. O comando de retomada também executa a limpeza. Falhas e fluxo inativo em atendimento novo geram alerta nexo.flow.fallback. A prioridade é serviço configurado, destino direto de leal_atendimento e primeiro serviço ativo por ID. Sem nenhum serviço, o protocolo continua aberto sem setor e nexo.flow.no_service exige ação administrativa. Monitore ainda nexo.flow.resume_failed. Não registre conteúdo de mensagens nem valores de globais nos logs.
+O snapshot cifrado de handoff registra nó, fluxo, versão, protocolo, canal, variáveis, instante, fila e agente. Traces guardam identificadores técnicos e eventos por 30 dias. O comando de retomada também executa a limpeza. Falhas e fluxo inativo em atendimento novo geram alerta nexo.flow.fallback. A prioridade é serviço do canal e, se indisponível, primeiro serviço ativo por ID. Sem nenhum serviço, o protocolo continua aberto sem setor e nexo.flow.no_service exige ação administrativa. Monitore ainda nexo.flow.resume_failed. Não registre conteúdo de mensagens nem valores de globais nos logs.
 
-## Transição
+## Padrão Leal Moreira — migração local de 23/12/2026
 
-1. Faça backup e aplique a migração 000014 antes de publicar o código. Confira scheduler, serviços ativos e grupo de horários. Mantenha os disparos externos desligados no ensaio.
-2. Execute `php artisan nexo:flow-import UNIDADE` substituindo UNIDADE pelo ID. O comando idempotente cria a publicação legacy-leal e não altera canais. Exige o serviço direto e usa esse destino quando faltam serviços secundários.
-3. Compare saudações, submenu, horários, aviso de ausência, fila e encerramento em ambiente isolado. A importação traduz menus, textos e serviços. Não reproduz a classificação livre de palavras, projetos ou Dialogflow. Este continua opcional na triagem anterior. O novo fluxo inicia com a URA mesmo quando o primeiro texto já contém uma intenção.
-4. Vincule primeiro um canal de teste. Mantenha `NEXO_LEGACY_FLOW=true` até validar paridade. Com false, canais sem fluxo e sem serviço seguem para fila humana.
-5. Para recuar, restaure a flag, desmarque os vínculos e aguarde ou assuma as sessões abertas. A reversão da migração remove tabelas do motor, inclusive histórico, globais e recibos. Só a execute após backup com o código anterior restaurado e sem processos novos em execução.
+Na base local Nexo_itwan_1217, unidade `uni_735b47f86d7a`, o fluxo `flow_474b0982-9793-4d09-924e-f958955d9ae2` estava inativo, sem versão publicada e com 124 rascunhos. A primeira publicação é a v125 (`ver_1db6a345-b946-4b2b-a0e4-5418f4a270bf`), criada com FlowStore e revisão esperada 124. Os 124 JSON originais foram comparados após a operação. Backup externo em `%USERPROFILE%/Nexo-backups/leal-99f2f69/`. O arquivo backup.json contém histórico, configurações cifradas e vínculos, graph.json é o rascunho 124 e published-125.json registra a publicação. Proteja a pasta e mantenha a chave da aplicação separada.
+
+O executável tem 45 nós e 95 ligações. Preserva início, as duas URAs com seus textos, opções e posições, e destinos de serviço. Os blocos incompletos de CPF, contrato REST, contadores, mensagens pendentes e terceira URA continuam no histórico v124, fora da execução. Não há consulta dinâmica a empreendimentos, prefixo projectInfo nem chamada automática ao Dialogflow. O nó Robô exige conexão própria. Termos desconhecidos seguem o menu e a fila humana.
+
+| Entrada | Destino |
+|---|---|
+| 1 ou 2 no início | Comercial |
+| 3, atendimento, atendente, humano ou timeout | Serviço padrão desta versão, Comercial |
+| 4 | Submenu de cliente |
+| 1, 3 ou 4 no submenu | Relacionamento |
+| 2 no submenu | CX |
+| Texto livre | Decisões contains sobre entrada, na ordem humano, CX, Relacionamento e Comercial. A primeira correspondência vence, inclusive por substring. |
+| Opção inválida | Uma nova tentativa no menu correspondente. Na segunda falha, fila humana. |
+
+O handoff usa o calendário do serviço ou da unidade. O turno migrado vai de segunda a sexta das 08h às 18h no fuso da unidade. Fora do turno há aviso e fila. Sem calendário não há atribuição automática. Para os marcadores {inicio} e {fim} usa-se o primeiro intervalo semanal do grupo. A próxima abertura considera as exceções.
+
+### Publicação reproduzível em outra unidade
+
+A v125 é a referência funcional. O número pertence ao histórico local. Em uma unidade sem fluxo, o mesmo menu nasce como v1. A empresa e a unidade precisam estar ativas, com as tabelas migradas e três serviços distintos e ativos. Não são necessários tokens de provedores. Não copie IDs de outra base.
+
+O comando aceita `local` e `testing`. Em `homologacao` ou `staging`, adicione `--homologacao` nas duas chamadas. Produção é recusada. Desligue `NEXO_ALLOW_DISPATCH` e `NEXO_ALLOW_CAMPAIGNS`, confira a configuração efetiva e pause alterações administrativas na unidade. Faça também um backup do banco antes de iniciar a janela de manutenção.
+
+No diretório backend-laravel, substitua UNIDADE pelo ID de destino e execute a simulação.
+
+```bash
+php artisan nexo:flow-migrate-leal UNIDADE --dry-run
+```
+
+Se os nomes locais forem diferentes, use o mapa nas duas chamadas. Por padrão são Relacionamento, CX e Comercial. O nome da empresa vem da conta e pode ser ajustado com `--company`. As opções recebem nomes, nunca IDs.
+
+```bash
+php artisan nexo:flow-migrate-leal UNIDADE --company="Leal Moreira" --cx="Experiência" --relacionamento="Pós-venda" --comercial="Vendas" --dry-run
+```
+
+Confira `unit`, `revision`, `publish`, `services`, `settings`, `remove_source` e `channels` no JSON. O marcador `@nova-publicacao` indica o fluxo que ainda será criado. Se `changes` for falso, encerre. Com alterações, use o valor de `plan` em lugar de PLANO e repita as mesmas opções da simulação.
+
+```bash
+php artisan nexo:flow-migrate-leal UNIDADE --apply=PLANO --confirm=UNIDADE
+```
+
+O plano depende da unidade, do ambiente, da configuração, do grafo e dos dados lidos. Mudanças relevantes invalidam a aprovação. A simulação não grava registros ou arquivos de backup. Na aplicação, antes da primeira gravação, o sistema cria um arquivo exclusivo cifrado em `storage/app/private/flow-migrations/menu_*.enc`, sincroniza e confirma a leitura com a chave da aplicação. Guarde o caminho `backup` do relatório, uma cópia protegida fora do servidor e a chave separadamente. A operação de banco é transacional. Se qualquer etapa falhar, nada é aplicado e o arquivo de backup criado nessa execução é removido; o backup permanece apenas após a aplicação bem-sucedida. Repita o dry-run após a aplicação. Com zero mudanças não há novo arquivo ou versão.
+
+- `MenuUpgrade` monta o menu com os serviços da unidade. No rascunho de origem, exige as duas URAs de quatro opções e resolve os nós de handoff pelo serviço, independentemente da numeração. A publicação ativa é preservada. Fluxo duplicado, inativo previamente publicado, arquivado, serviço ausente, repetido, inativo ou divergente exigem revisão. Um rascunho incompatível não deve ser descartado.
+- `MenuSettings` transfere listas e respostas ausentes para `nx_desk_options` e mantém os valores já editados. O expediente vai para `itwan_work_hours` e `nx_default_shift` sem substituir um padrão existente. Na instalação nova sem configuração de origem ou grupos, o modelo usa segunda a sexta, 08h–18h. Na migração completa, a chave antiga é removida na mesma transação após haver fluxo ativo ou publicação nova; `nexo:flow-bindings` preserva `leal_atendimento`. A API administrativa das listas é `/api/admin/desk-options`.
+- `MenuBindings` limpa `destination`, marca `routing_migrated` e preserva vínculos existentes no catálogo, nas configurações WhatsApp e nos conectores Instagram e Webchat. Divergências de vínculo interrompem a operação. Integrações de outros tipos ficam intactas. Para migrar somente configurações e vínculos use `nexo:flow-bindings` com o mesmo ciclo de simulação e confirmação. Sem publicação ativa, canais sem destino seguem para atendimento humano. Esse comando converte as configurações suportadas, mas preserva `leal_atendimento`; use o comando completo para publicar o rascunho e remover a chave antiga.
+- Os blocos incompletos da v124, CPF, contrato, consulta dinâmica de empreendimentos, projectInfo e Dialogflow automático ficam fora desta conversão. O motor não lê a configuração antiga durante o atendimento.
+
+### Reversão
+
+1. Suspenda alterações e novos ingressos da unidade. Registre a versão vigente e confira sessões abertas. Em Fluxos, use Histórico para restaurar a versão publicada anterior como rascunho, simule e publique novamente. Os contadores de IDs permanecem monotônicos. Sessões existentes continuam fixadas na versão original até encerramento ou transferência.
+2. Se era a primeira publicação, desative o fluxo e encaminhe os canais a um serviço ativo. Na base local o rascunho 124 só serve para recuperar a edição. Não publique os blocos pendentes.
+3. Para desfazer configurações e vínculos, abra o arquivo cifrado em cópia isolada com a chave original, usando `Crypt::decryptString` e decodificação JSON sem despejar o conteúdo em logs. Confira `unit`, `flow`, `versions`, `settings`, `channels` e `lines`. Restaure apenas os campos alterados da unidade após comparar com o relatório e preservar edições posteriores. Para canais criados pelo backfill, preserve o histórico e desative o vínculo novo. O arquivo é um recorte operacional, não substitui o backup integral. A restauração de configurações é manual. Não remova tabelas ou versões.
+4. Verifique a fila, o calendário, as respostas rápidas e os destinos com contatos sintéticos antes de retomar a operação.
 
 ## Editor visual e operação administrativa
 
@@ -130,3 +178,29 @@ Em Fluxos, use Testar na lista ou no editor. O emulador valida a definição da 
 ### Diferenças em relação ao Matrix Go
 
 As quatro abas seguem a referência visual. O contrato e o JSON são próprios do NEXO. Cada interação reproduz o histórico desde o início com o motor local, até 30 entradas, sem criar protocolo, sessão persistida, atendimento, disparo ou chamada de rede a provedores. A reprodução lê os dados atuais da unidade, inclusive globais, horários e versões de redirecionamentos. Não é uma gravação imutável. O emulador não envia HSM, não renderiza o cliente nativo do canal, não agenda jobs e não processa uploads reais. As durações são fornecidas pelo usuário e não medem latência. Não se presume equivalência com a execução interna do Matrix.
+
+## Respostas do WhatsApp por disparo HSM
+
+Em **Marketing → Disparos agendados → Agendamento**, configure **Fluxo de resposta** e **Fila de contingência**. Dois disparos da mesma campanha podem encaminhar para equipes diferentes. O cadastro da campanha guarda apenas nome, descrição e conta. Renomear a campanha não altera os disparos.
+
+O agendamento oferece os fluxos publicados e ativos da unidade cujos serviços de transferência direta estão ativos e autorizados para o operador. A prévia mostra os destinos diretos. Decisões, horários e transbordos por variável podem mudar o destino efetivo. O resumo fica visível no card, nos detalhes e na revisão.
+
+### Persistência e aprovação
+
+- A API de agendamentos expõe `responseFlows` e `fallbackServices` e retorna o par `response_flow_id` e `fallback_service_id` em cada lote. A ação `save` aceita ambos no nível superior. Omitir ambos preserva a rota existente. Enviar ambos nulos restaura a herança do canal. Um fluxo próprio exige uma fila ativa. Também é possível indicar apenas a fila.
+- A gravação valida unidade, permissões e destinos e exige a revisão atual do rascunho. Vínculo inválido retorna 422. Revisão vencida ou tentativa de editar um lote aprovado retorna 409. A aprovação revalida e congela os IDs. Reabrir só é possível pelas regras existentes, antes do processamento, e exige nova aprovação.
+- A entrada resolve `campaign_sends.batch_id` → `marketing_batches.id` na unidade do envio. A rota fica no lote, fora do JSON de rascunho. Os IDs aprovados permanecem fixos. Uma nova sessão usa a versão publicada ativa do fluxo escolhido.
+
+### Ordem de atendimento
+
+1. O webhook deduplica a entrada e aplica a [regra de atribuição](ATRIBUICAO-HSM.md). Sem referência segura, com ambiguidade ou janela expirada, o atendimento segue a rotina normal do canal. Uma resposta atribuída não vira nota de pesquisa.
+2. Se o protocolo já tem agente ou fila humana, mantém o responsável, o serviço e a origem de abertura. Uma pendência é retomada. A mensagem guarda sua própria referência ao envio, que aponta para lote e campanha.
+3. Para as demais respostas atribuídas, o fluxo do disparo precede o fluxo do canal. Uma sessão do mesmo fluxo mantém a versão fixada. Se o fluxo mudar, a sessão automática anterior fica interrompida e seu temporizador é cancelado. Tudo continua no mesmo protocolo.
+4. Sem fluxo próprio, usa-se o do canal. Sem nenhum dos dois, a fila recebe a conversa. A fila de contingência acompanha a sessão nas esperas. Uma finalização explícita mantém sua semântica normal.
+5. Um fluxo configurado que perdeu publicação, ativação ou serviço válido leva diretamente à contingência. Se faltar o lote ou a própria fila for inválida, o motor tenta o serviço do canal e depois o primeiro serviço ativo da unidade por ID. Se nenhum existir, o protocolo permanece aberto sem serviço. Reative um serviço e encaminhe o protocolo manualmente.
+
+Monitore `nexo.flow.fallback` e os eventos `campaign_missing_batch` (lote ausente), `campaign_invalid_binding`, `campaign_invalid_flow`, `campaign_start_failed` e `campaign_switch` em `flow_traces`. Este último indica troca normal de sessão. `nexo.flow.no_service` exige intervenção. Os alertas não incluem corpo da mensagem nem telefone.
+
+### Implantação e retorno
+
+Com backup prévio, aplique `php artisan migrate` antes de liberar a nova aplicação e reinicie os processos de fila. A migração `2026_12_24_000019_campaign_response_routes` acrescenta dois campos opcionais ao lote em `nexo_marketing_batches` e um à sessão. Não exige importação. Para desativar uma rota, restaure a herança no rascunho do disparo. Para reversão de schema, pause a entrada e os workers, exporte os vínculos e reverta o código. Use `php artisan migrate:rollback --step=1` somente se esta for a última migração aplicada. A reversão perde essas três colunas e preserva mensagens, protocolos, lotes e envios.

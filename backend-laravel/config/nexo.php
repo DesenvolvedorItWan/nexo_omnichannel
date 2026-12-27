@@ -2,7 +2,6 @@
 
 return [
     'flow_catalog_enabled' => env('NEXO_FLOW_CATALOG_ENABLED', false),
-    'legacy_flow' => env('NEXO_LEGACY_FLOW', true),
     'proxies' => env('NEXO_TRUSTED_PROXIES', ''),
     'forwarded' => env('NEXO_TRUSTED_HEADERS', 'for,proto'),
     'scanner' => env('NEXO_CLAMSCAN'),
@@ -31,7 +30,6 @@ return [
     'campaign_queue_limit' => (int) env('NEXO_CAMPAIGN_QUEUE_LIMIT', 200),
     'campaigns' => env('NEXO_ALLOW_CAMPAIGNS', false) === true,
     'template_links' => env('NEXO_HSM_LINK_FALLBACK', false) === true,
-    'entra_enabled' => env('NEXO_ENTRA_ENABLED', false) === true,
     'dialogflow_enabled' => env('NEXO_DIALOGFLOW_ENABLED', false) === true,
     'template_admin' => env('NEXO_HSM_ADMIN', false) === true,
     'template_test' => env('NEXO_HSM_TEST', false) === true,

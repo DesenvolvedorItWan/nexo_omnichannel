@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import uuid
+import tempfile
 
 OPS = Path(__file__).resolve().parent
 BACKEND = OPS.parents[1]
@@ -24,11 +25,21 @@ def run(case):
     env = dict(os.environ, P25_COMMIT=COMMIT, P25_CASE=case, P25_LAB="synthetic",
                APP_ENV="testing", APP_KEY=secrets.token_hex(16), NEXO_ALLOW_DISPATCH="false",
                NEXO_ALLOW_CAMPAIGNS="false", LOG_CHANNEL="null")
+    lease = None
     clean = []
     try:
         if case in CASES[5:]:
             if os.name != "nt" or not shutil.which("php"):
                 return dict(report, reason="Requires Windows PHP 8.4 and local SQL Server Developer/Express")
+            # Avoid overlapping local labs after a suspended session. The OS releases
+            # the lock if this process exits, even without a clean shutdown.
+            import msvcrt
+            lease = open(Path(tempfile.gettempdir()) / "nexo-p25-lab.lock", "a+b")
+            lease.seek(0)
+            try:
+                msvcrt.locking(lease.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError:
+                return dict(report, reason="Local P25 lab already in use")
             cmd = ["php", "tests/ops/p25.php", case]
         else:
             if not shutil.which("docker"):
@@ -49,7 +60,7 @@ def run(case):
             clean.append(["network","rm",uid])
             env["MSSQL_SA_PASSWORD"] = env["DB_PASSWORD"] = secrets.token_hex(20) + "X!9a"
             for name, args in [
-                ("p25redis", ["redis:7-alpine", "redis-server", "--save", "", "--appendonly", "no"]),
+                ("p25redis", ["redis:7.4-alpine", "redis-server", "--save", "", "--appendonly", "no"]),
                 ("p25sql", ["-e","MSSQL_SA_PASSWORD","-e","ACCEPT_EULA=Y","-e","MSSQL_PID=Developer",
                             "mcr.microsoft.com/mssql/server:2022-latest"])]:
                 docker("run","--rm","-d","--name",uid+name,"--network",uid,"--network-alias",name,*args)
@@ -76,6 +87,8 @@ def run(case):
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, IndexError) as err:
         report["reason"] = type(err).__name__
     finally:
+        if lease is not None:
+            lease.close()
         for action in reversed(clean):
             try:
                 docker(*action)

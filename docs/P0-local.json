@@ -1,0 +1,697 @@
+{
+  "base": "99f2f69 + working tree",
+  "synthetic": true,
+  "decision": "NO-GO",
+  "results": [
+    {
+      "round": "before",
+      "scenario": "panel",
+      "utc": "2026-12-26T01:15:11+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 50,
+        "seconds": 19.561,
+        "per_s": 2.56,
+        "p50_ms": 720.76,
+        "p95_ms": 11778.72,
+        "max_ms": 13385.19,
+        "processes": 10,
+        "overlap_ms": 17912.27,
+        "max_process_bytes": 29360128,
+        "protocols": 1400,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "round": "after",
+      "scenario": "panel",
+      "utc": "2026-12-26T01:16:39+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 50,
+        "seconds": 15.229,
+        "per_s": 3.28,
+        "p50_ms": 462.94,
+        "p95_ms": 13620.39,
+        "max_ms": 13646.46,
+        "processes": 10,
+        "overlap_ms": 14175.09,
+        "max_process_bytes": 29360128,
+        "first_p95_ms": 13646.46,
+        "remaining_p95_ms": 663.88,
+        "protocols": 1400,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "round": "20",
+      "scenario": "panel",
+      "utc": "2026-12-26T01:17:05+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 5.618,
+        "per_s": 17.8,
+        "p50_ms": 333.67,
+        "p95_ms": 4306.52,
+        "max_ms": 4754.08,
+        "processes": 20,
+        "overlap_ms": 3998.17,
+        "max_process_bytes": 29360128,
+        "first_p95_ms": 4662.55,
+        "remaining_p95_ms": 495.28,
+        "protocols": 1400,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "round": "profile",
+      "scenario": "panel",
+      "utc": "2026-12-26T01:19:47+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 50,
+        "seconds": 5.009,
+        "per_s": 9.98,
+        "p50_ms": 415.5,
+        "p95_ms": 2225.46,
+        "max_ms": 2464.8,
+        "processes": 10,
+        "overlap_ms": 3413.62,
+        "max_process_bytes": 29360128,
+        "slowest_sql": {
+          "ms": 1287.49,
+          "at": "MessageScope.php:37"
+        },
+        "queries_per_worker": 260,
+        "first_p95_ms": 2464.8,
+        "remaining_p95_ms": 604.45,
+        "protocols": 1400,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "round": "final10",
+      "scenario": "panel",
+      "utc": "2026-12-26T01:20:44+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 50,
+        "seconds": 3.437,
+        "per_s": 14.55,
+        "p50_ms": 463.82,
+        "p95_ms": 1458.06,
+        "max_ms": 1498.02,
+        "processes": 10,
+        "overlap_ms": 3142.82,
+        "max_process_bytes": 29360128,
+        "slowest_sql": {
+          "ms": 808.02,
+          "at": "DeskPages.php:31"
+        },
+        "queries_per_worker": 260,
+        "first_p95_ms": 1498.02,
+        "remaining_p95_ms": 749.8,
+        "protocols": 1400,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "round": "final20",
+      "scenario": "panel",
+      "utc": "2026-12-26T01:20:55+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 10.214,
+        "per_s": 9.79,
+        "p50_ms": 1523.84,
+        "p95_ms": 4583.81,
+        "max_ms": 6741.52,
+        "processes": 20,
+        "overlap_ms": 9126.02,
+        "max_process_bytes": 29360128,
+        "slowest_sql": {
+          "ms": 5876.1,
+          "at": "DeskPages.php:31"
+        },
+        "queries_per_worker": 260,
+        "first_p95_ms": 6740.05,
+        "remaining_p95_ms": 4566.11,
+        "protocols": 1400,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "round": "run10",
+      "scenario": "panel",
+      "utc": "2026-12-26T01:21:53+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 50,
+        "seconds": 2.13,
+        "per_s": 23.47,
+        "p50_ms": 268.85,
+        "p95_ms": 737.52,
+        "max_ms": 792.34,
+        "processes": 10,
+        "overlap_ms": 1375.38,
+        "max_process_bytes": 29360128,
+        "slowest_sql": {
+          "ms": 185.14,
+          "at": "DeskController.php:134"
+        },
+        "queries_per_worker": 255,
+        "first_p95_ms": 792.34,
+        "remaining_p95_ms": 363.08,
+        "protocols": 1400,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "round": "run20",
+      "scenario": "panel",
+      "utc": "2026-12-26T01:22:01+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 5.114,
+        "per_s": 19.55,
+        "p50_ms": 371.93,
+        "p95_ms": 2863.94,
+        "max_ms": 3039.65,
+        "processes": 20,
+        "overlap_ms": 2467.99,
+        "max_process_bytes": 29360128,
+        "slowest_sql": {
+          "ms": 743.61,
+          "at": "DeskPages.php:35"
+        },
+        "queries_per_worker": 255,
+        "first_p95_ms": 3005.58,
+        "remaining_p95_ms": 766.45,
+        "protocols": 1400,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "round": "hist10",
+      "scenario": "panel",
+      "utc": "2026-12-26T01:24:47+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 50,
+        "seconds": 7.266,
+        "per_s": 6.88,
+        "p50_ms": 790.59,
+        "p95_ms": 3457.78,
+        "max_ms": 3980.2,
+        "processes": 10,
+        "overlap_ms": 3823.68,
+        "max_process_bytes": 29360128,
+        "slowest_sql": {
+          "ms": 2622.63,
+          "at": "DeskController.php:138"
+        },
+        "queries_per_worker": 255,
+        "first_p95_ms": 3980.2,
+        "remaining_p95_ms": 1276.86,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "round": "hist20",
+      "scenario": "panel",
+      "utc": "2026-12-26T01:25:14+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 9.831,
+        "per_s": 10.17,
+        "p50_ms": 1073.86,
+        "p95_ms": 3980.14,
+        "max_ms": 5869.92,
+        "processes": 20,
+        "overlap_ms": 5794.59,
+        "max_process_bytes": 29360128,
+        "slowest_sql": {
+          "ms": 3948.04,
+          "at": "DeskController.php:138"
+        },
+        "queries_per_worker": 255,
+        "first_p95_ms": 4942.06,
+        "remaining_p95_ms": 1945.34,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "round": "isolated10",
+      "scenario": "panel",
+      "utc": "2026-12-26T04:31:58.400300+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "FAIL",
+      "reason": "TimeoutExpired"
+    },
+    {
+      "round": "isolated10b",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:21:56+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 50,
+        "seconds": 50.164,
+        "per_s": 1,
+        "p50_ms": 7645.72,
+        "p95_ms": 20476.23,
+        "max_ms": 20594.43,
+        "processes": 10,
+        "overlap_ms": 49639.71,
+        "max_process_bytes": 29360128,
+        "slowest_sql": {
+          "ms": 10273.02,
+          "at": "DeskPages.php:153"
+        },
+        "queries_per_worker": 255,
+        "first_p95_ms": 20594.43,
+        "remaining_p95_ms": 14875.18,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "round": "isolated20",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:21:15+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 97.036,
+        "per_s": 1.03,
+        "p50_ms": 8801.21,
+        "p95_ms": 34624.81,
+        "max_ms": 34644.19,
+        "processes": 20,
+        "overlap_ms": 86789.2,
+        "max_process_bytes": 29360128,
+        "slowest_sql": {
+          "ms": 27982.09,
+          "at": "DeskController.php:142"
+        },
+        "queries_per_worker": 255,
+        "first_p95_ms": 31926.72,
+        "remaining_p95_ms": 34625.86,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "round": "seq10",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:24:01+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 50,
+        "seconds": 5.959,
+        "per_s": 8.39,
+        "p50_ms": 738.65,
+        "p95_ms": 2571.59,
+        "max_ms": 2873.68,
+        "processes": 10,
+        "overlap_ms": 5030.47,
+        "max_process_bytes": 29360128,
+        "slowest_sql": {
+          "ms": 1551.85,
+          "at": "DeskController.php:142"
+        },
+        "queries_per_worker": 255,
+        "first_p95_ms": 2873.68,
+        "remaining_p95_ms": 1364.1,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "round": "seq20",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:24:39+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 53.72,
+        "per_s": 1.86,
+        "p50_ms": 1052.33,
+        "p95_ms": 28584.81,
+        "max_ms": 49706.32,
+        "processes": 20,
+        "overlap_ms": 51392.72,
+        "max_process_bytes": 29360128,
+        "slowest_sql": {
+          "ms": 48252.85,
+          "at": "DeskController.php:142"
+        },
+        "queries_per_worker": 255,
+        "first_p95_ms": 49182.12,
+        "remaining_p95_ms": 22491.93,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "round": "check10",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:26:17+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 50,
+        "seconds": 4.448,
+        "per_s": 11.24,
+        "p50_ms": 513.75,
+        "p95_ms": 2259.34,
+        "max_ms": 2591.27,
+        "processes": 10,
+        "overlap_ms": 3676.02,
+        "max_process_bytes": 29360128,
+        "slowest_sql": {
+          "ms": 1474.74,
+          "at": "DeskController.php:172"
+        },
+        "queries_per_worker": 255,
+        "first_p95_ms": 2591.27,
+        "remaining_p95_ms": 957.07,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "round": "check20",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:26:42+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 28.595,
+        "per_s": 3.5,
+        "p50_ms": 2719.18,
+        "p95_ms": 18794.54,
+        "max_ms": 19919.38,
+        "processes": 20,
+        "overlap_ms": 26948.83,
+        "max_process_bytes": 29360128,
+        "slowest_sql": {
+          "ms": 16563.3,
+          "at": "DeskPages.php:153"
+        },
+        "queries_per_worker": 255,
+        "first_p95_ms": 6214.52,
+        "remaining_p95_ms": 18825.65,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "round": "ops",
+      "scenario": "deadlock",
+      "utc": "2026-12-26T01:17:18+00:00",
+      "command": "python tests/ops/p25-run.py deadlock",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "attempts": 2,
+        "rows": 1,
+        "accepted": 1,
+        "ms": 175.08,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "round": "ops",
+      "scenario": "webhook",
+      "utc": "2026-12-26T01:17:20+00:00",
+      "command": "python tests/ops/p25-run.py webhook",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 200,
+        "seconds": 2.668,
+        "per_s": 74.97,
+        "p50_ms": 20.01,
+        "p95_ms": 93.1,
+        "max_ms": 458.01,
+        "processes": 4,
+        "overlap_ms": 2583.68,
+        "max_process_bytes": 27262976,
+        "first_p95_ms": 458.01,
+        "remaining_p95_ms": 89.25,
+        "protocols": 100,
+        "unique_inbound": 100,
+        "replays": 100,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "round": "ops",
+      "scenario": "backup",
+      "utc": "2026-12-26T01:17:26+00:00",
+      "command": "python tests/ops/p25-run.py backup",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "verification": {
+        "seq": 16,
+        "rows": 16,
+        "padding": 4096
+      },
+      "metrics": {
+        "before": 6,
+        "writes_during": 14,
+        "backup_ms": 311.58,
+        "last": 36,
+        "restored": 16,
+        "lost": 20,
+        "rpo_ms": 366.583,
+        "rto_ms": 1782.36,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "round": "ops",
+      "scenario": "100",
+      "utc": "2026-12-26T01:17:33.625170+00:00",
+      "command": "python tests/ops/p25-run.py 100",
+      "os": "Windows",
+      "status": "BLOQUEADO",
+      "reason": "Docker CLI unavailable. No isolated Redis/Horizon execution"
+    },
+    {
+      "round": "ops",
+      "scenario": "500",
+      "utc": "2026-12-26T01:17:33.650343+00:00",
+      "command": "python tests/ops/p25-run.py 500",
+      "os": "Windows",
+      "status": "BLOQUEADO",
+      "reason": "Docker CLI unavailable. No isolated Redis/Horizon execution"
+    },
+    {
+      "round": "ops",
+      "scenario": "1400",
+      "utc": "2026-12-26T01:17:33.669046+00:00",
+      "command": "python tests/ops/p25-run.py 1400",
+      "os": "Windows",
+      "status": "BLOQUEADO",
+      "reason": "Docker CLI unavailable. No isolated Redis/Horizon execution"
+    },
+    {
+      "round": "ops",
+      "scenario": "kill",
+      "utc": "2026-12-26T01:17:33.690709+00:00",
+      "command": "python tests/ops/p25-run.py kill",
+      "os": "Windows",
+      "status": "BLOQUEADO",
+      "reason": "Docker CLI unavailable. No isolated Redis/Horizon execution"
+    },
+    {
+      "round": "ops",
+      "scenario": "deploy",
+      "utc": "2026-12-26T01:17:33.706070+00:00",
+      "command": "python tests/ops/p25-run.py deploy",
+      "os": "Windows",
+      "status": "BLOQUEADO",
+      "reason": "Docker CLI unavailable. No isolated Redis/Horizon execution"
+    }
+  ]
+}

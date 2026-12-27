@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Services\Nexo;
+use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -23,6 +25,42 @@ final class BusinessCodeTest extends TestCase
             $n->table('atendimento_protocolos')->delete();
             $this->assertSame(3, $n->add('contacts', ['id' => 'third']));
             $this->assertSame(2, $n->add('atendimento_protocolos', ['id' => 'next']));
+        }
+    }
+
+    public function test_retries_first_counter_race_and_deadlock(): void
+    {
+        $n = new Nexo('retry');
+        $mode = null;
+        $hits = [];
+        DB::connection()->beforeExecuting(function ($query) use (&$mode, &$hits) {
+            $sql = strtolower((string) $query);
+            if ($mode === 'unique' && str_contains($query, 'code_counters') && str_contains($sql, 'insert')) {
+                $mode = null;
+                $hits[] = 'unique';
+                $previous = new \PDOException("Cannot insert duplicate key row in object 'dbo.nexo_code_counters' with unique index 'nexo_code_counters_scope_id_kind_unique'.");
+                $previous->errorInfo = ['23000', 2627, $previous->getMessage()];
+                throw new UniqueConstraintViolationException('sqlsrv', $query, [], $previous);
+            }
+            if ($mode === 'deadlock' && str_contains($query, 'code_counters') && str_contains($sql, 'select')) {
+                $mode = null;
+                $hits[] = 'deadlock';
+                $previous = new \PDOException('Transaction was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.', 40001);
+                $previous->errorInfo = ['40001', 1205, $previous->getMessage()];
+                throw new QueryException('sqlsrv', $query, [], $previous);
+            }
+        });
+        try {
+            $mode = 'unique';
+            $this->assertSame(1, $n->add('contacts', ['id' => 'unique']));
+            $this->assertSame(1, (int) $n->table('code_counters')->where('kind', 'contacts')->value('last_code'));
+            $mode = 'deadlock';
+            $this->assertSame(2, $n->add('contacts', ['id' => 'deadlock']));
+            $this->assertSame(['unique', 'deadlock'], $hits);
+            $this->assertSame(2, (int) $n->table('code_counters')->where('kind', 'contacts')->value('last_code'));
+            $this->assertSame([1, 2], $n->table('contacts')->orderBy('code')->pluck('code')->map(fn ($v) => (int) $v)->all());
+        } finally {
+            $mode = null;
         }
     }
 

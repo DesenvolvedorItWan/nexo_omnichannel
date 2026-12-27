@@ -46,7 +46,7 @@ final class NexoAuth
     {
         $u = $r->attributes->get('actor');
 
-        return ['microsoft' => EntraController::enabled(), 'initialized' => DB::table('nexo_auth_users')->exists(), 'authenticated' => (bool) $u, 'user' => $this->publicUser($u), 'security' => ['https' => $r->isSecure()]];
+        return ['initialized' => DB::table('nexo_auth_users')->exists(), 'authenticated' => (bool) $u, 'user' => $this->publicUser($u), 'security' => ['https' => $r->isSecure()]];
     }
 
     public function login(Request $r): array

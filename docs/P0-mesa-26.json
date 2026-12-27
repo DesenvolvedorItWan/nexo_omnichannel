@@ -1,0 +1,883 @@
+{
+  "base": "f3bc2677 + local changes",
+  "load_profile": {
+    "P25_AGENTS": 20,
+    "P25_HISTORY": 1,
+    "P25_WARM": "1 if metrics.warm_ms is numeric, else 0"
+  },
+  "note": "Measured SQL service on synthetic data. PASS checks integrity only. Panel runs through 26-release-3 used Carbon 3.15.2. 26-carbon and 26-cap use 3.17.0. Only 26-cap uses final grant hints.",
+  "decision": "NO-GO",
+  "results": [
+    {
+      "run": "baseline26",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:30:19+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 7.314,
+        "per_s": 13.67,
+        "p50_ms": 977,
+        "p95_ms": 2739.77,
+        "max_ms": 3172.74,
+        "processes": 20,
+        "overlap_ms": 4630.65,
+        "max_process_bytes": 29360128,
+        "sql_observations": {
+          "samples": 28,
+          "peak_grant_kb": 128840,
+          "peak_requested_kb": 268200,
+          "peak_waiters": 10,
+          "peak_blocked": 5,
+          "waits": {
+            "running": 259,
+            "LCK_M_SCH_S": 5,
+            "WRITELOG": 1,
+            "WAIT_ON_SYNC_STATISTICS_REFRESH": 1,
+            "SOS_SCHEDULER_YIELD": 1,
+            "MEMORY_ALLOCATION_EXT": 3,
+            "LCK_M_S": 1,
+            "RESOURCE_SEMAPHORE": 58,
+            "RESERVED_MEMORY_ALLOCATION_EXT": 1,
+            "ASYNC_NETWORK_IO": 1,
+            "PAGELATCH_SH": 1
+          }
+        },
+        "slowest_sql": {
+          "ms": 1644.8,
+          "at": "DeskController.php:138"
+        },
+        "queries_per_worker": 255,
+        "first_p95_ms": 2866.87,
+        "remaining_p95_ms": 1306.91,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "run": "narrow26",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:31:24+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 7.46,
+        "per_s": 13.41,
+        "p50_ms": 752.94,
+        "p95_ms": 3823.47,
+        "max_ms": 4680.47,
+        "processes": 20,
+        "overlap_ms": 4794.2,
+        "max_process_bytes": 29360128,
+        "sql_observations": {
+          "samples": 24,
+          "peak_grant_kb": 80528,
+          "peak_requested_kb": 80528,
+          "peak_waiters": 1,
+          "peak_blocked": 0,
+          "waits": {
+            "running": 210,
+            "PREEMPTIVE_OS_QUERYREGISTRY": 4,
+            "RESERVED_MEMORY_ALLOCATION_EXT": 2,
+            "WRITELOG": 3,
+            "RESOURCE_SEMAPHORE_QUERY_COMPILE": 26,
+            "WAIT_ON_SYNC_STATISTICS_REFRESH": 2
+          }
+        },
+        "slowest_sql": {
+          "ms": 3266.15,
+          "at": "DeskController.php:138"
+        },
+        "queries_per_worker": 255,
+        "first_p95_ms": 4589.15,
+        "remaining_p95_ms": 964.21,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "run": "stable26",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:32:07+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 8.678,
+        "per_s": 11.52,
+        "p50_ms": 589.35,
+        "p95_ms": 3715.95,
+        "max_ms": 6162.59,
+        "processes": 20,
+        "overlap_ms": 4165.09,
+        "max_process_bytes": 29360128,
+        "sql_observations": {
+          "samples": 38,
+          "peak_grant_kb": 68736,
+          "peak_requested_kb": 68736,
+          "peak_waiters": 0,
+          "peak_blocked": 1,
+          "waits": {
+            "running": 325,
+            "WRITELOG": 2,
+            "WAIT_ON_SYNC_STATISTICS_REFRESH": 2,
+            "MEMORY_ALLOCATION_EXT": 2,
+            "PAGELATCH_SH": 1,
+            "ASYNC_NETWORK_IO": 1
+          }
+        },
+        "slowest_sql": {
+          "ms": 4438.64,
+          "at": "DeskController.php:138"
+        },
+        "queries_per_worker": 255,
+        "first_p95_ms": 6129.86,
+        "remaining_p95_ms": 781.73,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "run": "warm26",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:33:15+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 5.051,
+        "per_s": 19.8,
+        "p50_ms": 545.43,
+        "p95_ms": 1697.87,
+        "max_ms": 2690.46,
+        "processes": 20,
+        "overlap_ms": 2738.24,
+        "max_process_bytes": 29360128,
+        "sql_observations": {
+          "samples": 22,
+          "peak_grant_kb": 73248,
+          "peak_requested_kb": 73248,
+          "peak_waiters": 0,
+          "peak_blocked": 1,
+          "waits": {
+            "running": 169,
+            "WRITELOG": 2,
+            "RESERVED_MEMORY_ALLOCATION_EXT": 1,
+            "MEMORY_ALLOCATION_EXT": 1,
+            "PREEMPTIVE_OS_QUERYREGISTRY": 1,
+            "PAGELATCH_SH": 4,
+            "ASYNC_NETWORK_IO": 1
+          }
+        },
+        "slowest_sql": {
+          "ms": 1152.2,
+          "at": "DeskController.php:138"
+        },
+        "queries_per_worker": 255,
+        "first_p95_ms": 2463.82,
+        "remaining_p95_ms": 845.51,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0,
+        "warm_ms": 920
+      },
+      "cleanup": true
+    },
+    {
+      "run": "warm26-2",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:34:11+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 4.88,
+        "per_s": 20.49,
+        "p50_ms": 549.58,
+        "p95_ms": 2036.89,
+        "max_ms": 3551.59,
+        "processes": 20,
+        "overlap_ms": 2975.3,
+        "max_process_bytes": 29360128,
+        "sql_observations": {
+          "samples": 22,
+          "peak_grant_kb": 45344,
+          "peak_requested_kb": 45344,
+          "peak_waiters": 1,
+          "peak_blocked": 1,
+          "waits": {
+            "running": 203,
+            "PREEMPTIVE_OS_QUERYREGISTRY": 4,
+            "PAGELATCH_SH": 2
+          }
+        },
+        "slowest_sql": {
+          "ms": 1514.29,
+          "at": "DeskController.php:138"
+        },
+        "queries_per_worker": 255,
+        "first_p95_ms": 2192.37,
+        "remaining_p95_ms": 1151.44,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0,
+        "warm_ms": 838.75
+      },
+      "cleanup": true
+    },
+    {
+      "run": "warm26-3",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:34:35+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 4.945,
+        "per_s": 20.22,
+        "p50_ms": 579.32,
+        "p95_ms": 2123.61,
+        "max_ms": 2564.56,
+        "processes": 20,
+        "overlap_ms": 2893.12,
+        "max_process_bytes": 29360128,
+        "sql_observations": {
+          "samples": 24,
+          "peak_grant_kb": 58240,
+          "peak_requested_kb": 58240,
+          "peak_waiters": 0,
+          "peak_blocked": 0,
+          "waits": {
+            "running": 195,
+            "PREEMPTIVE_OS_QUERYREGISTRY": 2,
+            "RESOURCE_SEMAPHORE_QUERY_COMPILE": 73,
+            "RESERVED_MEMORY_ALLOCATION_EXT": 1
+          }
+        },
+        "slowest_sql": {
+          "ms": 1180.46,
+          "at": "DeskController.php:134"
+        },
+        "queries_per_worker": 255,
+        "first_p95_ms": 2439.51,
+        "remaining_p95_ms": 979.96,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0,
+        "warm_ms": 1017.07
+      },
+      "cleanup": true
+    },
+    {
+      "run": "26-release-0",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:39:39+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 10.587,
+        "per_s": 9.45,
+        "p50_ms": 627.28,
+        "p95_ms": 7569.21,
+        "max_ms": 8725.43,
+        "processes": 20,
+        "overlap_ms": 6521.11,
+        "max_process_bytes": 29360128,
+        "sql_observations": {
+          "samples": 49,
+          "peak_grant_kb": 39512,
+          "peak_requested_kb": 39512,
+          "peak_waiters": 0,
+          "peak_blocked": 3,
+          "waits": {
+            "WAIT_ON_SYNC_STATISTICS_REFRESH": 5,
+            "running": 475,
+            "LCK_M_X": 2,
+            "RESERVED_MEMORY_ALLOCATION_EXT": 1,
+            "LCK_M_S": 1,
+            "MEMORY_ALLOCATION_EXT": 2,
+            "PAGELATCH_SH": 1
+          }
+        },
+        "slowest_sql": {
+          "ms": 5055.29,
+          "at": "DeskController.php:128"
+        },
+        "queries_per_worker": 250,
+        "first_p95_ms": 8713.15,
+        "remaining_p95_ms": 1090.14,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0,
+        "warm_ms": null
+      },
+      "cleanup": true
+    },
+    {
+      "run": "26-release-1",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:40:20+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 3.787,
+        "per_s": 26.4,
+        "p50_ms": 423.36,
+        "p95_ms": 1429.43,
+        "max_ms": 2201.4,
+        "processes": 20,
+        "overlap_ms": 2073.32,
+        "max_process_bytes": 29360128,
+        "sql_observations": {
+          "samples": 15,
+          "peak_grant_kb": 40800,
+          "peak_requested_kb": 40800,
+          "peak_waiters": 0,
+          "peak_blocked": 0,
+          "waits": {
+            "running": 130,
+            "PAGELATCH_SH": 1,
+            "PREEMPTIVE_OS_QUERYREGISTRY": 2,
+            "MEMORY_ALLOCATION_EXT": 1
+          }
+        },
+        "slowest_sql": {
+          "ms": 1092.84,
+          "at": "DeskController.php:128"
+        },
+        "queries_per_worker": 250,
+        "first_p95_ms": 2188.69,
+        "remaining_p95_ms": 878.65,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0,
+        "warm_ms": 414.7
+      },
+      "cleanup": true
+    },
+    {
+      "run": "26-release-2",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:40:38+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 2.895,
+        "per_s": 34.54,
+        "p50_ms": 451.74,
+        "p95_ms": 1019.19,
+        "max_ms": 1102.63,
+        "processes": 20,
+        "overlap_ms": 1879.74,
+        "max_process_bytes": 29360128,
+        "sql_observations": {
+          "samples": 14,
+          "peak_grant_kb": 45528,
+          "peak_requested_kb": 45528,
+          "peak_waiters": 0,
+          "peak_blocked": 1,
+          "waits": {
+            "running": 135,
+            "WRITELOG": 1,
+            "PREEMPTIVE_OS_QUERYREGISTRY": 2,
+            "MEMORY_ALLOCATION_EXT": 1,
+            "PAGELATCH_SH": 1
+          }
+        },
+        "slowest_sql": {
+          "ms": 474.85,
+          "at": "DeskController.php:128"
+        },
+        "queries_per_worker": 250,
+        "first_p95_ms": 1081.25,
+        "remaining_p95_ms": 607.68,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0,
+        "warm_ms": 380.08
+      },
+      "cleanup": true
+    },
+    {
+      "run": "26-release-3",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:40:54+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 3.526,
+        "per_s": 28.36,
+        "p50_ms": 370.72,
+        "p95_ms": 1655.52,
+        "max_ms": 2360.3,
+        "processes": 20,
+        "overlap_ms": 2068.85,
+        "max_process_bytes": 29360128,
+        "sql_observations": {
+          "samples": 14,
+          "peak_grant_kb": 42928,
+          "peak_requested_kb": 42928,
+          "peak_waiters": 0,
+          "peak_blocked": 0,
+          "waits": {
+            "running": 133,
+            "PREEMPTIVE_OS_QUERYREGISTRY": 3
+          }
+        },
+        "slowest_sql": {
+          "ms": 1023.13,
+          "at": "DeskController.php:128"
+        },
+        "queries_per_worker": 250,
+        "first_p95_ms": 2289.11,
+        "remaining_p95_ms": 624.34,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0,
+        "warm_ms": 498.36
+      },
+      "cleanup": true
+    },
+    {
+      "run": "26-backup",
+      "scenario": "backup",
+      "utc": "2026-12-26T15:37:40+00:00",
+      "command": "python tests/ops/p25-run.py backup",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "verification": {
+        "seq": 17,
+        "rows": 17,
+        "padding": 4096,
+        "receipt_recovered_twice_no_replay": true
+      },
+      "metrics": {
+        "before": 6,
+        "writes_during": 14,
+        "backup_ms": 306.21,
+        "last": 35,
+        "restored": 17,
+        "lost": 18,
+        "rpo_ms": 346.116,
+        "rto_ms": 2076.33,
+        "errors": 0
+      },
+      "cleanup": true
+    },
+    {
+      "run": "26-carbon-cold",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:48:49+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 37.649,
+        "per_s": 2.66,
+        "p50_ms": 2089.06,
+        "p95_ms": 28770.83,
+        "max_ms": 29883.46,
+        "processes": 20,
+        "overlap_ms": 35653.85,
+        "max_process_bytes": 29360128,
+        "sql_observations": {
+          "samples": 165,
+          "peak_grant_kb": 13144,
+          "peak_requested_kb": 116648,
+          "peak_waiters": 20,
+          "peak_blocked": 11,
+          "waits": {
+            "running": 219,
+            "LATCH_SH": 1,
+            "PAGEIOLATCH_EX": 1,
+            "PAGELATCH_SH": 11,
+            "RESOURCE_SEMAPHORE_QUERY_COMPILE": 255,
+            "PREEMPTIVE_OS_QUERYREGISTRY": 6,
+            "MEMORY_ALLOCATION_EXT": 3,
+            "PAGEIOLATCH_SH": 6,
+            "WAIT_ON_SYNC_STATISTICS_REFRESH": 3,
+            "RESOURCE_SEMAPHORE": 2545,
+            "WRITELOG": 1,
+            "RESERVED_MEMORY_ALLOCATION_EXT": 1
+          }
+        },
+        "slowest_sql": {
+          "ms": 27665.82,
+          "at": "DeskController.php:128"
+        },
+        "queries_per_worker": 250,
+        "first_p95_ms": 29881.9,
+        "remaining_p95_ms": 2637,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0,
+        "warm_ms": null
+      },
+      "cleanup": true
+    },
+    {
+      "run": "26-carbon-prepared",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:49:48+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 7.293,
+        "per_s": 13.71,
+        "p50_ms": 1323.44,
+        "p95_ms": 2123.6,
+        "max_ms": 2410.39,
+        "processes": 20,
+        "overlap_ms": 6027.15,
+        "max_process_bytes": 29360128,
+        "sql_observations": {
+          "samples": 32,
+          "peak_grant_kb": 18664,
+          "peak_requested_kb": 79984,
+          "peak_waiters": 19,
+          "peak_blocked": 1,
+          "waits": {
+            "running": 120,
+            "PREEMPTIVE_OS_QUERYREGISTRY": 3,
+            "PAGEIOLATCH_EX": 1,
+            "MEMORY_ALLOCATION_EXT": 1,
+            "PAGEIOLATCH_SH": 3,
+            "RESOURCE_SEMAPHORE_QUERY_COMPILE": 4,
+            "RESOURCE_SEMAPHORE": 357,
+            "PAGELATCH_SH": 1,
+            "LCK_M_X": 1,
+            "WRITELOG": 1
+          }
+        },
+        "slowest_sql": {
+          "ms": 690.8,
+          "at": "DeskController.php:128"
+        },
+        "queries_per_worker": 250,
+        "first_p95_ms": 2230.11,
+        "remaining_p95_ms": 1495.15,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0,
+        "warm_ms": 1000.19
+      },
+      "cleanup": true
+    },
+    {
+      "run": "26-cap-0",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:50:43+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 12.95,
+        "per_s": 7.72,
+        "p50_ms": 620.66,
+        "p95_ms": 7054.28,
+        "max_ms": 7422.9,
+        "processes": 20,
+        "overlap_ms": 11263.43,
+        "max_process_bytes": 29360128,
+        "sql_observations": {
+          "samples": 61,
+          "peak_grant_kb": 10336,
+          "peak_requested_kb": 18944,
+          "peak_waiters": 9,
+          "peak_blocked": 0,
+          "waits": {
+            "running": 476,
+            "MEMORY_ALLOCATION_EXT": 4,
+            "PREEMPTIVE_OS_QUERYREGISTRY": 5,
+            "PAGEIOLATCH_EX": 1,
+            "RESOURCE_SEMAPHORE_QUERY_COMPILE": 474,
+            "RESOURCE_SEMAPHORE": 36,
+            "PAGEIOLATCH_SH": 4,
+            "IO_COMPLETION": 2,
+            "WAIT_ON_SYNC_STATISTICS_REFRESH": 2
+          }
+        },
+        "slowest_sql": {
+          "ms": 5877.37,
+          "at": "MessageScope.php:45"
+        },
+        "queries_per_worker": 250,
+        "first_p95_ms": 7415.02,
+        "remaining_p95_ms": 3981.45,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0,
+        "warm_ms": null
+      },
+      "cleanup": true
+    },
+    {
+      "run": "26-cap-1",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:51:08+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 4.307,
+        "per_s": 23.22,
+        "p50_ms": 494.15,
+        "p95_ms": 1459.54,
+        "max_ms": 1962.8,
+        "processes": 20,
+        "overlap_ms": 2553.06,
+        "max_process_bytes": 29360128,
+        "sql_observations": {
+          "samples": 20,
+          "peak_grant_kb": 9728,
+          "peak_requested_kb": 25120,
+          "peak_waiters": 12,
+          "peak_blocked": 0,
+          "waits": {
+            "PAGEIOLATCH_SH": 1,
+            "running": 118,
+            "RESOURCE_SEMAPHORE_QUERY_COMPILE": 5,
+            "MEMORY_ALLOCATION_EXT": 2,
+            "PREEMPTIVE_OS_QUERYREGISTRY": 5,
+            "RESOURCE_SEMAPHORE": 38,
+            "WRITELOG": 1,
+            "IO_COMPLETION": 1
+          }
+        },
+        "slowest_sql": {
+          "ms": 488.39,
+          "at": "DeskController.php:162"
+        },
+        "queries_per_worker": 250,
+        "first_p95_ms": 1912.43,
+        "remaining_p95_ms": 1060.52,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0,
+        "warm_ms": 524.11
+      },
+      "cleanup": true
+    },
+    {
+      "run": "26-cap-2",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:51:35+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 4.179,
+        "per_s": 23.93,
+        "p50_ms": 497.54,
+        "p95_ms": 1411.81,
+        "max_ms": 1679.22,
+        "processes": 20,
+        "overlap_ms": 2160.59,
+        "max_process_bytes": 29360128,
+        "sql_observations": {
+          "samples": 17,
+          "peak_grant_kb": 9728,
+          "peak_requested_kb": 23744,
+          "peak_waiters": 8,
+          "peak_blocked": 1,
+          "waits": {
+            "running": 108,
+            "RESOURCE_SEMAPHORE_QUERY_COMPILE": 17,
+            "RESOURCE_SEMAPHORE": 38,
+            "MEMORY_ALLOCATION_EXT": 1,
+            "PAGELATCH_SH": 1,
+            "WRITELOG": 1,
+            "PAGEIOLATCH_SH": 2
+          }
+        },
+        "slowest_sql": {
+          "ms": 568.6,
+          "at": "MessageScope.php:45"
+        },
+        "queries_per_worker": 250,
+        "first_p95_ms": 1656.4,
+        "remaining_p95_ms": 984.72,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0,
+        "warm_ms": 477.34
+      },
+      "cleanup": true
+    },
+    {
+      "run": "26-cap-3",
+      "scenario": "panel",
+      "utc": "2026-12-26T15:51:54+00:00",
+      "command": "python tests/ops/p25-run.py panel",
+      "os": "Windows",
+      "status": "PASS",
+      "php": "8.4.28",
+      "sql": {
+        "edition": "Standard Developer Edition (64-bit)",
+        "version": "17.0.1000.7",
+        "transport": "Shared memory"
+      },
+      "metrics": {
+        "operations": 100,
+        "seconds": 4.295,
+        "per_s": 23.28,
+        "p50_ms": 524.49,
+        "p95_ms": 1666.32,
+        "max_ms": 2227.32,
+        "processes": 20,
+        "overlap_ms": 2554.28,
+        "max_process_bytes": 29360128,
+        "sql_observations": {
+          "samples": 17,
+          "peak_grant_kb": 13312,
+          "peak_requested_kb": 30400,
+          "peak_waiters": 11,
+          "peak_blocked": 0,
+          "waits": {
+            "RESOURCE_SEMAPHORE_QUERY_COMPILE": 10,
+            "running": 130,
+            "MEMORY_ALLOCATION_EXT": 1,
+            "WRITELOG": 1,
+            "RESOURCE_SEMAPHORE": 27
+          }
+        },
+        "slowest_sql": {
+          "ms": 580.1,
+          "at": "MessageScope.php:45"
+        },
+        "queries_per_worker": 250,
+        "first_p95_ms": 1876.42,
+        "remaining_p95_ms": 845.83,
+        "messages": 14000,
+        "protocols": 1400,
+        "errors": 0,
+        "warm_ms": 1033.05
+      },
+      "cleanup": true
+    }
+  ]
+}

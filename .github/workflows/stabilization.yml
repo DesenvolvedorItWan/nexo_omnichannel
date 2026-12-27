@@ -1,0 +1,46 @@
+name: NEXO P0 isolated
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  campaigns:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        scenario: ['100', '500', '1400', 'kill', 'deploy']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: SQL Server, Redis e Horizon em rede interna
+        env:
+          CASE: ${{ matrix.scenario }}
+        run: |
+          set -euo pipefail
+          cd backend-laravel
+          python3 - "$CASE" <<'PY'
+          import json, runpy, sys
+          run = runpy.run_path("tests/ops/p25-run.py")["run"]
+          result = run(sys.argv[1])
+          print(json.dumps(result))
+          if result["status"] != "PASS" or result.get("cleanup") is False:
+              sys.exit(1)
+          PY
+  restore:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Imagem e recuperação em volumes descartáveis
+        run: |
+          docker build -t nexo:p0 .
+          docker pull redis:7.4-alpine
+          docker pull mcr.microsoft.com/mssql/server:2022-latest
+          bash backend-laravel/tests/ops/p0-restore.sh
+      - name: HTTPS e Reverb em rede interna
+        run: bash backend-laravel/tests/ops/p0-tls.sh
+      - name: Detecção local de indisponibilidade
+        run: bash backend-laravel/tests/ops/p0-health.sh
+      - name: Concorrência, recuperação SQL e mesa com 20 agentes
+        run: bash backend-laravel/tests/ops/p0-sql.sh deadlock webhook backup panel panel-warm

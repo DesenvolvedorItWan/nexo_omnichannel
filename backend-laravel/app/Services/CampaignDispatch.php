@@ -207,7 +207,9 @@ final class CampaignDispatch
                 $page->where(fn ($q) => $q->where('e.scope_id', '>', $last->scope_id)
                     ->orWhere(fn ($q) => $q->where('e.scope_id', $last->scope_id)->where('e.id', '>', $last->id)));
             }
-            $rows = $page->limit(100)->get(['e.scope_id', 'e.id']);
+            // SQL Server may choose this scan as a deadlock victim while a worker settles.
+            // Retry only the read. Repairs and provider calls are outside this transaction.
+            $rows = self::beforeSend(fn () => (clone $page)->limit(100)->get(['e.scope_id', 'e.id']));
             $last = $rows->last();
             $checked += $rows->count();
             $pages += (int) $rows->isNotEmpty();

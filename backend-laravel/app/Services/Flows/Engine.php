@@ -28,6 +28,25 @@ final class Engine
         return $this->execute($protocol, $message, $body, $flow, $service);
     }
 
+    // Inbox holds the contact and protocol locks. Never leave a superseded timer running.
+    public function prioritizeReply(string $protocol, ?string $flow, ?string $fallback): void
+    {
+        $query = $this->n->table('flow_sessions')->where(['protocol_id' => $protocol, 'is_open' => 1]);
+        $session = (clone $query)->lockForUpdate()->first();
+        if (! $session) {
+            return;
+        }
+        if ($flow === $session->flow_id) {
+            if ($fallback) {
+                $query->update(['fallback_service_id' => $fallback]);
+            }
+
+            return;
+        }
+        $query->update(['status' => 'interrupted', 'is_open' => 0, 'wait_until' => null, 'updated_at' => now()->format('Ymd H:i:s')]);
+        $this->trace($session, 'campaign_switch');
+    }
+
     public function handleInput(string $protocol, string $message, string $body): bool
     {
         return $this->execute($protocol, $message, $body);
@@ -78,6 +97,8 @@ final class Engine
                 $s = (object) ['id' => Nexo::id('fs'), 'protocol_id' => $pid, 'flow_id' => $f->id, 'flow_version_id' => $f->current_version_id, 'status' => 'running', 'steps' => 0, 'attempts' => 0, 'current_node_id' => null, 'created_at' => now()->format('Ymd H:i:s'), 'handoff_json' => null, 'last_input_at' => null, 'wait_until' => null];
                 $n->table('contacts')->where('id', $cid)->update(['setor_id' => null, 'atendente_id' => null, 'atendente_nome' => null, 'atendente_em' => null]);
             }
+            $service = $s->fallback_service_id ?? $service;
+            $s->fallback_service_id = $service;
             $due = $s->wait_until !== null && now()->gte($s->wait_until);
             if ($message === null && ! $due) {
                 return false;
@@ -97,7 +118,7 @@ final class Engine
                 $runner = new Runner($n, $s, $vars, $graph, $p, $message);
                 $events = $runner->run($body, $due);
                 $vars = array_diff_key($runner->vars, array_flip($runner->ephemeral));
-                DB::transaction(function () use ($events, $s, $vars, $p, $c) {
+                DB::transaction(function () use ($events, $s, $vars, $p, $c, $service) {
                     foreach ($events as $e) {
                         match ($e['kind']) {
                             'integration' => $this->trace($s, 'integration_'.$e['reason'], $e['node']),
@@ -113,7 +134,7 @@ final class Engine
                         unset($s->finishConfig);
                     }
                     if ($s->status === 'ended') {
-                        $this->queue($c, $p->channel_id ? (new ChannelCatalog($this->n))->find($p->channel_type, $p->channel_id)?->service : null);
+                        $this->queue($c, $service ?? ($p->channel_id ? (new ChannelCatalog($this->n))->find($p->channel_type, $p->channel_id)?->service : null));
                     }
                 });
             } catch (\Throwable $error) {
@@ -225,13 +246,13 @@ final class Engine
         if (isset($e['config']['survey'])) {
             $n->save('flow_survey_'.$p->id, $e['config']['survey']);
         }
-        $legacy = $n->settings('leal_atendimento');
-        $text = $open ? ($e['config']['message'] ?? '') : ($e['config']['away'] ?? $legacy['away'] ?? 'Estamos fora do horário. Sua mensagem ficou na fila.');
+        $text = $open ? ($e['config']['message'] ?? '') : ($e['config']['away'] ?? 'Estamos fora do horário. Sua mensagem ficou na fila.');
         if (! $open) {
             $text .= (new ServiceClock($n))->notice($n->settings('nx_service_'.$service)['shift'] ?? null);
         }
         if ($text !== '') {
-            $text = strtr($text, ['{inicio}' => $legacy['start'] ?? '08:00', '{fim}' => $legacy['end'] ?? '18:00', '{servico}' => $name]);
+            $slot = (new ServiceClock($n))->window($n->settings('nx_service_'.$service)['shift'] ?? null);
+            $text = strtr($text, ['{inicio}' => $slot['start'] ?? '—', '{fim}' => $slot['end'] ?? '—', '{servico}' => $name]);
             try {
                 $this->send($p, ['text' => Variables::render($text, ['servico' => $name] + $vars), 'config' => []]);
             } catch (HttpExceptionInterface) {
@@ -267,12 +288,11 @@ final class Engine
         Log::warning('nexo.flow.fallback', ['scope' => hash('sha256', $this->n->unit), 'reason' => $reason, 'routed' => $target !== null]);
     }
 
-    private function queue(object $c, ?string $service): ?string
+    public function queue(object $c, ?string $service): ?string
     {
         $n = $this->n;
-        $direct = $n->settings('leal_atendimento')['direct'] ?? 'Relacionamento';
         $choices = $n->table('wa_setores')->orderBy('id')->pluck('nome', 'id');
-        $target = collect([$service, $choices->search($direct, true), ...$choices->keys()])->first(fn ($id) => $id && $choices->has($id) && ($n->settings('nx_service_'.$id)['active'] ?? true));
+        $target = collect([$service, ...$choices->keys()])->first(fn ($id) => $id && $choices->has($id) && ($n->settings('nx_service_'.$id)['active'] ?? true));
         $n->table('contacts')->where('id', $c->id)->update(['setor_id' => $target, 'atendente_id' => null, 'atendente_nome' => null, 'atendente_em' => null]);
         if (! $target) {
             Log::warning('nexo.flow.no_service', ['scope' => hash('sha256', $n->unit)]);

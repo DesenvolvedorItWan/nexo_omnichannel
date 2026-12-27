@@ -2,6 +2,10 @@
 
 Atendimento da ITWAN com React 19 e TypeScript em `src/`, Laravel 13 e PHP 8.4 em `backend-laravel/`. O Laravel serve a interface e a API no mesmo domínio. SQL Server armazena os dados. Redis, Horizon e Reverb suportam filas, sessão, cache e eventos em produção.
 
+## Entrega para revisão técnica
+
+Comece pelo [guia de entrega e hospedagem Linux](docs/ENTREGA.md). A versão é candidata à homologação isolada. A [evidência de carga e recuperação](docs/P0-LINUX.md) registra os limites observados e as condições para avançar. Nenhum provedor externo precisa ser ativado para a revisão.
+
 ## Instalação local
 
 Use Node.js 24 com npm, Composer 2, PHP 8.4 com PDO SQLSRV, ODBC Microsoft, mbstring, fileinfo, curl, openssl, sodium, XML e ZIP. Horizon exige PCNTL e POSIX no Linux. O build grava em `backend-laravel/public/nexo-ui/`. Execute na raiz antes de rodar o PHPUnit, que verifica a página inicial.
@@ -53,7 +57,7 @@ O PHPUnit usa tempdb, prefixo aleatório e rollback por teste. O CI transfere o 
 - [Ambientes, Compose e migração](backend-laravel/MIGRACAO.md)
 - [Canais e credenciais](backend-laravel/CANAIS.md)
 
-O arquivo `.env.example` da raiz atende ao Compose. As variáveis do aplicativo ficam no exemplo de `backend-laravel/`. Não versione variantes locais desses arquivos.
+Para Docker, use `backend-laravel/.env.production.example` como modelo e passe o arquivo privado ao Compose com `--env-file`. O exemplo da raiz contém somente a variável de interpolação do Redis.
 
 ## Liberação e segurança operacional
 

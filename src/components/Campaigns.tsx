@@ -1,4 +1,4 @@
-import {Pencil} from 'lucide-react'
+import {Pencil,ChartColumn,Mail,Percent,TriangleAlert,Timer,CalendarClock,CalendarPlus,ClipboardCheck,Clock3,UsersRound,ContactRound,FilePenLine,Download,ShieldCheck,Search,CircleX,CirclePause,CheckCheck,Send,SlidersHorizontal,MessageSquareText,ChevronDown,CircleHelp,Eye,ArrowRight,RotateCcw} from 'lucide-react'
 import {CampaignRecipients} from './CampaignRecipients'
 import {WhatsAppPreview,type Sample} from './WhatsAppPreview'
 import {TemplateUpload} from './TemplateUpload'
@@ -8,13 +8,15 @@ import {IconAction,DeskHeading, EmptyPanel} from './WorkspaceParts'
 import {useEffect,useRef,useState} from 'react'
 import {ArrowLeft,Megaphone,Plus,RefreshCw,Save} from 'lucide-react'
 import './campaigns.css'
+import chatArt from '../art/chatting_5u5z.svg'
 
 export type Person={code:string;stage?:string;id:string;name:string;phone:string;origin?:string;number?:string;projects:string[];consent:null|{allowed:number;source:string;changed:string}}
 type Model={status:string;language:string;category:string;simple:boolean;header?:string;footer?:string;name:string;body:string;buttons:string[]}
-type Draft={columns?:Record<string,Record<string,string>>;mapping?:string[];import?:string;copies?:Record<string,number>;names?:Record<string,string>,file?:string,byCode?:boolean,duplicate?:string,updateName?:boolean,shift?:string;campaign?:string;skipOpen?:boolean;notify?:boolean;exportLog?:boolean;personalized?:boolean;header?:string;footer?:string;media?:string;origin?:string;stage?:string;projectName?:string;title:string;kind:string;number:string;project:string;date:string;model:string;values:string[];body:string;buttons:string[];targets:{id:string;copies:number;skipped:boolean;statuses:string[];reply?:string}[]}
+type ReplyRoute={response_flow_id?:string|null;fallback_service_id?:string|null}
+type Draft=ReplyRoute&{columns?:Record<string,Record<string,string>>;mapping?:string[];import?:string;copies?:Record<string,number>;names?:Record<string,string>,file?:string,byCode?:boolean,duplicate?:string,updateName?:boolean,shift?:string;campaign?:string;skipOpen?:boolean;notify?:boolean;exportLog?:boolean;personalized?:boolean;header?:string;footer?:string;media?:string;origin?:string;stage?:string;projectName?:string;title:string;kind:string;number:string;project:string;date:string;model:string;values:string[];body:string;buttons:string[];targets:{id:string;copies:number;skipped:boolean;statuses:string[];reply?:string}[]}
 type Funnel={sent:number;delivered:number;read:number;responses:number;answeredSends:number;opened:number;active:number;closed:number;responseRate:number|null;conversionRate:number|null;outcomes:{name:string;total:number}[]}
-type Batch={funnel:Funnel;service:string;contacts:number;planned:number;ended?:string,changed:string;answered:number;id:string;total:number;revision:number;state:string;title:string;draft:Draft;counts:{status:string;total:number}[]}
-type Data={limit?:number;more?:boolean;connectors?:{id:string;type:string;name?:string}[];attribution?:{attributed:number;unattributed:number;opened:number;closed:number;rate:number|null;reasons:Record<string,number>};dispatch?:boolean;company?:string;shifts:{id:string,name:string}[];campaigns:{id:string,name:string,description:string}[];unit:string;service:string;services:{id:string;nome:string;active:boolean}[];numbers:{id:string;name:string;official?:string;synced?:string;rejected?:string[];models:Model[]}[];projects:{id:string;name:string}[];people:Person[];batches:Batch[]}
+type Batch=ReplyRoute&{funnel:Funnel;service:string;contacts:number;planned:number;ended?:string,changed:string;answered:number;id:string;total:number;revision:number;state:string;title:string;draft:Draft;counts:{status:string;total:number}[]}
+type Data={responseFlows?:{id:string;name:string;services:string[]}[];fallbackServices?:{id:string;nome:string}[];limit?:number;more?:boolean;connectors?:{id:string;type:string;name?:string}[];attribution?:{attributed:number;unattributed:number;opened:number;closed:number;rate:number|null;reasons:Record<string,number>};dispatch?:boolean;company?:string;shifts:{id:string,name:string}[];campaigns:{id:string,name:string,description:string}[];unit:string;service:string;services:{id:string;nome:string;active:boolean}[];numbers:{id:string;name:string;official?:string;synced?:string;rejected?:string[];models:Model[]}[];projects:{id:string;name:string}[];people:Person[];batches:Batch[]}
 const empty:Draft={exportLog:true,duplicate:'keep',title:'',kind:'Divulgação',number:'',project:'',date:'',model:'',body:'',buttons:[],values:[],targets:[]}
 const when=(s:string)=>s?new Date(s).toLocaleString('pt-BR',{timeZone:'America/Belem',dateStyle:'short',timeStyle:'short'}):'Sem data'
 const local=(s:string)=>s?new Date(Date.parse(s)-3*3600000).toISOString().slice(0,16):''
@@ -34,10 +36,51 @@ function render(d:Draft,p:Person|undefined,project?:string){
   return value||m
  })
 }
+function deliveryStats(b:Batch){
+ const count=(...states:string[])=>b.counts.reduce((sum,c)=>sum+(states.includes(c.status.toLowerCase())?c.total:0),0)
+ const read=count('lida','lido','read')
+ const delivered=read+count('entregue','delivered')
+ const unconfirmed=count('enviada','enviado','sent')
+ return {total:b.total,sent:delivered+unconfirmed,delivered,read,unconfirmed,
+  failed:count('falhou','recusado','erro','failed'),blocked:count('bloqueado','bloqueada'),
+  pending:count('agendado','enfileirado','processando'),review:count('revisar'),cancelled:count('cancelado')}
+}
+function ratio(value:number,base:number){
+ return base?(value/base).toLocaleString('pt-BR',{style:'percent',minimumFractionDigits:2,maximumFractionDigits:2}):'—'
+}
+function DeliveryPanel({batch}:{batch:Batch}){
+ const {total,sent,delivered,read,unconfirmed,failed,blocked,pending,review,cancelled}=deliveryStats(batch)
+ const cards=[
+  {title:'Total de mensagens',value:total,icon:Mail,tone:'pine',base:null,caption:contactsLabel(batch.contacts)},
+  {title:'Enviadas',value:sent,icon:Send,tone:'blue',base:total,caption:'do total'},
+  {title:'Entregues',value:delivered,icon:CheckCheck,tone:'green',base:sent,caption:'das enviadas'},
+  {title:'Lidas',value:read,icon:Eye,tone:'teal',base:delivered,caption:'das entregues'},
+  {title:'Taxa de leitura',value:read,icon:Percent,tone:'violet',base:sent,caption:'das enviadas'},
+  {title:'Com erro',value:failed,icon:TriangleAlert,tone:'red',base:total,caption:'do total'},
+ ]
+ return <section className="hsm-stats" aria-label={'Estatísticas de '+batch.title}>
+  <div className="hsm-stats-heading"><ChartColumn size={18}/><h3>Estatísticas do disparo</h3>
+   {pending>0&&<span>{pending} na fila ou em processamento</span>}
+   {blocked>0&&<span>Bloqueadas · {blocked}</span>}{review>0&&<span>Em revisão · {review}</span>}{cancelled>0&&<span>Canceladas · {cancelled}</span>}
+  </div>
+  <div className="hsm-stats-grid">{cards.map(({title,value,icon:Icon,tone,base,caption})=>{
+   const rate=base===null?'':ratio(value,base)
+   const isRate=tone==='violet'
+   return <div key={title} data-tone={tone}>
+    <Icon size={17} aria-hidden="true"/><span>{title}</span>
+    <strong>{isRate?rate:value.toLocaleString('pt-BR')}</strong>
+    <span>{!isRate&&rate&&<b>{rate} </b>}{caption}</span>
+    {base!==null&&<progress aria-hidden="true" value={value} max={base||1}/>}
+   </div>
+  })}</div>
+  <div className="hsm-unconfirmed"><Timer size={17}/><span>Sem confirmação de entrega</span><strong>{unconfirmed.toLocaleString('pt-BR')}</strong>
+   <span>{ratio(unconfirmed,sent)} das enviadas</span><progress aria-hidden="true" value={unconfirmed} max={sent||1}/></div>
+ </section>
+}
 function Results({batch:b}:{batch:Batch}){
- const sum=(...states:string[])=>b.counts.reduce((s,c)=>s+(states.includes(c.status)?c.total:0),0)
  const f=b.funnel
- const metrics:[string,number][]=[['Enviadas',f.sent],['Entregues',f.delivered],['Lidas',f.read],['Respostas atribuídas',f.responses],['Atendimentos iniciados',f.opened],['Em aberto',f.active],['Encerrados',f.closed],['Falhas',sum('Falhou','recusado','erro')]]
+ if(!f)return null
+ const metrics:[string,number][]=[['Respostas atribuídas',f.responses],['Atendimentos iniciados',f.opened],['Em aberto',f.active],['Encerrados',f.closed]]
  return <><div className="cm-results">{metrics.map(([label,n])=><div key={label}>{label}<b>{n}</b></div>)}</div>
  <p>{f.answeredSends} envios com resposta · Taxa de resposta {percent(f.responseRate)} · Conversão em atendimento {percent(f.conversionRate)}</p>
  {f.outcomes.map(item=><span key={item.name}>{item.name} · {item.total} </span>)}</>
@@ -59,7 +102,35 @@ async function api(url:string,body?:object){
 type Campaign=Data['campaigns'][number]
 type Props={admin?:boolean;catalog?:boolean;company?:string}
 const root='/api/admin/company/campaigns'
+const states=[
+ ['rascunho','Rascunhos',FilePenLine,'blue'],
+ ['agendada','Agendados',CalendarClock,'green'],
+ ['pausada','Pausados',CirclePause,'amber'],
+ ['concluída','Concluídos',CheckCheck,'purple']
+] as const
+const stateName:Record<string,string>={rascunho:'Rascunho',agendada:'Agendado',pausada:'Pausado',concluída:'Concluído',cancelada:'Cancelado'}
+function BatchStatus({value}:{value:string}){
+ const entry=states.find(([k])=>k===value)
+ const Icon=entry?.[2]??(value==='cancelada'?CircleX:Clock3)
+ return <span className="mk-tag" data-hue={entry?.[3]??'gray'}><Icon size={14}/>{stateName[value]||value}</span>
+}
+const sections=[
+ ['setup','Agendamento',CalendarClock],['rules','Regras',SlidersHorizontal],['template','Modelo HSM',MessageSquareText],['audience','Destinatários',UsersRound]
+] as const
+function EditorNav(){
+ return <div className="mk-jump cm-wide" role="group" aria-label="Ir para seção">{sections.map(([id,title,Icon])=><button type="button" key={id} onClick={e=>{
+  const heading=e.currentTarget.form?.querySelector<HTMLElement>('#mk-'+id)
+  heading?.focus({preventScroll:true})
+  heading?.scrollIntoView({block:'start'})
+ }}><Icon size={16}/>{title}</button>)}</div>
+}
+function Chapter({step}:{step:number}){
+ const [id,title,Icon]=sections[step]
+ return <h3 className="mk-section cm-wide" id={'mk-'+id} tabIndex={-1}><Icon size={18}/>{title}</h3>
+}
 const repetition=(rule?:string)=>rule==='keep'?'Manter envio repetido de mensagem':rule==='reject'?'Recusar arquivo com repetição':'Enviar apenas uma vez'
+const contactsLabel=(n:number)=>n+(n===1?' contato':' contatos')
+const messagesLabel=(n:number)=>n+(n===1?' mensagem':' mensagens')
 const required=<b className="cm-required" aria-hidden="true">*</b>
 
 export function Campaigns({admin=false,catalog=false,company='Conta atual'}:Props){
@@ -80,29 +151,35 @@ function CampaignCatalog({company}:{company:string}){
   if(!data||!editing||busy)return
   lock(true);warn('');tell('')
   try{
-   const result=await api(root,{action:editing.id?'editCampaign':'createCampaign',unit:data.unit,id:editing.id,previous:editing,...Object.fromEntries(new FormData(form))})
+   const result=await api(root,{action:editing.id?'editCampaign':'createCampaign',unit:data.unit,id:editing.id,previous:data.campaigns.find(c=>c.id===editing.id),...Object.fromEntries(new FormData(form))})
    edit(undefined);tell(result.message);search('');refresh(v=>v+1)
   }catch(e){warn((e as Error).message)}finally{lock(false)}
  }
  if(selected)return <Scheduler admin company={company} initial={selected} exit={()=>schedule('')}/>
  const rows=data?.campaigns.filter(c=>norm(c.name+' '+c.description).includes(norm(q)))||[]
  return <div className="it-desk campaigns"><section>
-  <DeskHeading icon={Megaphone} title={editing?editing.id?'Editar campanha':'Nova campanha':'Campanha'} hint={data?.company||company}>
+  <DeskHeading icon={Megaphone} title={editing?editing.id?'Editar campanha':'Nova campanha':'Campanhas'} hint={data?.company||company}>
    {editing?<button disabled={busy} onClick={()=>{edit(undefined);warn('')}}><ArrowLeft size={15}/>Voltar</button>:
     <button className="primary" disabled={!data} onClick={()=>{edit({id:'',name:'',description:''});tell('');warn('')}}><Plus size={16}/>Nova campanha</button>}
   </DeskHeading>
   {error&&<p role="alert">{error} <button onClick={()=>{warn('');refresh(v=>v+1)}}>Atualizar lista</button></p>}
   {message&&<p role="status">{message}</p>}
   {editing?<form className="cm-catalog" onSubmit={e=>{e.preventDefault();void save(e.currentTarget)}}>
-   <label><span>Nome da campanha {required}</span><input required maxLength={100} name="name" defaultValue={editing.name}/></label>
+   <label><span>Nome da campanha {required}</span><input required maxLength={100} name="name" autoFocus placeholder="Ex. Lançamento de empreendimento" defaultValue={editing.name}/></label>
    {editing.id?<label>Conta<input readOnly value={data?.company||company}/></label>:<CompanySelect editing required/>}
-   <label className="cm-wide">Descrição<textarea rows={4} maxLength={2000} name="description" defaultValue={editing.description}/></label>
+   <label className="cm-wide">Descrição<textarea rows={3} placeholder="Objetivo e público da campanha" maxLength={1500} name="description" defaultValue={editing.description}/></label>
    <div className="it-actions"><button type="button" disabled={busy} onClick={()=>{edit(undefined);warn('')}}>Cancelar</button><button className="primary" disabled={!data||busy}><Save size={15}/>Salvar campanha</button></div>
   </form>:<>
-   <div className="it-tools"><input type="search" value={q} placeholder="Buscar campanha" aria-label="Buscar campanha" onChange={e=>{search(e.target.value)}}/><CompanySelect/><span>{rows.length} campanha(s)</span></div>
-   {!data&&!error?<p>Carregando campanhas…</p>:rows.length?<div className="it-table"><table><thead><tr><th>Campanha</th><th>Conta</th><th>Descrição</th><th>Ações</th></tr></thead>
-    <tbody>{rows.map(c=><tr key={c.id}><td>{c.name}</td><td>{data?.company||company}</td><td className="cm-description">{c.description||'—'}</td><td><div className="it-actions"><IconAction icon={Pencil} label={'Editar '+c.name} onClick={()=>{edit(c);tell('');warn('')}}/><button onClick={()=>{schedule(c.id);tell('')}}>Agendar disparo HSM</button></div></td></tr>)}</tbody>
-   </table></div>:<EmptyPanel icon={Megaphone} title="Nenhuma campanha encontrada">{q?'Revise a busca.':'Cadastre uma campanha para vincular seus disparos.'}</EmptyPanel>}
+   <div className="it-tools mk-toolbar"><label className="mk-search"><Search size={16}/><input type="search" value={q} placeholder="Buscar campanha" aria-label="Buscar campanha" onChange={e=>search(e.target.value)}/></label><CompanySelect/><span className="mk-tag" data-hue="amber">{rows.length} {rows.length===1?'campanha':'campanhas'}</span></div>
+   {!data&&!error?<p role="status">Carregando campanhas…</p>:rows.length?<div className="mk-grid">
+    {rows.map(c=><article key={c.id} className="mk-card">
+     <div className="mk-title"><i className="mk-icon" data-hue="amber"><Megaphone size={20}/></i><h3>{c.name}</h3>
+     <IconAction icon={Pencil} label={'Editar '+c.name} onClick={()=>{edit(c);tell('');warn('')}}/></div>
+     {c.description&&<p>{c.description}</p>}
+     <footer><button onClick={()=>{schedule(c.id);tell('')}}><CalendarPlus size={16}/>Agendar disparo HSM<ArrowRight size={15}/></button></footer>
+    </article>)}
+   </div>:data&&<div className="mk-blank"><img src={chatArt} alt=""/><div><h3>{q?'Nenhum resultado':'Crie sua primeira campanha'}</h3>
+    {q?<button onClick={()=>search('')}>Limpar busca</button>:<p>Agrupe os disparos de um evento, lançamento ou divulgação.</p>}</div></div>}
   </>}
  </section></div>
 }
@@ -140,7 +217,7 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
     if(target){
      const row=d.batches.find(b=>b.id===target)
      if(!row){back();warn('Disparo indisponível neste serviço.');return}
-     choose(row);change({...row.draft,duplicate:row.draft.duplicate||'skip',skipOpen:!!row.draft.skipOpen,copies:Object.fromEntries(row.draft.targets.map(t=>[t.id,t.copies]))})
+     choose(row);change({...row.draft,response_flow_id:row.response_flow_id,fallback_service_id:row.fallback_service_id,duplicate:row.draft.duplicate||'skip',skipOpen:!!row.draft.skipOpen,copies:Object.fromEntries(row.draft.targets.map(t=>[t.id,t.copies]))})
      mark(row.draft.targets.map(t=>t.id))
     }
     set(d)
@@ -162,7 +239,7 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
   if(!data||busy)return
   lock(true);warn('');tell('')
   try{
-   const result=await api(url,{action,service:item?.service||data.service,unit:data.unit,id:item?.id,revision:item?.revision,...body})
+   const result=await api(url,{action,service:item?.service||data.service,unit:data.unit,id:item?.id,revision:item?.revision,...body,...(action==='save'?{response_flow_id:draft.response_flow_id||null,fallback_service_id:draft.fallback_service_id||null}:{})})
    if(action==='consent'||action==='mergeAudience'){focus(undefined);listPage(undefined);go(1)}
    else if(action==='reopen')start(item)
    else if(action==='save'){
@@ -184,6 +261,23 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
    const rows=result.rows.map((r:Record<string,string>)=>({Protocolo:r.protocolCode,Código:r.contactCode,Campanha:r.campaign_name,Agendamento:r.batch_name,Modelo:r.template_name,Situação:r.status,Resposta:r.created_at,Encerramento:r.encerrado_em,Resultado:r.resultado}))
    csv(rows,Object.keys(rows[0]),'Atendimentos')
   }catch(e){warn((e as Error).message);jump()}finally{lock(false)}
+ }
+ const flows=data?.responseFlows??[],queues=data?.fallbackServices??[]
+ function replyRoute(route:ReplyRoute){
+  const flow=flows.find(f=>f.id===route.response_flow_id)
+  const fallback=queues.find(q=>q.id===route.fallback_service_id)
+  const invalid=!!route.response_flow_id&&!flow||!!route.fallback_service_id&&!fallback
+  return {flow,fallback,invalid,
+   name:flow?.name||(route.response_flow_id?'Fluxo indisponível':'Fluxo do canal'),
+   destination:flow?flow.services.map(id=>queues.find(q=>q.id===id)?.nome).join(' / ')||'Sem transferência direta':route.response_flow_id?'Contingência':'Conforme o canal',
+   queue:fallback?.nome||(route.fallback_service_id?'Fila indisponível':flow?'Selecione uma fila':'Fila do canal')}
+ }
+ const {flow,fallback,invalid}=replyRoute(draft)
+ const routeBlock=invalid?'Revise o fluxo e a fila de contingência deste disparo.':flow&&!fallback?'Selecione uma fila de contingência para este fluxo.':''
+ function routeSummary(route:ReplyRoute){
+  const {name,destination,queue,invalid}=replyRoute(route)
+  return <div className="mk-route" aria-live="polite"><MessageSquareText size={16}/><span>{name}</span><ArrowRight size={16}/>
+   <strong>{destination}</strong><span className="mk-tag" data-hue={invalid?'red':'amber'}>Contingência · {queue}</span></div>
  }
  const patch=(fields:Partial<Draft>)=>change(d=>({...d,...fields}))
  const channel=data?.numbers.find(n=>n.id===draft.number)
@@ -247,17 +341,20 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
    <WhatsAppPreview admin={admin} sample={fileSample} unit={data?.unit||''} sender={channel?.official||channel?.name} model={{...draft,body:render({...draft,personalized:!reviewing||!!draft.personalized},recipient,project)}}/>
    {catalogError&&<p role="alert">Falha ao atualizar modelos. Verifique a conexão e reabra o disparo antes de agendar.</p>}
    {stale&&<p className="hsm-warning" role="alert">{reason} Revise o disparo antes de agendar.</p>}
-   <small>Esta prévia não gera cobrança. O envio real pode gerar tarifas da Meta por mensagem entregue. Apenas modelos aprovados e sincronizados podem ser agendados.</small>
+   <small>Prévia gratuita. A Meta pode cobrar por mensagem entregue no envio real.</small>
  </div>
  const account=data?.company||company
  const active=data?.services.find(s=>s.id===data.service)?.active
  const campaignName=(b:Batch)=>data?.campaigns.find(c=>c.id===b.draft.campaign)?.name||'—'
- const filtered=(listing&&data?data.batches:[]).filter(b=>(!filter||b.service===filter)&&(!status||b.state===status)&&(!group||b.draft.campaign===group)&&norm([b.title,b.draft.model,campaignName(b)].join(' ')).includes(norm(term)))
+ const matchingBatches=(listing&&data?data.batches:[]).filter(b=>(!filter||b.service===filter)&&(!group||b.draft.campaign===group)&&norm([b.title,b.draft.model,campaignName(b)].join(' ')).includes(norm(term)))
+ const clearFilters=()=>{find('');filterBy('');groupBy('');setStatus('')}
+ const filtered=status?matchingBatches.filter(b=>b.state===status):matchingBatches
+ const [statsId,showStats]=useState<string>()
  const schedules=filtered.map(b=>{
-  const total=(...states:string[])=>b.counts.reduce((n,c)=>n+(states.includes(c.status)?c.total:0),0)
-  const sent=total('Enviada','Entregue','Lida','enviado','Enviado'),delivered=total('Entregue','Lida')
-  const pct=(v:number)=>b.total?(100*v/b.total).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—'
-  return {'Nome agendamento':b.title,'Data inicial':when(b.draft.date),'Qtd. mensagens':b.total,'Qtde. mensagens enviadas':sent,'% Enviadas':pct(sent),'% Entregues':pct(delivered),
+  const {sent,delivered,read,failed,unconfirmed}=deliveryStats(b)
+  const reply=replyRoute(b)
+  return {'Nome agendamento':b.title,'Fluxo de resposta':reply.name,'Destinos previstos':reply.destination,'Fila de contingência':reply.queue,'Data inicial':when(b.draft.date),'Qtd. mensagens':b.total,'Qtde. mensagens enviadas':sent,'% Enviadas':ratio(sent,b.total),'Entregues':delivered,'% Entregues das enviadas':ratio(delivered,sent),
+   'Lidas':read,'% Lidas das entregues':ratio(read,delivered),'Taxa de leitura':ratio(read,sent),'Com erro':failed,'Sem confirmação de entrega':unconfirmed,
    Conta:account,Campanha:campaignName(b),Tipo:b.draft.kind,Status:b.state,'Data encerramento':b.state==='cancelada'?when(b.changed):b.ended?when(b.ended):'—',
    Serviço:data?.services.find(s=>s.id===b.service)?.nome||'—',Notificação:b.draft.notify?'Painel':'Não',Exportar:b.draft.exportLog?'Sim':'Não',
    'Atendimento aberto':b.draft.skipOpen?'Ignorar contato':'Manter envio','Repetição de contato':repetition(b.draft.duplicate),'Atualizar contato':b.draft.updateName?'Sim':'Não',
@@ -270,55 +367,80 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
  const modelBlock=catalogError?'Atualize o catálogo de modelos antes de continuar.':
   stale?reason:!current?'Selecione um HSM de marketing aprovado e sincronizado para esta linha.':
   needsFile?'Anexe '+(draft.header==='DOCUMENT'?'o PDF':draft.header==='VIDEO'?'o vídeo':'a imagem')+' para o cabeçalho do HSM.':''
- const scheduleBlock=modelBlock||(!active?'O serviço está inativo. Escolha um serviço ativo.':
+ const dispatchBlock='Os disparos estão desabilitados neste ambiente.'
+ const scheduleBlock=routeBlock||modelBlock||(!active?'O serviço está inativo. Escolha um serviço ativo.':
   !data?.campaigns.some(c=>c.id===draft.campaign)?'Selecione uma campanha cadastrada nesta conta.':
   !batch||!ids.length||missing||batch.planned<=excluded||!ids.every(id=>eligibleIds.has(id))?'Revise os destinatários. Confira consentimento, bloqueios e atendimentos abertos.':
   !draft.date||!(Date.parse(draft.date)>Date.now())?'Escolha uma data e hora futuras.':
-  data.dispatch!==true?'Os disparos estão desabilitados neste ambiente.':'')
+  data.dispatch!==true?dispatchBlock:'')
  const canSchedule=!scheduleBlock
 
  return <div ref={area} className="it-desk campaigns"><section>
-  <DeskHeading icon={Megaphone} hint={listing?account+' · WhatsApp oficial':reviewing?account+' · '+(data?.services.find(s=>s.id===data.service)?.nome||''):account} title={screen==='people'?'Permissões de marketing':screen==='edit'?'Agendamento de disparo HSM':reviewing?'Revisar disparo':'Disparos agendados'}>
+  <DeskHeading icon={reviewing?ClipboardCheck:screen==='people'?ShieldCheck:CalendarClock} hint={listing?account+' · WhatsApp oficial':reviewing?account+' · '+(data?.services.find(s=>s.id===data.service)?.nome||''):account} title={screen==='people'?'Permissões de marketing':screen==='edit'?'Agendamento de disparo HSM':reviewing?'Revisar disparo':'Disparos agendados'}>
+   {listing&&data&&data.services.length>0&&<button className="primary" disabled={busy||!data.campaigns.length} onClick={()=>start()}><Plus size={16}/>Agendar disparo HSM</button>}
    {!listing?<button disabled={busy||importing} onClick={initial&&!target&&exit?exit:back}><ArrowLeft size={15}/>Voltar</button>:exit?<button onClick={exit}><ArrowLeft size={15}/>Campanhas</button>:null}
   </DeskHeading>
   {message&&<p role="status">{message}</p>}
   {error&&<p role="alert">{error} {!data&&<button onClick={()=>{warn('');refresh(v=>v+1)}}>Tentar novamente</button>}</p>}
   {!data&&!error&&<p>Carregando…</p>}
-  {data&&(data.services.length===0?<p>Nenhum serviço disponível para este perfil.</p>:<>
+  {data&&(data.services.length===0?<EmptyPanel icon={ShieldCheck} title="Nenhum serviço disponível">{admin?'Vincule um serviço ativo à conta em Equipe e serviços.':'Peça ao administrador acesso ao serviço de destino.'}</EmptyPanel>:<>
    {pending&&<div className="cm-confirm" role="group" aria-label="Confirmar ação">
     <div><strong>{pending.item.title}</strong><div>{pending.prompt}</div></div>
     <button disabled={busy} onClick={()=>confirmAction(undefined)}>Voltar</button>
     <button className={pending.action==='cancel'?'danger':'primary'} disabled={busy||(pending.action==='approve'&&(!canSchedule||pending.item.revision!==batch?.revision))} onClick={()=>post(pending.action,{confirm:true,confirmCopies:pending.item.planned},pending.item)}>{pending.action==='cancel'?'Confirmar cancelamento':pending.action==='reopen'?'Retirar da fila':'Confirmar envio'}</button>
    </div>}
    {listing&&<>
-    <div className="it-tools">
-     <input type="search" placeholder="Nome, campanha ou modelo" aria-label="Buscar disparos" value={term} onChange={e=>find(e.target.value)}/>
+    <div className="mk-stats" role="group" aria-label="Filtrar por situação">{states.map(([v,label,Icon,hue])=><button key={v} type="button" data-hue={hue} aria-pressed={status===v} onClick={()=>setStatus(status===v?'':v)}>
+     <Icon size={18}/><span>{label}</span><strong>{matchingBatches.filter(b=>b.state===v).length}</strong>
+    </button>)}</div>
+    <div className="it-tools mk-tools">
+     <label className="mk-search"><Search size={16}/><input type="search" placeholder="Buscar disparo ou HSM" aria-label="Buscar disparos" value={term} onChange={e=>find(e.target.value)}/></label>
      <select aria-label="Filtrar serviço" value={filter} onChange={e=>filterBy(e.target.value)}><option value="">Todos os serviços</option>{serviceOptions}</select>
-     <select aria-label="Filtrar campanha" value={group} onChange={e=>groupBy(e.target.value)}><option value="">Todas as campanhas</option>{campaignOptions}</select>
-     <select aria-label="Filtrar status" value={status} onChange={e=>setStatus(e.target.value)}><option value="">Todos os status</option>{['rascunho','agendada','pausada','concluída','cancelada'].map(s=><option key={s} value={s}>{s}</option>)}</select>
-     <span>{filtered.length} disparo(s)</span>
-     <button title="Atualizar lista" aria-label="Atualizar lista" disabled={busy} onClick={()=>{back();refresh(v=>v+1)}}><RefreshCw size={15}/></button>
-     <button disabled={busy||!schedules.length} onClick={()=>csv(schedules,Object.keys(schedules[0]),'Agendamentos')}>Exportar CSV</button>
-     <button disabled={busy} onClick={()=>{back();select(filter);show('people')}}>Permissões de marketing</button>
-     <button className="primary" disabled={busy||!data.campaigns.length} onClick={()=>start()}><Plus size={16}/>Agendar disparo HSM</button>
+     <select aria-label="Filtrar campanha" value={group} onChange={e=>groupBy(e.target.value)}><option value="">Campanhas</option>{campaignOptions}</select>
+     <select aria-label="Filtrar status" value={status} onChange={e=>setStatus(e.target.value)}><option value="">Todos os status</option>{Object.entries(stateName).map(([v,n])=><option key={v} value={v}>{n}</option>)}</select>
+    </div>
+    <div className="mk-line">
+     <strong>{filtered.length} {filtered.length===1?'disparo':'disparos'}</strong>
+     {(filter||status||group||term)&&<IconAction icon={RotateCcw} label="Limpar filtros" onClick={clearFilters}/>}
+     <div className="mk-actions">
+      <button disabled={busy} onClick={()=>{back();select(filter);show('people')}}><ShieldCheck size={16}/>Permissões de marketing</button>
+      <IconAction icon={Download} label="Exportar CSV" disabled={busy||!schedules.length} onClick={()=>csv(schedules,Object.keys(schedules[0]),'Agendamentos')}/>
+      <IconAction icon={RefreshCw} label="Atualizar lista" disabled={busy} onClick={()=>{back();refresh(v=>v+1)}}/>
+     </div>
     </div>
     {filtered.filter(b=>b.draft.notify&&b.state==='concluída'&&!seen.includes(b.id)).map(b=><div key={b.id} className="cm-notice" role="status">Processamento concluído · {b.title}<button onClick={()=>dismiss([...seen,b.id])}>Dispensar</button></div>)}
-    {filtered.length>0&&<small className="cm-legend">Os percentuais usam o total de mensagens do lote. O aceite inicial da Meta aguarda confirmação de envio. Role a tabela para ver todas as colunas.</small>}
-    {data.attribution&&<Attribution a={data.attribution}/>}
     {!filtered.length?<EmptyPanel icon={Megaphone} title="Nenhum disparo encontrado">{data.batches.length?'Revise os filtros de busca.':!data.campaigns.length
        ?admin?'Em Campanhas, cadastre uma campanha para esta conta antes de agendar o primeiro disparo.':'Solicite ao administrador o cadastro de uma campanha nesta conta para preparar o primeiro disparo.'
        :admin?'Crie um agendamento e revise os destinatários antes da aprovação.':'Prepare um rascunho para aprovação do administrador.'}</EmptyPanel>:
-     <div className="it-table cm-schedules" tabIndex={0} aria-label="Disparos agendados"><table><thead><tr><th>Ações</th>{Object.keys(schedules[0]).map(k=><th key={k}>{k}</th>)}</tr></thead>
-      <tbody>{filtered.map((b,i)=>{
+     <div className="mk-jobs" role="region" aria-label="Disparos agendados">
+      {filtered.map((b,i)=>{
        const editable=b.state==='rascunho',queued=['agendada','pausada'].includes(b.state)
        const unstarted=queued&&b.counts.every(c=>c.status==='agendado')
-       return <tr key={b.id}><td><div className="it-actions">
-        <button disabled={busy} onClick={()=>start(b,true)}>{editable?'Revisar':'Detalhes'}</button>
-        {editable&&<IconAction icon={Pencil} label={'Editar '+b.title} disabled={busy} onClick={()=>start(b)}/>}
-        {admin&&unstarted&&<button disabled={busy} onClick={()=>operate('reopen','Retirar da fila para editar? O disparo exigirá nova aprovação.',b)}>Editar</button>}
-        {(editable||queued)&&<button className="danger" disabled={busy} onClick={()=>operate('cancel','Cancelar este disparo? As mensagens já em processamento podem ser entregues.',b)}>Cancelar</button>}</div></td>
-        {Object.entries(schedules[i]).map(([k,v])=><td key={k}>{k==='Status'?<span className={v==='agendada'||v==='concluída'?'online':'it-badge'}>{v}</span>:v}</td>)}</tr>
-      })}</tbody></table></div>}
+       const row=schedules[i],sent=row['Qtde. mensagens enviadas']
+       return <article key={b.id} className="mk-job" aria-label={b.title}>
+        <div className="mk-job-header"><BatchStatus value={b.state}/><strong>{b.title}</strong><div className="mk-actions">
+         {!editable&&<button className="mk-view" aria-expanded={statsId===b.id} onClick={()=>showStats(statsId===b.id?undefined:b.id)}><ChartColumn size={16}/>Estatísticas</button>}
+         <button className="mk-view"  disabled={busy} onClick={()=>start(b,true)}>{editable?<ClipboardCheck size={16}/>:<Eye size={16}/>}{editable?'Revisar':'Detalhes'}</button>
+         {editable&&<IconAction icon={Pencil} label={'Editar '+b.title} disabled={busy} onClick={()=>start(b)}/>}
+         {admin&&unstarted&&<IconAction icon={Pencil} label={'Retirar da fila para editar '+b.title} disabled={busy} onClick={()=>operate('reopen','Retirar da fila para editar? O disparo exigirá nova aprovação.',b)}/>}
+         {(editable||queued)&&<IconAction icon={CircleX} label={'Cancelar disparo '+b.title} disabled={busy} onClick={()=>operate('cancel','Cancelar este disparo? As mensagens já em processamento podem ser entregues.',b)}/>}
+        </div></div>
+        <div className="mk-summary">
+         <div><small><Megaphone size={14}/>Campanha</small>{row.Campanha}</div>
+         <div><small><CalendarClock size={14}/>Início em Belém</small>{row['Data inicial']}</div>
+         <div><small><ContactRound size={14}/>Serviço</small>{row.Serviço}</div>
+         <div><small><Send size={14}/>{editable?'Previstas':'Enviadas'}</small>{editable?b.planned:sent+' de '+b.total}
+          {!editable&&b.total>0&&<progress aria-label="Mensagens enviadas" value={sent} max={b.total}/>}</div>
+        </div>
+        {routeSummary(b)}
+        {!editable&&statsId===b.id&&<DeliveryPanel batch={b}/>}
+        <details><summary><ChevronDown size={14}/>Mais informações</summary>
+         <dl>{Object.entries(row).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+         <small>Entregues incluem lidas. O aceite de envio não confirma entrega.</small>
+        </details>
+       </article>
+      })}</div>}
+    {data.attribution&&<Attribution a={data.attribution}/>}
    </>}
    {screen==='people'&&<div className="it-tools"><label>Serviço<select disabled={busy} value={data.service} onChange={e=>{focus(undefined);select(e.target.value);search('');tell('');warn('')}}>{serviceOptions}</select></label></div>}
    {screen==='people'&&<>{pager}
@@ -347,7 +469,7 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
      <div className="it-actions"><button className="primary" disabled={busy}>Salvar decisão</button><button type="button" onClick={()=>focus(undefined)}>Cancelar</button></div>
     </form>}
    </>}
-   {screen==='edit'&&<form className="cm-editor" onSubmit={e=>{e.preventDefault();if(!!modelBlock||busy||importing||missingColumn)return;if(!draft.byCode){void post('save',{...draft,targets:undefined,ids,names:Object.fromEntries(ids.flatMap(id=>draft.names?.[id]?[[id,draft.names[id]]]:[])),copies:Object.fromEntries(ids.map(id=>[id,countFor(id)]))});return}
+   {screen==='edit'&&<form className="cm-editor" onSubmit={e=>{e.preventDefault();if(!!routeBlock||!!modelBlock||busy||importing||missingColumn)return;if(!draft.byCode){void post('save',{...draft,targets:undefined,ids,names:Object.fromEntries(ids.flatMap(id=>draft.names?.[id]?[[id,draft.names[id]]]:[])),copies:Object.fromEntries(ids.map(id=>[id,countFor(id)]))});return}
     const codes=ids.map(id=>people.get(id)?.code)
     if(codes.some(code=>!code))return warn('Revise os contatos do serviço.')
     const copies=Object.fromEntries(ids.map((id,i)=>[codes[i]!,countFor(id)]))
@@ -355,21 +477,41 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
     void post('save',{...draft,targets:undefined,codes,copies,names})}}>
     {!active&&<span role="alert" className="cm-wide">O serviço está inativo. É necessário um serviço ativo para salvar o agendamento.</span>}
     {missing&&<span className="cm-wide" role="alert">Há contatos fora do serviço. Ao salvar, a lista ficará restrita à seleção atual.</span>}
+    <EditorNav/>
+    <Chapter step={0}/>
     <label className="cm-wide"><span>Nome do Agendamento {required}</span><input required maxLength={100} placeholder="Nome do Agendamento" value={draft.title} onChange={e=>patch({title:e.target.value})}/></label>
-    <div className="cm-wide cm-account">{admin&&!batch?<CompanySelect editing required/>:<label><span>Conta {required}</span><select value={data.unit} disabled><option value={data.unit}>{account}</option></select></label>}</div>
-    <label className="cm-wide"><span>Serviço {required} <span className="cm-help" title="O serviço define quais contatos e permissões estarão disponíveis. A troca limpa a seleção de destinatários.">?</span></span>
+    <div className="cm-account">{admin&&!batch?<CompanySelect editing required/>:<label><span>Conta {required}</span><select value={data.unit} disabled><option value={data.unit}>{account}</option></select></label>}</div>
+    <label><span>Serviço {required} <span className="mk-help" title="O serviço define quais contatos e permissões estarão disponíveis. A troca limpa a seleção de destinatários."><CircleHelp size={14}/></span></span>
      <select required disabled={!!batch||importing} value={data.service} onChange={e=>{select(e.target.value);clearPeople();patch({origin:'',stage:''});search('');warn('')}}>{serviceOptions}</select></label>
-    <label className="cm-wide cm-switch"><input type="checkbox" role="switch" checked={!!draft.notify} onChange={e=>patch({notify:e.target.checked})}/>Notificação?<small>Avisar no painel quando a fila terminar.</small></label>
-    <label className="cm-wide cm-switch"><input type="checkbox" role="switch" checked={!!draft.exportLog} onChange={e=>patch({exportLog:e.target.checked})}/>Exportar Atendimentos?<small>Disponibilizar os protocolos das respostas em CSV.</small></label>
-    <label className="cm-wide"><span>Se existir atendimento aberto para o contato {required}</span><select required value={draft.skipOpen===undefined?'':draft.skipOpen?'skip':'include'} onChange={e=>patch({skipOpen:e.target.value==='skip'})}><option value="" disabled>Selecione</option><option value="include">Manter envio de mensagem</option><option value="skip">Ignorar contato na aprovação e no envio</option></select></label>
-    <label className="cm-wide"><span>Se existir repetição de um contato no agendamento {required}</span><select required disabled={importing} value={draft.duplicate} onChange={e=>{if(draft.file)clearPeople();patch({duplicate:e.target.value})}}>{['keep','skip','reject'].map(rule=><option value={rule} key={rule}>{repetition(rule)}</option>)}</select></label>
-    <h3>Campanha e horário</h3>
     <label><span>Campanha {required}</span><select required disabled={importing} value={draft.campaign||''} onChange={e=>{if(draft.import)clearPeople();patch({campaign:e.target.value})}}><option value="">Selecione</option>{campaignOptions}</select></label>
     <label>Tipo<select value={draft.kind} onChange={e=>patch({kind:e.target.value})}>{['Divulgação','Convite','Lançamento'].map(k=><option key={k}>{k}</option>)}</select></label>
     <label>Data inicial · horário de Belém<input type="datetime-local" value={local(draft.date)} onChange={e=>patch({date:iso(e.target.value)})}/></label>
     <label>Grupo de horário<select value={draft.shift||''} onChange={e=>patch({shift:e.target.value})}><option value="">Sem restrição</option>{data.shifts.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
     {draft.shift&&<small className="cm-wide">Fora do horário selecionado, a fila aguarda o próximo período disponível.</small>}
-    <h3>Modelo HSM</h3>
+   <div className="cm-wide mk-sheet">
+    <h3><MessageSquareText size={18}/>Respostas do WhatsApp</h3>
+    <div className="mk-routing">
+     <label>Fluxo de resposta<select value={draft.response_flow_id||''} onChange={e=>patch({response_flow_id:e.target.value})}>
+      <option value="">Usar fluxo do canal</option>
+      {!!draft.response_flow_id&&!flow&&<option value={draft.response_flow_id} disabled>Fluxo indisponível</option>}
+      {flows.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
+     </select></label>
+     <label>Fila de contingência<select required={!!draft.response_flow_id} value={draft.fallback_service_id||''} onChange={e=>patch({fallback_service_id:e.target.value})}>
+      <option value="">{draft.response_flow_id?'Selecione um serviço ativo':'Usar fila do canal'}</option>
+      {!!draft.fallback_service_id&&!fallback&&<option disabled value={draft.fallback_service_id}>Serviço indisponível</option>}
+      {queues.map(q=><option key={q.id} value={q.id}>{q.nome}</option>)}
+     </select></label>
+    </div>
+    {routeSummary(draft)}
+    {routeBlock&&<p role="alert">{routeBlock}</p>}
+    <small>Destinos possíveis para respostas identificadas. Atendimentos humanos em andamento continuam com a equipe atual.</small>
+   </div>
+    <Chapter step={1}/>
+    <label className="cm-switch mk-switch"><input type="checkbox" role="switch" checked={!!draft.notify} onChange={e=>patch({notify:e.target.checked})}/>Avisar ao concluir o disparo</label>
+    <label className="cm-switch mk-switch"><input type="checkbox" role="switch" checked={!!draft.exportLog} onChange={e=>patch({exportLog:e.target.checked})}/>Permitir exportação de atendimentos</label>
+    <label><span>Atendimento em aberto {required}</span><select required value={draft.skipOpen===undefined?'':draft.skipOpen?'skip':'include'} onChange={e=>patch({skipOpen:e.target.value==='skip'})}><option value="" disabled>Selecione</option><option value="include">Manter envio de mensagem</option><option value="skip">Ignorar contato na aprovação e no envio</option></select></label>
+    <label><span>Contato repetido {required}</span><select required disabled={importing} value={draft.duplicate} onChange={e=>{if(draft.file)clearPeople();patch({duplicate:e.target.value})}}>{['keep','skip','reject'].map(rule=><option value={rule} key={rule}>{repetition(rule)}</option>)}</select></label>
+    <Chapter step={2}/>
     <label>WhatsApp oficial<select disabled={importing||busy} value={draft.number} onChange={e=>{clearPeople();alertModel('');asset(undefined);patch({number:e.target.value,header:'',footer:'',media:'',model:'',body:draft.model?'':draft.body,values:[],buttons:[]})}}><option value="">Definir depois</option>{data.numbers.map(n=><option value={n.id} key={n.id}>{n.name}</option>)}</select></label>
     <label>Modelo de marketing<select required disabled={!approved.length||busy||importing} value={draft.model} onChange={e=>{
      alertModel('');asset(undefined);const m=approved.find(x=>x.name===e.target.value)
@@ -390,9 +532,9 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
       <option value="">Texto fixo</option>{columnOptions.map(k=><option key={k} value={'col:'+k}>Coluna · {k}</option>)}{[...fields].map(([key,label])=><option key={key} value={key}>{label}</option>)}
      </select>
      {!draft.mapping?.[i]&&!fields.has(v)&&<input required maxLength={200} value={v} placeholder="Texto para todos" onChange={e=>patch({values:draft.values.map((x,j)=>i===j?e.target.value:x)})}/>}</label>)}
-    {!draft.model&&<small className="cm-wide">Para salvar aqui, selecione um HSM aprovado em português. Rascunhos antigos sem HSM só podem ser agendados após escolher o modelo.</small>}
+    {!draft.model&&<small className="cm-wide">Escolha um modelo aprovado em português para salvar o rascunho.</small>}
     {draft.body&&sampleView}
-    <h3>Destinatários</h3>
+    <Chapter step={3}/>
     <label>Empreendimento<select disabled={importing} value={draft.project} onChange={e=>{clearPeople();patch({project:e.target.value})}}><option value="">Todos</option>{data.projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
     {(['origin','stage'] as const).map(k=><label key={k}>{k==='origin'?'Origem do contato':'Etapa comercial'}
       <select disabled={importing} value={draft[k]||''} onChange={e=>{clearPeople();patch({[k]:e.target.value})}}>
@@ -408,7 +550,7 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
     {draft.file&&<label className="cm-wide cm-switch"><input type="checkbox" role="switch" checked={!!draft.updateName} onChange={e=>patch({updateName:e.target.checked})}/>Atualizar nomes na aprovação · {draft.file}</label>}
     {missingColumn&&<p className="cm-wide" role="alert">A coluna {missingColumn} não está preenchida para todos os destinatários. Corrija a planilha ou altere a origem da variável.</p>}
     {messages>ids.length&&<span className="cm-wide" role="alert">{messages-ids.length} repetições incluídas. Cada linha repetida gera uma nova mensagem.</span>}
-    <fieldset><legend>{messages} mensagens · {ids.length} de {eligible.length} contatos autorizados</legend>
+    <fieldset><legend>{messagesLabel(messages)} · {ids.length} de {eligible.length} com autorização</legend>
      <input type="search" placeholder="Código, nome, telefone ou origem" aria-label="Buscar destinatário" className="cm-find" value={q} onChange={e=>{go(1);search(e.target.value)}}/>
      <button disabled={importing||!visible.length||visible.length>limit} type="button" onClick={()=>clearPeople(visible.map(p=>p.id))}>Selecionar resultados</button>
      {pager}<button type="button" disabled={importing} onClick={()=>clearPeople()}>Limpar seleção</button>
@@ -418,20 +560,35 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
       {ids.some(id=>!eligibleIds.has(id))&&<span role="alert">O público mudou. Limpe a seleção e revise os contatos.</span>}
      </div>
     </fieldset>
-    <div className="it-actions cm-wide"><button className="primary" disabled={!!modelBlock||!!missingColumn||busy||importing||!active||messages>limit}><Save size={15}/>Salvar e revisar rascunho</button><button type="button" disabled={busy||importing} onClick={back}>Cancelar</button></div>
+    <div className="it-actions cm-wide mk-save"><span><UsersRound size={16}/>{contactsLabel(ids.length)} · {messagesLabel(messages)}</span><button className="primary" disabled={!!routeBlock||!!modelBlock||!!missingColumn||busy||importing||!active||messages>limit}><Save size={15}/>Salvar e revisar rascunho</button><button type="button" disabled={busy||importing} onClick={back}>Cancelar</button></div>
    </form>}
    {reviewing&&batch&&<div className="cm-review">
-    <h3>{draft.title} · {batch.state}</h3>
+    <div className="mk-review-head"><BatchStatus value={batch.state}/><h3>{draft.title}</h3>
+     {batch.state==='rascunho'&&data.dispatch===false&&<span className="mk-tag" data-hue="amber"><ShieldCheck size={14}/>Envios desativados · somente revisão</span>}
+    </div>
     {batch.counts.some(c=>c.status==='bloqueado'&&c.total>0)&&<div className="cm-notice" role="alert">Há envios bloqueados. Confira as permissões de disparo, sincronize o modelo e verifique a mídia e a linha. Antes de reagendar, exclua os destinatários já atendidos pelo lote.</div>}
-    <div>{campaignName(batch)} · {batch.total} mensagens · {batch.contacts} contatos na seleção original</div>
-    <div>{repetition(draft.duplicate)} · {draft.skipOpen?'Ignorar quem tiver atendimento aberto':'Manter envio com atendimento aberto'} · {data.shifts.find(s=>s.id===draft.shift)?.name||'Sem restrição de horário'}</div>
+    {batch.state!=='rascunho'&&<DeliveryPanel batch={batch}/>}
+    <div className="mk-summary mk-facts">
+     <div><small><Megaphone size={15}/>Campanha</small>{campaignName(batch)}</div>
+     <div><small><CalendarClock size={15}/>Início em Belém</small>{when(draft.date)}</div>
+     <div><small><UsersRound size={15}/>Seleção original</small>{contactsLabel(batch.contacts)}</div>
+     <div><small><Send size={15}/>Mensagens</small>{batch.state==='rascunho'?batch.planned:batch.total}</div>
+    </div>
     {batch.planned>batch.contacts&&<div role="alert">A seleção contém {batch.planned-batch.contacts} mensagens repetidas.</div>}
     {!!excluded&&<div>{excluded} mensagem(ns) {batch.state==='rascunho'?'com atendimento aberto agora. A regra será conferida novamente na aprovação.':'fora da fila por atendimento aberto.'}</div>}
-    <div>{draft.kind} · {data.projects.find(p=>p.id===draft.project)?.name||'Todos os empreendimentos'} · {when(draft.date)}{draft.date?' (Belém)':''}</div>
-    <div>{channel?.name||'Número pendente'} · {draft.model||'Modelo pendente'}</div>
-    <div>Origem · {draft.origin||'Todas'} &nbsp; Etapa · {draft.stage||'Todas'}</div>
-    {sampleView}
-    {batch.counts.length>0&&<><Results batch={batch}/><small>Funil desde a implantação. Entregas incluem leituras. As taxas usam envios distintos sobre o total enviado. Conversão significa abertura de atendimento.</small></>}
+    {routeSummary(batch)}
+    <div className="mk-review-body">
+     <div className="mk-sheet"><h3><SlidersHorizontal size={17}/>Configuração do disparo</h3>
+      <dl>{[
+       ['WhatsApp',channel?.name||'Número pendente'],['Modelo',draft.model||'Modelo pendente'],['Tipo',draft.kind],
+       ['Empreendimento',data.projects.find(p=>p.id===draft.project)?.name||'Todos'],['Origem',draft.origin||'Todas'],['Etapa',draft.stage||'Todas'],
+       ['Grupo de horário',data.shifts.find(s=>s.id===draft.shift)?.name||'Sem restrição'],
+       ['Repetições',repetition(draft.duplicate)],['Atendimento aberto',draft.skipOpen?'Ignorar contato':'Manter envio']
+      ].map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v||'—'}</dd></div>)}</dl>
+     </div>
+     {sampleView}
+    </div>
+    {batch.counts.length>0&&<><Results batch={batch}/><small>Conversão indica abertura de atendimento a partir do disparo.</small></>}
     {draft.targets.some(t=>t.reply)&&<div>Respostas vinculadas · {draft.targets.filter(t=>t.reply).length}</div>}
     {draft.updateName&&<details><summary>Atualizações de nome ao aprovar</summary>{Object.entries(draft.names||{}).map(([id,name])=><p key={id}>{people.get(id)?.name} → {name}</p>)}</details>}
     {draft.exportLog&&<div className="it-actions"><button disabled={busy||!batch.funnel.responses} onClick={exportTickets}>Exportar atendimentos</button><button onClick={()=>csv(draft.targets.map(t=>({Código:people.get(t.id)?.code||'—',Contato:people.get(t.id)?.name||'—',Mensagens:t.copies,Situação:t.skipped?'Atendimento aberto':t.statuses.join(' / ')||batch.state,Resposta:t.reply||'—'})),['Código','Contato','Mensagens','Situação','Resposta'],'Destinatários')}>Exportar destinatários</button></div>}
@@ -440,14 +597,13 @@ function Scheduler({admin=false,company='Conta atual',initial='',exit}:Props&{in
      return <span key={id}>{p?p.code+' · '+p.name+' · '+p.phone+' × '+copies+(skipped?' · Atendimento aberto':statuses.length?' · '+statuses.join(' / '):'')+(reply?' · '+reply:''):'Fora do serviço'}</span>
     })}</div></details>
     {batch.counts.length>0&&<div>{batch.counts.map(c=>c.status+' · '+c.total).join(' / ')}</div>}
-    {batch.state==='rascunho'&&data.dispatch===false&&<p>Envios externos desativados. Você pode preparar e revisar rascunhos.</p>}
-    {batch.state==='rascunho'&&(!admin?<span>A aprovação e o agendamento são feitos pelo administrador.</span>:!canSchedule&&!stale&&!catalogError&&<span role="status">{scheduleBlock}</span>)}
+    {batch.state==='rascunho'&&(!admin?<span>A aprovação e o agendamento são feitos pelo administrador.</span>:!canSchedule&&!stale&&!catalogError&&!(data.dispatch===false&&scheduleBlock===dispatchBlock)&&<span role="status">{scheduleBlock}</span>)}
     <div className="it-actions">
-     {batch.state==='rascunho'&&<button disabled={busy} onClick={()=>start(batch)}>Editar rascunho</button>}
-     {batch.state==='rascunho'&&admin&&<button className="primary" disabled={!canSchedule||busy} onClick={()=>operate('approve','Confirmar o envio real de até '+batch.planned+' mensagem(ns) para '+ids.length+' contato(s) em '+when(draft.date)+' (Belém)?'+(batch.planned>batch.contacts?' Inclui '+(batch.planned-batch.contacts)+' envio(s) repetido(s).':''))}>Aprovar e agendar</button>}
+     {batch.state==='rascunho'&&<button disabled={busy} onClick={()=>start(batch)}><Pencil size={16}/>Editar rascunho</button>}
+     {batch.state==='rascunho'&&admin&&<button className="primary" disabled={!canSchedule||busy} onClick={()=>operate('approve','Confirmar o envio real de até '+batch.planned+' mensagem(ns) para '+ids.length+' contato(s) em '+when(draft.date)+' (Belém)?'+(batch.planned>batch.contacts?' Inclui '+(batch.planned-batch.contacts)+' envio(s) repetido(s).':''))}><CalendarPlus size={16}/>Aprovar e agendar</button>}
      {batch.state==='agendada'&&<button disabled={busy} onClick={()=>post('pause')}>Pausar</button>}
      {batch.state==='pausada'&&admin&&<button disabled={busy} onClick={()=>operate('resume','Retomar envios pendentes, inclusive os já vencidos?')}>Retomar</button>}
-     {['rascunho','agendada','pausada'].includes(batch.state)&&<button disabled={busy} onClick={()=>operate('cancel','Cancelar este disparo e todos os envios ainda na fila?')}>Cancelar disparo</button>}
+     {['rascunho','agendada','pausada'].includes(batch.state)&&<button disabled={busy} onClick={()=>operate('cancel','Cancelar este disparo e todos os envios ainda na fila?')}><CircleX size={16}/>Cancelar disparo</button>}
     </div>
    </div>}
   </>)}

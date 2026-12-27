@@ -10,23 +10,14 @@ export interface AuthUser {
 }
 export function AuthGate({
   onAuthenticated,
-  microsoft,
 }: {
   onAuthenticated: (user: AuthUser) => void
-  microsoft: boolean
 }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPwd, setShowPwd] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(() => {
-    const code = new URLSearchParams(location.search).get('acesso')
-    if (code === 'indisponivel')
-      return 'O acesso Microsoft ainda não foi configurado pela TI. Use seu e-mail e senha.'
-    if (code === 'negado')
-      return 'Não foi possível validar essa conta Microsoft. Tente novamente ou consulte a TI.'
-    return ''
-  })
+  const [error, setError] = useState('')
   const [help, setHelp] = useState(false)
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -101,30 +92,12 @@ export function AuthGate({
           </button>
           {help && (
             <p role="status">
-              Para redefinir sua senha local, solicite ajuda à TI da empresa. Para a conta Microsoft, use a
-              recuperação no portal corporativo.
+              Para redefinir sua senha, solicite ajuda à TI da empresa.
             </p>
           )}
           <button type="submit" className="glass-submit" disabled={busy}>
             {busy ? 'Verificando…' : 'Entrar'}
           </button>
-          <div className="login-divider">ou</div>
-          <button
-            type="button"
-            className="glass-entra"
-            disabled={!microsoft || busy}
-            aria-describedby={!microsoft ? 'microsoft-info' : undefined}
-            onClick={() => location.assign('/api/auth/microsoft')}
-          >
-            <svg width="18" height="18" viewBox="0 0 21 21" aria-hidden="true">
-              <path fill="#f25022" d="M0 0h10v10H0z" />
-              <path fill="#7fba00" d="M11 0h10v10H11z" />
-              <path fill="#00a4ef" d="M0 11h10v10H0z" />
-              <path fill="#ffb900" d="M11 11h10v10H11z" />
-            </svg>
-            Entrar com a Microsoft
-          </button>
-          {!microsoft && <small id="microsoft-info">Acesso Microsoft ainda não configurado</small>}
         </form>
       </div>
     </main>

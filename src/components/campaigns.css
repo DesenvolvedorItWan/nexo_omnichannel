@@ -42,21 +42,10 @@
 .it-desk.campaigns .cm-switch input:checked{background:var(--acao,#00734d)}
 .it-desk.campaigns .cm-switch input:checked:before{transform:translateX(14px)}
 .it-desk.campaigns .cm-required{color:#ce3351}
-.it-desk.campaigns .cm-help{display:inline-block;line-height:15px;width:15px;text-align:center;cursor:help;border-radius:50%;background:var(--tinta-2);color:var(--superficie);font-size:11px}
-.it-desk.campaigns .cm-description{white-space:pre-wrap;overflow-wrap:anywhere;min-width:200px;max-width:520px}
 .it-desk.campaigns .cm-confirm,.it-desk.campaigns .cm-notice{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:15px 24px;border-block:1px solid var(--linha)}
 .it-desk.campaigns .cm-confirm{background:var(--rebaixo);line-height:1.6}
 .it-desk.campaigns .cm-confirm>div{flex:1;min-width:200px}
 .it-desk.campaigns .cm-notice button{margin-left:auto}
-.it-desk.campaigns .cm-schedules{max-height:62vh;scrollbar-gutter:stable}
-.it-desk.campaigns .cm-schedules table{border-spacing:0;border-collapse:separate}
-.it-desk.campaigns .cm-schedules :is(th,td){padding:12px 15px;white-space:nowrap}
-.it-desk.campaigns .cm-schedules th{position:sticky;top:0;z-index:2;background:var(--rebaixo)}
-.it-desk.campaigns .cm-schedules tr>:first-child{position:sticky;left:0;box-shadow:1px 0 var(--linha)}
-.it-desk.campaigns .cm-schedules th:first-child{z-index:3}
-.it-desk.campaigns .cm-schedules td:first-child{background:var(--superficie);z-index:1}
-.it-desk.campaigns .cm-schedules td:nth-child(3){font-weight:600}
-.it-desk.campaigns .cm-schedules td:nth-child(2){font:12px monospace;color:var(--tinta-2)}
 .it-desk.campaigns form>.it-actions,.it-desk.campaigns .cm-review .it-actions{display:flex;gap:10px;flex-wrap:wrap}
 .it-desk.campaigns form>.it-actions{border-top:1px solid var(--linha);padding-top:16px;justify-content:flex-end}
 .it-desk.campaigns .it-tools select{max-width:235px}
@@ -74,3 +63,33 @@
 .campaigns .nx-audience [role=status]{color:#095942;background:#e3f5ec;padding:12px}
 .campaigns .nx-audience :is(details,.it-table){overflow:auto;max-height:240px}
 .campaigns .nx-audience .it-table td{white-space:normal;overflow-wrap:anywhere}
+/* Delivery confirmations are cumulative within a single HSM batch. */
+.hsm-stats{container-type:inline-size;min-width:0;color:#193a40;font-variant-numeric:tabular-nums}
+.mk-job .hsm-stats{margin:16px 0}
+.hsm-stats-heading{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;color:#095e50}
+.it-desk .hsm-stats-heading h3{margin:0 auto 0 0;font-size:15px}
+.hsm-stats-heading span{font-size:12px;color:#445e67;background:#edf3f6;border-radius:6px;padding:4px 8px}
+.hsm-stats-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.hsm-stats-grid>div{background:white;border:1px solid #dce6e9;border-top:3px solid var(--tone);border-radius:11px;display:flex;align-items:flex-start;flex-direction:column;gap:6px;padding:14px 12px 12px;box-shadow:0 2px 5px #11382a06}
+.hsm-stats-grid [data-tone=pine]{--tone:#095b50;background:#effaf6}
+.hsm-stats-grid [data-tone=blue]{--tone:#1964cd}
+.hsm-stats-grid [data-tone=green]{--tone:#178247}
+.hsm-stats-grid [data-tone=teal]{--tone:#057b8d}
+.hsm-stats-grid [data-tone=violet]{--tone:#7747bb}
+.hsm-stats-grid [data-tone=red]{--tone:#c33646}
+.hsm-stats-grid [data-tone=pine]::after{content:"";height:10px}
+.hsm-stats-grid svg{color:var(--tone);background:color-mix(in srgb,var(--tone) 10%,white);padding:6px;box-sizing:content-box;border-radius:9px}
+.hsm-stats-grid span{font-size:12px;color:#51656c;line-height:1.4}
+.hsm-stats-grid svg+span{color:#213f46;font-weight:600;font-size:13px;flex:1}
+.hsm-stats-grid strong{font-size:clamp(21px,2.45cqw,30px);letter-spacing:-.04em;line-height:1.3;color:var(--tone)}
+.hsm-stats-grid b{color:var(--tone)}
+.hsm-stats progress{appearance:none;border:none;background:#e9eef1;border-radius:6px;width:100%;height:6px;overflow:hidden;margin-top:4px;accent-color:var(--tone)}
+.hsm-stats progress::-webkit-progress-bar{background:#e9eef1}
+.hsm-stats progress::-webkit-progress-value{background:var(--tone);border-radius:6px}
+.hsm-stats progress::-moz-progress-bar{background:var(--tone)}
+.hsm-unconfirmed{--tone:#d5820e;display:flex;align-items:center;flex-wrap:wrap;gap:4px 9px;margin-top:10px;padding:12px 15px;background:#fff8ea;border:1px solid #f4dfb5;border-radius:10px;color:#81480b;font-size:13px}
+.hsm-unconfirmed span:first-of-type{font-weight:600;margin-right:auto}
+.hsm-unconfirmed strong{font-size:20px}
+.mk-job-header .mk-view[aria-expanded=true]{color:white;background:#076654}
+@container(max-width:920px){.hsm-stats-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@container(max-width:505px){.hsm-stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}

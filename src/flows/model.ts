@@ -274,7 +274,7 @@ export function ports(n: Step): Record<string, string> {
       return {}
   }
 }
-export function choice(i: number, description = ''): Detail {
+export function choice(description = ''): Detail {
   return { id: uid(), visible: true, description }
 }
 export function initial(k: Kind, data: Catalog): Config {
@@ -301,7 +301,7 @@ export function initial(k: Kind, data: Catalog): Config {
     processEnd: { closing: 'queue' },
     cards: { variable: 'escolha', timeout: 120, cards: [{ text: '', buttons: [] }] },
     catalog: { catalog: data.catalogs?.[0] },
-    ura: { options: ['1'], details: [choice(1)], timeout: 120, variable: 'opcao' },
+    ura: { options: ['1'], details: [choice()], timeout: 120, variable: 'opcao' },
     decision: { variable: 'entrada', operator: 'eq' },
     wait: { seconds: 0 },
     handoff: { service: data.services[0]?.id },
@@ -332,7 +332,7 @@ export function model(n: string, data: Catalog): Graph {
             ? 'Qual assunto deseja resolver?'
             : 'Olá, {#primeiro_nome}! Como podemos ajudar?',
       options: ['1', '2'],
-      details: labels.map((v, i) => choice(i, v)),
+      details: labels.map(v => choice(v)),
     })
     link('start_1', 'ura_1')
     const wants =

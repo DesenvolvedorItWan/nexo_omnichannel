@@ -36,7 +36,7 @@ export function InboxViews({criteria,apply,services}:Props){
   }}><option value="" disabled>Minhas visualizações</option>
   {items.map(v=><option key={v.id} value={v.id} disabled={!!v.criteria.service&&!services.includes(v.criteria.service)}>{v.name}</option>)}</select>}
   {selected&&<button title="Excluir visualização" disabled={busy} onClick={()=>{if(confirm('Excluir a visualização “'+selected.name+'”?'))void sync({action:'delete',id:selected.id})}}><Trash2/></button>}
-  {!editing?<button disabled={busy} onClick={()=>edit(true)}><BookmarkPlus/>Salvar filtros</button>:
+  {!editing?<button disabled={busy} aria-label="Salvar filtros" title="Salvar filtros" onClick={()=>edit(true)}><BookmarkPlus/></button>:
    <form onSubmit={e=>{e.preventDefault();void sync({action:'save',name:title,criteria})}}>
     <input autoFocus aria-label="Nome da visualização" placeholder="Nome da visualização" maxLength={50} required value={title} onChange={e=>name(e.target.value)}/>
     <button disabled={busy||!title.trim()}>Salvar</button><button type="button" onClick={()=>edit(false)}>Cancelar</button>

@@ -1,5 +1,3 @@
-import React from 'react';
-
 /** Marca do produto; não representa a empresa/unidade que está aberta. */
 export function NexoLogo({
   size = 42, onClick, title = 'ITWAN', className = '',

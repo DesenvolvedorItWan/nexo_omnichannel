@@ -100,6 +100,9 @@ jobs:
             }
             exit(1);'
           ./vendor/bin/phpunit --fail-on-skipped
+          php -d memory_limit=512M vendor/bin/phpunit --fail-on-skipped --do-not-cache-result tests/ops/LargePdfTest.php
+      - name: Recuperação de arquivo de fluxo entre processos
+        run: python3 tests/ops/private-roundtrip.py
       - name: Redis e Horizon isolados com disparos bloqueados
         env:
           QUEUE_CONNECTION: redis

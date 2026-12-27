@@ -3,6 +3,7 @@
 use App\Services\CampaignDispatch;
 use App\Services\Channels\ChannelCatalog;
 use App\Services\Nexo;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
@@ -107,6 +108,11 @@ try {
         'worker_p95_ms' => $lat ? $lat[ceil(count($lat) * .95) - 1] / 1000 : null, 'max_worker_bytes' => max([0, ...Redis::hvals('lab:memory')])];
     $report['status'] = ($active === 0 && $depth === 0 && $sent === $size - $expected && $receipts === $sent && $attempts === $size && $review === $expected && $failed === $expected && $killed === ($case === 'kill') && $restart === ($case === 'deploy') && $workers >= ($case === '100' || is_numeric($case) ? 2 : 3) && count($calls) === $size && array_sum($calls) === $size && count($lat) >= $sent) ? 'PASS' : 'FAIL';
 } catch (Throwable $e) {
+    if ($e instanceof QueryException) {
+        $report['sql_error'] = (int) ($e->errorInfo[1] ?? 0);
+        $report['origin'] = collect($e->getTrace())->filter(fn ($frame) => str_contains($frame['file'] ?? '', '/app/'))
+            ->map(fn ($frame) => basename($frame['file']).':'.$frame['line'])->values()->take(3)->all();
+    }
     $report += ['status' => 'FAIL', 'type' => $e::class, 'line' => basename($e->getFile()).':'.$e->getLine()];
 } finally {
     if (isset($h) && $h->isRunning()) {

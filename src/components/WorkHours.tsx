@@ -35,7 +35,7 @@ export function WorkHours({timezone,defaultShift,rows,busy,save,counts}:Props){
    <label><input type="checkbox" checked={draft.defaultGroup} onChange={e=>set({...draft,defaultGroup:e.target.checked})}/> Padrão da unidade</label>
    <label><input type="checkbox" checked={draft.active!==false} onChange={e=>set({...draft,active:e.target.checked})}/> Grupo ativo</label>
    </div>
-   <small className="nx-inheritance">Um fuso por unidade. O primeiro horário definido prevalece na ordem agente, perfil, serviço, unidade e triagem.</small>
+   <small className="nx-inheritance">Prioridade do horário {['Agente','Perfil','Serviço','Unidade'].map((label,i)=><span key={label}><b>{i+1}</b>{label}</span>)}</small>
    <fieldset className="it-periods"><legend>Expediente semanal</legend>
     {draft.slots.map((slot,i)=><div key={i} className="it-period">
      <div className="it-days" role="group" aria-label={'Dias do período '+(i+1)}>
@@ -49,7 +49,7 @@ export function WorkHours({timezone,defaultShift,rows,busy,save,counts}:Props){
     <small>Fim anterior ao início indica virada de dia. Para uma pausa, crie dois períodos.</small></div>
    </fieldset>
    <fieldset className="it-periods"><legend>Feriados, recessos e horários especiais</legend>
-    <p>Data específica prevalece sobre intervalo, feriado anual e semana. A exceção substitui o dia inteiro, inclusive a madrugada.</p>
+    <details className="mk-guide"><summary>Como as exceções funcionam?</summary>Data específica prevalece sobre intervalo, feriado anual e semana. A exceção substitui o dia inteiro, inclusive a madrugada.</details>
     {draft.exceptions.map((x,i)=><div className="it-actions" key={i}>
      <label>Regra<select value={x.type} onChange={e=>change(i,{type:e.target.value as Exception['type'],date:''})}>
       <option value="date">Data específica</option><option value="annual">Anual</option><option value="range">Intervalo</option>
@@ -63,7 +63,7 @@ export function WorkHours({timezone,defaultShift,rows,busy,save,counts}:Props){
     <button type="button" onClick={()=>set({...draft,exceptions:[...draft.exceptions,{type:'date',date:''}]})}><Plus size={16}/>Adicionar exceção</button>
    </fieldset>
    <div className="it-actions"><button type="button" disabled={busy} onClick={()=>start()}>Cancelar</button><button className="primary" disabled={busy}>Salvar grupo</button></div>
-  </form>:!rows.length?<EmptyPanel icon={CalendarDays} title="Nenhum grupo de horário">Crie um grupo para definir turnos da equipe. O horário de triagem do bot continua em Sistema.</EmptyPanel>:
+  </form>:!rows.length?<EmptyPanel icon={CalendarDays} title="Nenhum grupo de horário">Crie um grupo para definir turnos da equipe. Sem expediente configurado, os atendimentos aguardam na fila.</EmptyPanel>:
   <div className="it-table"><table><thead><tr><th>Grupo</th><th>Expediente</th><th>Vínculos</th><th>Agora</th><th/></tr></thead>
   <tbody>{rows.map(g=><tr key={g.id}><td><b>{g.name}</b>{defaultShift===g.id&&<small>Padrão da unidade</small>}</td>
     <td>{g.slots.map((r,i)=><div key={i}>{r.days.map(d=>week[d]).join(', ')} · {r.start} – {r.end}</div>)}{g.exceptions.length>0&&<small>{g.exceptions.length} exceções</small>}</td>

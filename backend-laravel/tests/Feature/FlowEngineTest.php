@@ -2,14 +2,22 @@
 
 namespace Tests\Feature;
 
+use App\Services\CampaignRouting;
+use App\Services\Channels\Channel;
+use App\Services\Channels\ChannelAdapter;
 use App\Services\Channels\ChannelCatalog;
 use App\Services\Channels\InboundMessage;
+use App\Services\Channels\WebchatAdapter;
 use App\Services\Flows\Engine;
 use App\Services\Flows\FlowStore;
 use App\Services\Flows\Graph;
+use App\Services\Flows\MenuMigration;
+use App\Services\Flows\MenuUpgrade;
+use App\Services\Flows\Runner;
 use App\Services\Flows\Variables;
 use App\Services\Inbox;
 use App\Services\Nexo;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -86,10 +94,37 @@ final class FlowEngineTest extends TestCase
         $this->signed('/api/whatsapp/webhook?u=alpha', $payload)->assertOk();
     }
 
+    public function test_same_campaign_routes_each_send_by_batch_and_keeps_its_queue_after_wait(): void
+    {
+        [$n,$channel] = $this->bindFlow($this->menu());
+        $store = new FlowStore($n);
+        $engine = new Engine($n);
+        $router = new CampaignRouting($n);
+        foreach (['one', 'two'] as $i => $dest) {
+            $n->add('wa_setores', ['id' => $dest, 'nome' => 'Fila '.$dest]);
+            $graph = $this->graph(['start_1' => ['start'], 'wait_1' => ['wait', ['seconds' => 10]], 'end_1' => ['end']]);
+            $flow = $store->save('owner', ['name' => 'Resposta '.$dest, 'definition' => $graph], null, 'publish')['id'];
+            $n->add('marketing_batches', ['id' => $dest, 'service' => 's', 'state' => 'agendada', 'revision' => 2, 'draft' => json_encode(['campaign' => 'shared']), 'response_flow_id' => $flow, 'fallback_service_id' => $dest]);
+            $n->add('campaign_sends', ['send_id' => 'send'.$i, 'batch_id' => $dest, 'campaign_id' => 'shared', 'campaign_name' => 'Convite', 'batch_name' => $dest, 'template_name' => 'invite', 'channel_binding' => 'test', 'started_at' => 1, 'expires_at' => 2]);
+            $phone = '559199999999'.$i;
+            $this->inbound('hello'.$i, 'Oi', $phone);
+            $cid = $n->table('contacts')->where('phone', $phone)->value('id');
+            $pid = $n->table('atendimento_protocolos')->where('contact_id', $cid)->value('id');
+            $router->start($engine, 'send'.$i, $cid, $pid, 'reply'.$i, 'Sim', $channel['id'], 's');
+            $session = $n->table('flow_sessions')->where(['protocol_id' => $pid, 'is_open' => 1])->sole();
+            $this->assertSame($flow, $session->flow_id);
+            $this->assertSame($dest, $session->fallback_service_id);
+            $this->travel(15)->seconds();
+            $this->assertTrue($engine->resume($pid));
+            $this->assertSame($dest, $n->table('contacts')->where('id', $cid)->value('setor_id'));
+        }
+        Http::assertNothingSent();
+    }
+
     public function test_pinned_handoff_duplicate_isolation_and_inactive_fallback(): void
     {
         [$n,$v] = $this->bindFlow($this->menu());
-        $n->save('leal_atendimento', ['days' => []]);
+        $n->save('nx_default_shift', '');
         $this->inbound('m1', 'Oi');
         $this->inbound('m1', 'Oi');
         $this->assertSame(1, $n->table('flow_inputs')->count());
@@ -172,24 +207,22 @@ final class FlowEngineTest extends TestCase
         Variables::render('{$CALC(system(1))}', []);
     }
 
-    public function test_branches_delay_redirect_globals_groups_and_legacy(): void
+    public function test_branches_delay_redirect_globals_groups_and_redirect(): void
     {
         $n = new Nexo('alpha');
         $n->add('wa_setores', ['id' => 's', 'nome' => 'Relacionamento']);
-        $n->save('leal_atendimento', ['enabled' => true, 'days' => [], 'welcome' => 'Olá {nome}']);
-        $this->artisan('nexo:flow-import alpha')->assertSuccessful();
-        $this->artisan('nexo:flow-import alpha')->assertSuccessful();
-        $this->assertSame(1, $n->table('flows')->count());
-        $legacy = $n->table('flows')->sole();
+        (new FlowStore($n))->save('owner', ['name' => 'Destino', 'definition' => $this->menu()], null, 'publish');
+        $destination = $n->table('flows')->sole();
         $url = '/api/admin/flows/';
-        $this->putJson($url.'globals', ['name' => 'destino', 'type' => 'flow', 'value' => $legacy->id])->assertOk();
+        $this->putJson($url.'globals', ['name' => 'destino', 'type' => 'flow', 'value' => $destination->id])->assertOk();
         $this->putJson($url.'globals', ['name' => 'empresa', 'type' => 'text', 'value' => ' Nexo '])->assertOk();
         $this->assertStringNotContainsString('Nexo', $n->table('flow_global_variables')->where('name', 'empresa')->value('value'));
-        $g = $this->graph(['start_1' => ['start'], 'set_1' => ['set', ['variable' => 'a', 'value' => '{#empresa|UPPER}']], 'dec_1' => ['decision', ['variable' => 'a', 'operator' => 'eq', 'value' => 'NEXO']], 'hours_1' => ['hours'], 'msg_1' => ['message', ['text' => '{#a}', 'delay' => 3, 'mode' => 'voice', 'retention' => true]], 'jump_1' => ['redirect', ['variable' => 'destino']], 'jump_2' => ['redirect', ['flow_id' => $legacy->id]], 'end_1' => ['end']], ['dec_1' => ['yes' => 'hours_1', 'else' => 'end_1'], 'hours_1' => ['inside' => 'jump_2', 'outside' => 'msg_1'], 'jump_1' => [], 'jump_2' => []]);
+        $g = $this->graph(['start_1' => ['start'], 'set_1' => ['set', ['variable' => 'a', 'value' => '{#empresa|UPPER}']], 'dec_1' => ['decision', ['variable' => 'a', 'operator' => 'eq', 'value' => 'NEXO']], 'hours_1' => ['hours'], 'msg_1' => ['message', ['text' => '{#a}', 'delay' => 3, 'mode' => 'voice', 'retention' => true]], 'jump_1' => ['redirect', ['variable' => 'destino']], 'jump_2' => ['redirect', ['flow_id' => $destination->id]], 'end_1' => ['end']], ['dec_1' => ['yes' => 'hours_1', 'else' => 'end_1'], 'hours_1' => ['inside' => 'jump_2', 'outside' => 'msg_1'], 'jump_1' => [], 'jump_2' => []]);
         $g['groups'] = [['id' => 'g1', 'title' => 'Grupo', 'node_ids' => ['hours_1', 'msg_1']]];
         $this->postJson($url.'simulate', ['definition' => $g, 'inputs' => [null]])->assertOk()->assertJsonPath('state.status', 'menu')->assertJsonFragment(['text' => 'NEXO']);
-        $n->save('leal_atendimento', ['days' => [0, 1, 2, 3, 4, 5, 6], 'start' => '00:00', 'end' => '24:00']);
-        $this->postJson($url.'simulate', ['definition' => $g, 'inputs' => ['4', '2']])->assertOk()->assertJsonPath('state.status', 'handoff');
+        $n->save('itwan_work_hours', [['id' => 'full', 'slots' => [['days' => [0, 1, 2, 3, 4, 5, 6], 'start' => '00:00', 'end' => '24:00']]]]);
+        $n->save('nx_default_shift', 'full');
+        $this->postJson($url.'simulate', ['definition' => $g, 'inputs' => ['1']])->assertOk()->assertJsonPath('state.status', 'handoff');
         $g['nodes'][2]['config']['value'] = 'other';
         $this->postJson($url.'simulate', ['definition' => $g])->assertOk()->assertJsonPath('state.status', 'ended');
         $this->assertSame(0, $n->table('messages')->count());
@@ -221,7 +254,7 @@ final class FlowEngineTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_resume_policy_and_legacy_switch(): void
+    public function test_resume_policy_and_redirect_switch(): void
     {
         [$n] = $this->bindFlow($this->menu());
         $this->inbound('a', 'oi');
@@ -239,14 +272,10 @@ final class FlowEngineTest extends TestCase
         $this->assertSame(2, $n->table('flow_sessions')->count());
         $this->postJson(self::BASE.'/business', ['action' => 'line', 'unit' => 'alpha', 'phone' => '333', 'waba' => '111', 'name' => 'Sem fluxo', 'token' => 'fake', 'secret' => 'test-secret', 'auto' => true])->assertOk();
         $line = (new ChannelCatalog($n))->all('whatsapp')->first(fn ($ch) => $ch->name === 'Sem fluxo');
-        $n->save('leal_atendimento', ['enabled' => true, 'welcome' => 'Olá do legado']);
         $inbox = new Inbox($n);
-        $inbox->accept(new InboundMessage($line, '5591990000000', 'legacy', 'oi'));
-        $this->assertTrue($n->table('messages')->where('body', 'Olá do legado')->exists());
-        config(['nexo.legacy_flow' => false]);
         $inbox->accept(new InboundMessage($line, '5591990000001', 'fallback', 'oi'));
         $this->assertSame('s', $n->table('contacts')->where('phone', '5591990000001')->value('setor_id'));
-        $this->assertSame(1, $n->table('flow_traces')->where('event', 'legacy_disabled')->count());
+        $this->assertSame(2, $n->table('flow_sessions')->count());
         DB::table('nexo_auth_users')->where('id', 'owner')->update(['dono' => 0]);
         $this->getJson('/api/admin/flows')->assertForbidden();
     }
@@ -260,7 +289,8 @@ final class FlowEngineTest extends TestCase
         DB::table('nexo_rede_acessos')->insert(['user_id' => 'owner', 'tipo' => 'unidade', 'alvo_id' => 'alpha', 'cargo_id' => 'agent']);
         $n->save('atendimento_distribuicao', ['ligada' => true]);
         $n->save('itwan_agent_owner', ['inbound' => 1]);
-        $n->save('leal_atendimento', ['days' => [0, 1, 2, 3, 4, 5, 6], 'start' => '00:00', 'end' => '24:00']);
+        $n->save('itwan_work_hours', [['id' => 'full', 'slots' => [['days' => [0, 1, 2, 3, 4, 5, 6], 'start' => '00:00', 'end' => '24:00']]]]);
+        $n->save('nx_default_shift', 'full');
         $this->bindFlow($this->graph(['start_1' => ['start'], 'svc_1' => ['handoff', ['service' => 's', 'agent' => 'owner']]]));
         $this->inbound('capacity1', 'Oi');
         $this->assertSame('owner', $n->table('contacts')->value('atendente_id'));
@@ -313,5 +343,285 @@ final class FlowEngineTest extends TestCase
         $this->assertSame(1, $n->table('media')->count());
         $this->assertTrue($n->table('messages')->where('meta_json', 'like', '%flow_buttons%')->exists());
         Http::assertNothingSent();
+    }
+
+    public function test_menu_upgrade_and_channel_migration(): void
+    {
+        $n = new Nexo('alpha');
+        $store = new FlowStore($n);
+        $source = ['contactClasses' => ['Comprador'], 'direct' => 'Comercial', 'days' => [1, 2, 3, 4, 5], 'start' => '08:00', 'end' => '18:00', 'handoff' => 'Equipe {servico}', 'away' => 'Fechado {inicio} a {fim}'];
+        $n->save('leal_atendimento', $source);
+        $nodes = ['start_1' => ['start']];
+        foreach (['Relacionamento', 'CX', 'Comercial'] as $i => $name) {
+            $id = 's'.$i;
+            $n->add('wa_setores', compact('id') + ['nome' => $name]);
+            $nodes['svc_'.($i + 1)] = ['handoff', ['service' => $id]];
+        }
+        foreach ([1, 2] as $i) {
+            $nodes['ura_'.$i] = ['ura', ['options' => ['1', '2', '3', '4'], 'text' => 'Menu '.$i]];
+        }
+        $v = $store->save('owner', ['name' => 'Padrão Leal Moreira', 'definition' => $this->graph($nodes, array_fill_keys(array_keys($nodes), []))]);
+        $upgrade = new MenuUpgrade($n);
+        $graph = $upgrade->definition($v['definition'], $source);
+        $published = $store->save('owner', ['definition' => $graph], $v['id'], 'publish');
+        $catalog = new ChannelCatalog($n);
+        $catalog->save(new Channel('alpha', 'chat', 'webchat', 'Chat', 'active', null, ['ref' => 'test'], []));
+        $this->applyMenu($n);
+        $this->assertSame(['Comprador'], $n->settings('nx_desk_options')['contactClasses']);
+        $this->assertSame($v['id'], $catalog->find('webchat', 'chat')->settings['flow_id']);
+        foreach ([[['oi', '4', '1'], 's0'], [['4', '2'], 's1'], [['4', '3'], 's0'], [['4', '4'], 's0'], [['oi', '1'], 's2'], [['oi', '2'], 's2'], [['oi', '3'], 's2'], [['oi', 'meu boleto'], 's0'], [['assistência'], 's1'], [['quero comprar'], 's2'], [['oi', 'x', 'x'], 's2'], [['oi', '4', 'x', '2'], 's1'], [['humano'], 's2']] as [$inputs,$expected]) {
+            $state = (object) ['status' => 'running', 'steps' => 0, 'attempts' => 0];
+            $runner = new Runner($n, $state, [], $published['definition']);
+            foreach ($inputs as $input) {
+                $events = $runner->run($input);
+            }
+            $this->assertSame($expected, collect($events)->firstWhere('kind', 'handoff')['service'] ?? null, implode(',', $inputs));
+        }
+        $this->travelTo(now('America/Belem')->next('Monday')->setTime(19, 0));
+        $chat = $catalog->find('webchat', 'chat');
+        (new Inbox($n))->accept(new InboundMessage($chat, 'visitor', 'event1', 'boleto'));
+        $this->assertTrue($n->table('messages')->where('body', 'like', 'Fechado 08:00 a 18:00%')->exists());
+        $this->assertSame('s0', $n->table('contacts')->value('setor_id'));
+        $store->save('owner', ['definition' => $this->graph(['start_1' => ['start'], 'end_1' => ['end']])], $v['id'], 'publish');
+        $store->save('owner', ['restore' => $published['version_id']], $v['id']);
+        $restored = $store->save('owner', [], $v['id'], 'publish');
+        $this->assertSame(1, $restored['definition']['counters']['end']);
+        foreach (['nodes', 'edges', 'groups'] as $key) {
+            $this->assertEquals($published['definition'][$key], $restored['definition'][$key]);
+        }
+        Http::assertNothingSent();
+    }
+
+    private function applyMenu(Nexo $n): array
+    {
+        $op = new MenuMigration($n);
+        $preview = $op->run([], null);
+        $this->assertTrue($preview['changes']);
+        $report = $op->run([], null, $preview['plan']);
+        try {
+            $data = json_decode(Crypt::decryptString(file_get_contents($report['backup'])), true, flags: JSON_THROW_ON_ERROR);
+            $this->assertSame($n->unit, $data['unit']);
+            $this->assertFalse($op->run([], null, $preview['plan'])['changes']);
+
+            return $data;
+        } finally {
+            unlink($report['backup']);
+        }
+    }
+
+    private function departments(): Nexo
+    {
+        $n = new Nexo('alpha');
+        foreach (['CX' => 'support', 'Comercial' => 'sales', 'Relacionamento' => 'care'] as $name => $id) {
+            $n->add('wa_setores', ['id' => $id, 'nome' => $name]);
+        }
+
+        return $n;
+    }
+
+    public function test_dry_run_and_service_conflicts(): void
+    {
+        $command = 'nexo:flow-migrate-leal alpha';
+        $this->artisan($command)->assertFailed();
+        $this->artisan($command.' --dry-run')->expectsOutputToContain('ausente')->assertFailed();
+        $n = $this->departments();
+        $this->artisan($command.' --dry-run')->assertSuccessful();
+        $this->artisan($command.' --apply=bad --confirm=alpha')->assertFailed();
+        $this->assertSame(0, $n->table('flows')->count());
+        $this->assertSame(0, $n->table('channels')->count());
+        $this->assertSame(0, $n->table('settings')->count());
+        $n->add('wa_setores', ['id' => 'double', 'nome' => 'CX']);
+        $this->artisan($command.' --dry-run')->expectsOutputToContain('duplicado')->assertFailed();
+        $n->table('wa_setores')->where('id', 'double')->update(['nome' => 'Suporte']);
+        $this->artisan($command.' --dry-run --cx=Suporte')->assertSuccessful();
+        $this->expectExceptionMessage('divergente');
+        (new MenuUpgrade($n))->destinations(['nodes' => [['id' => 'svc_91', 'type' => 'handoff', 'config' => ['service' => 'another']]]], ['CX' => 'support']);
+    }
+
+    public function test_preserve_explicit_bindings_and_clean_mirrors(): void
+    {
+        $n = $this->departments();
+        $store = new FlowStore($n);
+        $v = $store->save('owner', ['name' => 'Outro', 'definition' => $this->graph(['start_1' => ['start'], 'end_1' => ['end']])], null, 'publish');
+        $catalog = new ChannelCatalog($n);
+        $catalog->save(new Channel('alpha', 'line', 'whatsapp', 'Test', 'disabled', 'care', ['destination' => 'legacy'], []));
+        $n->save('nx_channel_line', ['service' => 'care', 'destination' => 'legacy', 'sign' => true]);
+        $item = ['type' => 'instagram', 'id' => 'ig', 'ref' => 'fake', 'destination' => 'legacy', 'flow_id' => $v['id']];
+        $catalog->save(new Channel('alpha', 'ig', 'instagram', 'Test', 'disabled', null, $item, []));
+        $n->save('itwan_connectors', [$item, ['type' => 'webchat', 'id' => 'chat', 'ref' => 'https://example.test', 'destination' => 'legacy'], ['type' => 'sienge', 'id' => 'other', 'destination' => 'retain']]);
+        $saved = $this->applyMenu($n);
+        $this->assertCount(2, $saved['channels']);
+        $this->assertSame('care', $catalog->find('whatsapp', 'line')->service);
+        $this->assertSame($v['id'], $catalog->find('instagram', 'ig')->settings['flow_id']);
+        $items = $n->settings('itwan_connectors');
+        $this->assertSame('retain', $items[2]['destination']);
+        $this->assertTrue($n->settings('nx_channel_line')['sign']);
+        foreach ([$items[0], $items[1], $n->settings('nx_channel_line'), ...$catalog->all()->pluck('settings')->all()] as $cfg) {
+            $this->assertArrayNotHasKey('destination', $cfg);
+            $this->assertTrue($cfg['routing_migrated']);
+        }
+        $this->assertSame(1, $n->table('flow_versions')->where('flow_id', $items[1]['flow_id'])->count());
+    }
+
+    public function test_migrated_inbox_replays_without_duplicate_adapter_calls(): void
+    {
+        $n = $this->departments();
+        $this->travelTo(now('America/Belem')->next('Monday')->setTime(10, 0));
+        $n->save('leal_atendimento', ['start' => '08:00', 'end' => '18:00', 'days' => [1]]);
+        $catalog = new ChannelCatalog($n);
+        $catalog->save(new Channel('alpha', 'chat', 'webchat', 'Test', 'active', null, ['ref' => 'https://example.test'], []));
+        $this->applyMenu($n);
+        $adapter = \Mockery::mock(ChannelAdapter::class);
+        $adapter->shouldReceive('ready')->andReturn(true);
+        $sent = [];
+        $adapter->shouldReceive('send')->times(4)->andReturnUsing(function ($unit, $message) use (&$sent) {
+            $sent[] = $message->body;
+
+            return (new WebchatAdapter)->send($unit, $message);
+        });
+        $this->app->instance(WebchatAdapter::class, $adapter);
+        $chat = $catalog->find('webchat', 'chat');
+        foreach (['oi', '???', '4', '2'] as $i => $body) {
+            $input = new InboundMessage($chat, 'visitor', 'e'.$i, $body);
+            (new Inbox($n))->accept($input);
+            (new Inbox($n))->accept($input);
+        }
+        $this->assertCount(4, $sent);
+        $this->assertStringContainsString('Empreendimentos', $sent[0]);
+        $this->assertStringContainsString('não entendi', $sent[1]);
+        $this->assertStringContainsString('Pagamentos', $sent[2]);
+        $this->assertStringContainsString('CX', $sent[3]);
+        $this->assertSame('support', $n->table('contacts')->value('setor_id'));
+        $this->assertSame(8, $n->table('messages')->count());
+        $this->assertSame('handoff', $n->table('flow_sessions')->sole()->status);
+        Http::assertNothingSent();
+    }
+
+    public function test_cli_confirm_backup_and_replay(): void
+    {
+        $n = $this->departments();
+        $n->save('leal_atendimento', ['replies' => ['Resposta']]);
+        $args = ['unit' => 'alpha', '--company' => 'Construtora Teste'];
+        $name = 'nexo:flow-migrate-leal';
+        $call = function ($options) use ($name, $args) {
+            $this->assertSame(0, Artisan::call($name, $args + $options));
+
+            return json_decode(Artisan::output(), true, flags: JSON_THROW_ON_ERROR);
+        };
+        $dry = $call(['--dry-run' => true]);
+        $this->assertTrue($dry['publish']);
+        $this->assertSame([], $n->settings('nx_desk_options'));
+        $apply = ['--apply' => $dry['plan'], '--confirm' => 'alpha'];
+        $result = $call($apply);
+        try {
+            $snapshot = json_decode(Crypt::decryptString(file_get_contents($result['backup'])), true, flags: JSON_THROW_ON_ERROR);
+            $this->assertSame(['replies' => ['Resposta']], json_decode(Crypt::decryptString($snapshot['settings'][0]['value']), true));
+            $this->assertSame(1, $result['published']);
+            $hash = hash_file('sha256', $result['backup']);
+            $again = $call($apply);
+            $this->assertFalse($again['changes']);
+            $this->assertArrayNotHasKey('backup', $again);
+            $this->assertSame($hash, hash_file('sha256', $result['backup']));
+            $this->assertSame(1, $n->table('flow_versions')->count());
+            $this->assertStringContainsString('Construtora Teste', $n->table('flow_versions')->value('definition_json'));
+        } finally {
+            unlink($result['backup']);
+        }
+    }
+
+    public function test_bindings_only_preserves_legacy_until_complete_migration(): void
+    {
+        $n = $this->departments();
+        $source = ['contactClasses' => ['Cliente'], 'replies' => ['Oi'], 'direct' => 'Comercial'];
+        $n->save('leal_atendimento', $source);
+        $migration = new MenuMigration($n);
+        $dry = $migration->run([], null, null, true);
+        $this->assertTrue($dry['changes']);
+        $this->assertFalse($dry['remove_source']);
+        $this->assertFalse($dry['publish']);
+        $this->assertSame($source, $n->settings('leal_atendimento'));
+        $applied = $migration->run([], null, $dry['plan'], true);
+        try {
+            $this->assertFalse($applied['remove_source']);
+            $this->assertSame($source, $n->settings('leal_atendimento'));
+            $options = $n->settings('nx_desk_options');
+            $this->assertSame(['Cliente'], $options['contactClasses']);
+            $this->assertSame(['Oi'], $options['replies']);
+            $this->assertSame(0, $n->table('flows')->count());
+        } finally {
+            unlink($applied['backup']);
+        }
+        $fullDry = $migration->run([], null);
+        $this->assertTrue($fullDry['changes']);
+        $this->assertTrue($fullDry['remove_source']);
+        $this->assertTrue($fullDry['publish']);
+        $this->assertSame($source, $n->settings('leal_atendimento'));
+        $full = $migration->run([], null, $fullDry['plan']);
+        try {
+            $this->assertTrue($full['remove_source']);
+            $this->assertFalse($n->table('settings')->where('key', 'leal_atendimento')->exists());
+            $this->assertSame(['Cliente'], $n->settings('nx_desk_options')['contactClasses']);
+            $this->assertSame(['Oi'], $n->settings('nx_desk_options')['replies']);
+            $this->assertSame(1, $n->table('flows')->count());
+            $this->assertFalse($migration->run([], null)['changes']);
+        } finally {
+            unlink($full['backup']);
+        }
+    }
+
+    public function test_failed_apply_removes_backup_file(): void
+    {
+        $n = $this->departments();
+        $n->save('leal_atendimento', ['replies' => ['Resposta']]);
+        $dir = storage_path('app/private/flow-migrations');
+        $before = is_dir($dir) ? (glob($dir.'/*.enc') ?: []) : [];
+        $op = new MenuMigration($n);
+        $preview = $op->run([], null);
+        $this->assertTrue($preview['changes']);
+        $armed = true;
+        DB::connection()->beforeExecuting(function ($query) use (&$armed) {
+            if ($armed && stripos($query, 'flow_versions') !== false && stripos($query, 'insert') !== false) {
+                $armed = false;
+                throw new \RuntimeException('falha simulada após o backup');
+            }
+        });
+        try {
+            $caught = null;
+            try {
+                $op->run([], null, $preview['plan']);
+            } catch (\RuntimeException $e) {
+                $caught = $e;
+            }
+            $this->assertNotNull($caught);
+            $this->assertSame('falha simulada após o backup', $caught->getMessage());
+            $after = is_dir($dir) ? (glob($dir.'/*.enc') ?: []) : [];
+            $this->assertSame($before, $after);
+            $this->assertSame(0, $n->table('flows')->count());
+            $this->assertSame(0, $n->table('flow_versions')->count());
+            $this->assertSame(['Resposta'], $n->settings('leal_atendimento')['replies']);
+        } finally {
+            $armed = false;
+        }
+    }
+
+    public function test_bindings_without_publication_preserve_human_queue(): void
+    {
+        $n = $this->departments();
+        $catalog = new ChannelCatalog($n);
+        $catalog->save(new Channel('alpha', 'chat', 'webchat', 'Test', 'active', 'care', ['destination' => 'legacy', 'ref' => 'https://example.test'], []));
+        $migration = new MenuMigration($n);
+        $plan = $migration->run([], null, null, true);
+        $result = $migration->run([], null, $plan['plan'], true);
+        try {
+            $channel = $catalog->find('webchat', 'chat');
+            $this->assertArrayNotHasKey('destination', $channel->settings);
+            (new Inbox($n))->accept(new InboundMessage($channel, 'test', 'in', 'oi'));
+            $this->assertSame('care', $n->table('contacts')->value('setor_id'));
+            $this->assertSame(0, $n->table('flow_sessions')->count());
+            $this->assertSame(1, $n->table('messages')->count());
+            Http::assertNothingSent();
+        } finally {
+            unlink($result['backup']);
+        }
     }
 }

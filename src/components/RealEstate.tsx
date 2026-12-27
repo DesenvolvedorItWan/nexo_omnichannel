@@ -1,4 +1,6 @@
-import {Pencil,UserRoundSearch} from 'lucide-react'
+import {Pencil,UserRoundSearch,Phone,Copy,Check,BriefcaseBusiness,UserRound,CalendarDays,Route,MessagesSquare,KeyRound,NotebookPen,Heart,ExternalLink,ChevronRight} from 'lucide-react'
+import houses from '../art/houses_owky.svg'
+import {Initials} from './WorkspaceParts'
 import {IconAction,DeskHeading, EmptyPanel} from './WorkspaceParts'
 import {useEffect,useState,type FormEvent} from 'react'
 import {ArrowLeft,Building2,ContactRound,DoorOpen,Plus,Save,Search} from 'lucide-react'
@@ -25,22 +27,34 @@ async function request<T>(url:string,body?:object):Promise<T>{
 }
 
 function Summary({file:f,admin=false}:{file:FileData;admin?:boolean}){
- return <div className="estate-summary">
-  <div><strong>{f.name||f.phone} · Contato {f.code}</strong> · {f.phone}</div>
-  <div>Serviço <b>{f.service||'—'}</b> · Agente <b>{f.agent||'—'}</b> · Última mensagem <b>{date(f.last_message_at)}</b></div>
-  <div>Origem <b>{String(f.origin||'—')}</b> · Etapa <b>{f.stage}</b>{f.imported&&<> · Empreendimento informado <b>{String(f.imported)}</b></>}</div>
-  <h4>Unidades do cliente</h4>
-  {f.properties.map((u,i)=><div key={i}>{u.name} · {unitLabel(u)}{u.contract&&' · '+u.contract}</div>)}
-  {!f.properties.length&&<span>Nenhuma unidade vinculada.</span>}
-  {admin?<><h4>Últimos atendimentos</h4>
-   {f.protocols.map(p=><div key={p.id}>{date(p.aberto_em)} · Protocolo {p.code} · {p.resultado||'Aberto'}</div>)}
-   {!f.protocols.length&&<span>Sem atendimentos registrados.</span>}</>:<>
-   <h4>Interesses</h4>
-   {f.interests.map(p=><div key={p.id}>{p.name}{p.broker&&' · '+p.broker} {p.material&&<a target="_blank" rel="noreferrer" href={p.material}>Material comercial</a>}</div>)}
-   {!f.interests.length&&<span>Sem interesses registrados.</span>}
-   {f.broker&&<div>Corretor do cliente <b>{f.broker}</b></div>}
-   {f.notes&&<div><h4>Observações</h4>{f.notes}</div>}
-  </>}
+ const [copy,set]=useState('')
+ const stage=f.stage?.replaceAll('_',' ').replace(/qualificacao/i,'Qualificação').replace(/negociacao/i,'Negociação')
+ const phone=f.phone?.replace(/^55(\d{2})(\d{4,5})(\d{4})$/,'+55 ($1) $2-$3')
+ return <div className={'ux-profile '+(admin?'':'ux-compact')}>
+  <div className="ux-hero">
+   <Initials name={f.name||f.phone||'?'}/>
+   <div><div className="ux-identity"><strong>{f.name||'Sem nome'}</strong>{stage&&<span className="ux-pill">{stage}</span>}</div>
+    <div className="ux-phone"><span>Contato #{f.code}</span>{phone&&<><Phone size={14}/>{phone}
+     <IconAction icon={copy==='Copiado'?Check:Copy} label="Copiar telefone" onClick={async()=>{try{await navigator.clipboard.writeText(f.phone);set('Copiado')}catch{set('Selecione o número para copiar')}setTimeout(()=>set(''),2500)}}/>
+     <span aria-live="polite">{copy}</span></>}</div>
+   </div>
+   {admin&&<img alt="" src={houses}/>}
+  </div>
+  <div className="ux-facts">{([
+   [BriefcaseBusiness,'Serviço',f.service||'Sem serviço'],[UserRound,'Agente',f.agent||'Não atribuído'],
+   [Route,'Origem',f.origin||'Não informada'],[CalendarDays,'Última mensagem',f.last_message_at?date(f.last_message_at):'Sem mensagens']
+  ] as const).map(([Icon,label,value])=><div key={label}><i className="ux-mark"><Icon size={17}/></i><div><small>{label}</small><strong>{value}</strong></div></div>)}</div>
+  {f.imported&&<div className="ux-info">Empreendimento informado · {f.imported}</div>}
+  {!admin&&<><Units file={f}/>
+   <div className="ux-card"><h3><Heart/>Interesses</h3>{f.interests.map(p=><div className="ux-unit" key={p.id}><strong>{p.name}</strong>{p.broker&&<small>{p.broker}</small>}{p.material&&<a target="_blank" rel="noreferrer" href={p.material}>Material comercial <ExternalLink size={13}/></a>}</div>)}
+    {!f.interests.length&&<small>Sem interesses registrados</small>}</div>
+   {(f.broker||f.notes)&&<div className="ux-card"><h3><NotebookPen/>Acompanhamento</h3>{f.broker&&<b>Corretor · {f.broker}</b>}{f.notes&&<p>{f.notes}</p>}</div>}</>}
+ </div>
+}
+function Units({file:f}:{file:FileData}){
+ return <div className="ux-card"><h3><KeyRound/>Unidades do cliente <b>{f.properties.length}</b></h3>
+  {f.properties.map((p,i)=><div key={i} className="ux-unit"><strong>{p.name}</strong><small>{unitLabel(p)}{p.contract&&' · '+p.contract}</small></div>)}
+  {!f.properties.length&&<div className="ux-none"><Building2 size={22}/>Nenhuma unidade vinculada</div>}
  </div>
 }
 
@@ -95,20 +109,36 @@ function PropertyFields({item:p,data,project}:{item?:Property;data:Data;project:
   </div>
  </>
 }
-function ClientFields({file,projects}:{file:FileData;projects:Project[]}){
- return <>
+function ClientFields({file,projects,open}:{file:FileData;projects:Project[];open:(s:string)=>void}){
+ const [query,search]=useState(''),[selected,pick]=useState(file.interests.map(p=>p.id)),[notes,note]=useState(file.notes||'')
+ const list=projects.filter(p=>normalize(p.name+' '+p.location).includes(normalize(query)))
+ return <div className="ux-client">
   <Summary file={file} admin/>
-  <fieldset><legend>Empreendimentos de interesse</legend>
-   {projects.map(p=><label key={p.id}><input type="checkbox" name="interests" value={p.id} defaultChecked={file.interests.some(i=>i.id===p.id)}/>{p.name}</label>)}
-   {!projects.length&&<span>Cadastre um empreendimento para marcar interesses.</span>}
-  </fieldset>
-  <label>Corretor do cliente<input name="broker" maxLength={120} defaultValue={file.broker||''}/></label>
-  <label className="estate-wide">Observações para o atendimento<textarea name="notes" rows={3} maxLength={1000} defaultValue={file.notes}/></label>
- </>
+  <div className="ux-board">
+   <div>
+    <div className="ux-card ux-interests"><h3><Heart/>Empreendimentos de interesse<b>{selected.length}</b></h3>
+    {selected.map(id=><input key={id} type="hidden" name="interests" value={id}/>)}
+    {projects.length>0?<>{projects.length>4&&<input aria-label="Filtrar empreendimentos" type="search" placeholder="Pesquisar empreendimento ou bairro" value={query} onChange={e=>search(e.target.value)}/>}
+    <div className="ux-choices">{list.map(p=><button type="button" key={p.id} aria-pressed={selected.includes(p.id)} onClick={()=>pick(selected.includes(p.id)?selected.filter(i=>i!==p.id):[...selected,p.id])}>
+    {selected.includes(p.id)?<Check size={16}/>:<Plus size={16}/>}{p.name}</button>)}</div>
+    {!list.length&&<small>Nenhum empreendimento encontrado</small>}</>:<div className="ux-none"><Building2 size={22}/>Sem empreendimentos cadastrados<button type="button" onClick={()=>{if(confirm('Abrir empreendimentos? Alterações não salvas da ficha serão perdidas.'))open('projects')}}>Cadastrar <ChevronRight size={14}/></button></div>}
+    </div>
+    <div className="ux-card"><h3><NotebookPen/>Acompanhamento</h3>
+    <label>Corretor do cliente<input name="broker" placeholder="Nome do corretor" maxLength={120} defaultValue={file.broker||''}/></label>
+    <label>Observações para o atendimento<textarea name="notes" placeholder="Registre preferências e próximos passos…" rows={3} maxLength={1000} value={notes} onChange={e=>note(e.target.value)}/></label>
+    <small className="ux-counter">{notes.length} / 1.000</small></div>
+   </div>
+   <div><Units file={file}/>
+    <div className="ux-card"><h3><MessagesSquare/>Últimos atendimentos</h3>
+     {file.protocols.map(p=><div key={p.id} className="ux-protocol"><i/><div><strong>Protocolo #{p.code}</strong><small>{date(p.aberto_em)}</small></div><span className={'ux-pill '+(p.resultado?'closed':'')}>{p.resultado||'Aberto'}</span></div>)}
+     {!file.protocols.length&&<div className="ux-none">Nenhum atendimento registrado</div>}</div>
+   </div>
+  </div>
+ </div>
 }
 
 export function RealEstate({page,open}:{page:Page;open:(s:string)=>void}){
- const [data,set]=useState<Data>(),[names,suggest]=useState<string[]>([])
+ const [data,set]=useState<Data>()
  const [id,edit]=useState<string>(),[file,view]=useState<FileData>()
  const [error,warn]=useState(''),[busy,lock]=useState(false),[saved,done]=useState(false)
  const [q,search]=useState(''),[project,filter]=useState(''),[status,choose]=useState('')
@@ -120,7 +150,6 @@ export function RealEstate({page,open}:{page:Page;open:(s:string)=>void}){
  useEffect(()=>{
   let live=true
   request<Data>(listUrl).then(d=>{if(live)set(d)}).catch(e=>{if(live)warn(e.message)})
-  if(projects)request<{projects:string[]}>('/api/admin/leal').then(d=>{if(live)suggest(d.projects)}).catch(()=>{})
   return ()=>{live=false}
  },[projects,listUrl])
  if(!data)return <div className="it-desk"><section>{error?<p role="alert">{error}</p>:<p>Carregando…</p>}</section></div>
@@ -150,14 +179,14 @@ export function RealEstate({page,open}:{page:Page;open:(s:string)=>void}){
  const rows=projects?estate.projects.filter(p=>matches(p.name,p.code,p.location,p.broker)).map(p=>{
 
   return {id:p.id,cells:[p.name,p.location,p.phase,p.delivery?.split('-').reverse().join('/'),p.available+' de '+p.total,p.material?<a href={p.material} target="_blank" rel="noreferrer">Materiais</a>:null]}
- }):clients?estate.clients.filter(c=>matches(c.code,c.name,c.phone,c.service,c.broker)).map(c=>({id:c.id,cells:[c.code,c.name,c.phone,c.service,c.broker,date(c.last_message_at)]})):
+ }):clients?estate.clients.filter(c=>matches(c.code,c.name,c.phone,c.service,c.broker)).map(c=>({id:c.id,cells:[c.code,<button className="ux-open" onClick={()=>start(c.id)} disabled={busy}><Initials name={c.name||c.phone}/>{c.name||c.phone}</button>,c.phone,c.service,c.broker,date(c.last_message_at)]})):
  estate.properties.filter(u=>(!project||u.project===project)&&(!status||u.status===status)&&matches(u.number,u.tower,u.layout,projectMap.get(u.project)?.name,clientMap.get(u.owner)?.name))
  .map(u=>({id:u.id,cells:[projectMap.get(u.project)?.name,unitLabel(u),u.layout,u.area?u.area+' m²':null,u.price==null?null:currency.format(u.price),u.status,clientMap.get(u.owner)?.name]}))
  const columns=projects?['Nome','Localização','Fase','Entrega','Disponíveis','Arquivos']:clients?['Código','Cliente','Telefone','Serviço','Corretor','Última mensagem']:['Empreendimento','Torre / unidade','Tipologia','Área','Valor','Situação','Proprietário']
  return <div className="it-desk estate"><section>
-  <DeskHeading icon={Icon} title={title} hint={projects?'Localização, fase da obra e materiais de divulgação.':clients?'Contatos, interesses e imóveis vinculados.':'Disponibilidade, valores e proprietários por empreendimento.'}>{id!==undefined&&<button disabled={busy} onClick={()=>{edit(undefined);warn('')}}><ArrowLeft size={16}/>Voltar</button>}</DeskHeading>
-  {id!==undefined?<form onSubmit={save}>
-   {projects?<ProjectFields item={projectMap.get(id)} names={names}/>:clients?file&&<ClientFields file={file} projects={estate.projects}/>:<PropertyFields item={property} data={estate} project={project}/>}
+  <DeskHeading icon={Icon} title={title} hint={projects?'Localização, fase da obra e materiais de divulgação.':clients?'Contatos, interesses e imóveis vinculados.':'Disponibilidade, valores e proprietários por empreendimento.'}>{clients&&id!==undefined&&file&&<button form="ux-client-edit" className="primary" disabled={busy}><Save size={16}/>Salvar ficha</button>}{id!==undefined&&<button disabled={busy} onClick={()=>{edit(undefined);warn('')}}><ArrowLeft size={16}/>Voltar</button>}</DeskHeading>
+  {id!==undefined?<form id={clients?"ux-client-edit":undefined} className={clients?"ux-client-form":""} onSubmit={save}>
+   {projects?<ProjectFields item={projectMap.get(id)} names={estate.projects.map(p=>p.name)}/>:clients?file&&<ClientFields open={open} file={file} projects={estate.projects}/>:<PropertyFields item={property} data={estate} project={project}/>}
    {error&&<span className="estate-wide" role="alert">{error}</span>}
    <div className="it-actions estate-wide"><button className="primary" disabled={busy}><Save size={16}/>Salvar</button><button type="button" disabled={busy} onClick={()=>{edit(undefined);warn('')}}>Cancelar</button></div>
   </form>:<>
@@ -170,9 +199,9 @@ export function RealEstate({page,open}:{page:Page;open:(s:string)=>void}){
    {saved&&<p role="status">Alterações salvas.</p>}
    {error&&<p role="alert">{error}</p>}
    <div className="it-table"><table><thead><tr>{columns.map(t=><th key={t}>{t}</th>)}<th>Ações</th></tr></thead>
-    <tbody>{rows.slice(0,limit).map(r=><tr key={r.id}>{r.cells.map((v,i)=><td key={i}>{v||'—'}</td>)}<td><IconAction icon={clients?UserRoundSearch:Pencil} label={(clients?'Abrir ficha de ':'Editar ')+r.cells[0]} disabled={busy} onClick={()=>start(r.id)}/></td></tr>)}</tbody>
+    <tbody>{rows.slice(0,limit).map(r=><tr key={r.id}>{r.cells.map((v,i)=><td key={i}>{v||'—'}</td>)}<td><IconAction icon={clients?UserRoundSearch:Pencil} label={(clients?'Abrir ficha de ':'Editar ')+(clients?clientMap.get(r.id)?.name:r.cells[0])} disabled={busy} onClick={()=>start(r.id)}/></td></tr>)}</tbody>
    </table></div>
-   {!rows.length&&<EmptyPanel icon={Icon} title={q||project||status?'Nenhum resultado':'Sem registros em '+title.toLowerCase()}>{q||project||status?'Nenhum resultado para esses filtros.':projects?'Cadastre o primeiro empreendimento. O nome também será usado na triagem comercial.':clients?'Os contatos cadastrados aparecerão aqui.':estate.projects.length?'Nenhuma unidade cadastrada.':'Cadastre o empreendimento antes de adicionar unidades.'}</EmptyPanel>}
+   {!rows.length&&<EmptyPanel icon={Icon} title={q||project||status?'Nenhum resultado':'Sem registros em '+title.toLowerCase()}>{q||project||status?'Nenhum resultado para esses filtros.':projects?'Cadastre o primeiro empreendimento.':clients?'Os contatos cadastrados aparecerão aqui.':estate.projects.length?'Nenhuma unidade cadastrada.':'Cadastre o empreendimento antes de adicionar unidades.'}</EmptyPanel>}
    {rows.length>limit&&<div className="it-tools"><button onClick={()=>more(limit+50)}>Mostrar mais</button></div>}
   </>}
  </section></div>

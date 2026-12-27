@@ -3,9 +3,11 @@
 use App\Jobs\SendUtility;
 use App\Services\CampaignDispatch;
 use App\Services\Channels\ChannelCatalog;
+use App\Services\Channels\ReplyOutbox;
+use App\Services\DeskPages;
 use App\Services\Distribution;
 use App\Services\Flows\Engine;
-use App\Services\Flows\LegacyImport;
+use App\Services\Flows\MenuMigration;
 use App\Services\Media;
 use App\Services\MediaOutbox;
 use App\Services\Nexo;
@@ -16,40 +18,28 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schedule;
-use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
-Artisan::command('itwan:entra {tenant} {object} {user} {--disable}', function () {
-    $tenant = strtolower($this->argument('tenant'));
-    $object = strtolower($this->argument('object'));
-    $user = trim($this->argument('user'));
-    if (! Str::isUuid($tenant) || ! Str::isUuid($object) || ! $user || strlen($user) > 96) {
-        $this->error('Confira os UUIDs do locatário, do objeto e o identificador local.');
+Artisan::command('nexo:desk-warm {unit}', function () {
+    $unit = (string) $this->argument('unit');
+    if (! DB::table('nexo_rede_unidades')->where(['id' => $unit, 'status' => 'ativa'])->exists()) {
+        $this->error('Unidade ausente ou inativa.');
 
         return 1;
     }
-    $binding = ['tenant' => $tenant, 'object_id' => $object, 'user_key' => $user];
-    $enabled = ! $this->option('disable');
-    $identity = DB::table('itwan_identities')->where($binding);
-    if ($identity->exists()) {
-        $identity->update(['enabled' => $enabled]);
-    } elseif (! $enabled || DB::table('itwan_identities')->where('tenant', $tenant)
-        ->where(fn ($q) => $q->where('object_id', $object)->orWhere('user_key', $user))->exists()) {
-        $this->error('Identidade não encontrada ou conta já vinculada a outro identificador.');
-
-        return 1;
-    } else {
-        DB::table('itwan_identities')->insert($binding);
-    }
-    $this->info($enabled ? 'Acesso Microsoft habilitado.' : 'Acesso Microsoft desabilitado.');
+    $start = hrtime(true);
+    $rows = DeskPages::warm(new Nexo($unit));
+    $this->info(sprintf('Mesa preparada em %.1f ms. Registros amostrados: %d.', (hrtime(true) - $start) / 1e6, $rows));
 
     return 0;
-})->purpose('Vincula ou desativa uma identidade Microsoft Entra sem alterar o perfil local');
+})->purpose('Prepara consultas da mesa sem gravar presença nem retornar dados de clientes');
 
 Artisan::command('nexo:campanhas-reconciliar', function () {
     $this->info('Corrigidos: '.CampaignDispatch::reconcile());
 })->purpose('Concilia envios HSM sem transmitir mensagens');
 
+Schedule::call(fn () => touch(storage_path('framework/scheduler.beat')))->name('nexo:heartbeat')->everyMinute();
+Schedule::call(fn () => ReplyOutbox::recover())->name('nexo:reply-outbox')->everyMinute()->withoutOverlapping(10);
 Schedule::call(fn () => MediaOutbox::recover())->name('nexo:media-outbox')->everyMinute()->withoutOverlapping(5);
 Schedule::command('nexo:campanhas-reconciliar')->everyMinute()->withoutOverlapping(10);
 Schedule::call(fn () => CampaignDispatch::pump())->name('nexo:campanhas')->everyMinute()->withoutOverlapping(10);
@@ -170,11 +160,31 @@ Artisan::command('nexo:flows-resume', function () {
     $this->info("Sessões retomadas $count");
 });
 Schedule::command('nexo:flows-resume')->everyMinute()->withoutOverlapping(10);
-Artisan::command('nexo:flow-import {unit}', function () {
-    $n = new Nexo($this->argument('unit'));
-    $n->company();
-    $this->info((new LegacyImport($n))->publish());
-});
+foreach (['flow-migrate-leal', 'flow-bindings'] as $command) {
+    Artisan::command('nexo:'.$command.' {unit} {--dry-run} {--apply=} {--confirm=} {--company=} {--cx=} {--comercial=} {--relacionamento=} {--homologacao}', function () use ($command) {
+        $unit = $this->argument('unit');
+        $apply = $this->option('apply');
+        if ($this->option('dry-run') === ($apply !== null) || ($apply !== null && (! $apply || $this->option('confirm') !== $unit)) || (app()->environment('homologacao', 'staging') && ! $this->option('homologacao'))) {
+            $this->error('Simule com --dry-run. Para aplicar use --apply=PLANO --confirm=UNIDADE. Homologação requer --homologacao.');
+
+            return 1;
+        }
+        try {
+            $n = new Nexo($unit);
+            $map = array_filter(['CX' => $this->option('cx'), 'Comercial' => $this->option('comercial'), 'Relacionamento' => $this->option('relacionamento')], fn ($v) => $v !== null);
+            $result = (new MenuMigration($n))->run($map, $this->option('company'), $apply, $command === 'flow-bindings');
+            $this->line(json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+
+            return 0;
+        } catch (HttpExceptionInterface $e) {
+            $this->error($e->getMessage() ?: 'Unidade inválida.');
+        } catch (Throwable $e) {
+            $this->error('Migração interrompida. Confira o grafo, o calendário, o banco e a pasta privada. '.$e::class);
+        }
+
+        return 1;
+    });
+}
 
 Artisan::command('nexo:flow-purge', function () {
     $until = 'flow_private_'.now()->utc()->subDays(29)->format('Ymd');

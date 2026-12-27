@@ -2,7 +2,6 @@
 
 namespace App\Services\Channels;
 
-use App\Jobs\SendReply;
 use App\Jobs\SendUtility;
 use App\Services\Media;
 use App\Services\Nexo;
@@ -45,7 +44,9 @@ final class Outbound
             } else {
                 $n->add('messages', $row);
                 if (config('nexo.dispatch')) {
-                    SendReply::dispatch($n->unit, $id, $channel->id)->onQueue('replies')->afterCommit();
+                    ReplyOutbox::stage($n, $id);
+                    $line = $channel->id;
+                    DB::afterCommit(fn () => ReplyOutbox::publish($n, $id, $line));
                 } else {
                     $delivery = new Delivery($n, 'reply', $id, $channel->type, $channel->id);
                     if ($delivery->claim() === ClaimResult::Acquired) {
@@ -91,6 +92,10 @@ final class Outbound
             return null;
         }
         try {
+            $expires = $n->table('reply_outbox')->where('message_id', $id)->value('expires');
+            if ($expires !== null && $expires <= now()->timestamp) {
+                throw new DispatchBlocked('Tempo de envio da resposta expirado.');
+            }
             $n->company();
             $p = $n->table('atendimento_protocolos')->where(['id' => $msg->protocolo_id, 'contact_id' => $msg->contact_id])->first();
             if (! $p || ! $msg->channel_id || ($expected !== null && $expected !== $msg->channel_id)

@@ -5,7 +5,8 @@ const PainelOperacional=lazy(()=>import('./components/PainelOperacional').then(m
 import {Navigation,Toolbar,areas,destinations} from './components/Navigation'
 
 
-import {LealSettings,lealPages} from './components/LealSettings'
+import {QuickReplies} from './components/QuickReplies'
+const deskPages=new Map(Object.entries({'Sistema/Mensagens pré-definidas':'replies','Sistema/Classificação de contatos':'contactClasses','Sistema/Categoria':'categories','Sistema/Ver/editar classificações':'classes'}))
 import type {DeskPage} from './components/AgentDesk'
 import './styles.css'
 import './kit.css'
@@ -17,6 +18,8 @@ import './nexo.css'
 import './omnichannel.css'
 import './desktop.css'
 import './interface.css'
+import './operational-ui.css'
+import './management.css'
 import {ClassificationCenter,classificationKeys} from './components/ClassificationCenter'
 
 
@@ -28,23 +31,23 @@ export default function Workspace({user,logout,warn}:{user:AuthUser&{dono:boolea
  const [page,view]=useState<DeskPage>('tickets')
  const [setting,configure]=useState('')
  const navigate=(id:string)=>{
-  const name=id==='hours'?'Sistema/Horário de Atendimento':id
-  if(lealPages.has(name)){configure(name);return}
+  const name=id==='replies'?'Sistema/Mensagens pré-definidas':id
+  if(deskPages.has(name)){configure(name);return}
   if(id==='operations'||id==='flows'){configure(id);return}
   if(destinations.includes(id)){configure('');view(id as DeskPage)}
  }
- const classification=classificationKeys.find(k=>k===lealPages.get(setting))
+ const classification=classificationKeys.find(k=>k===deskPages.get(setting))
  const network=useRede()
  if(!user.dono)return <PainelOperacional nome={user.name} sair={logout}/>
  const company=network.empresaAtual?.nome
- const current=classification?'Sistema/Ver/editar classificações':setting.startsWith('Flow/')?'Sistema/Horário de Atendimento':setting||(page==='history'?'tickets':page)
+ const current=classification?'Sistema/Ver/editar classificações':setting||(page==='history'?'tickets':page)
  const area=areas.find(a=>a.links.some(([k])=>k===current))||areas[0]
  return <div className="app-shell native-desk">
  <Navigation current={current} navigate={navigate} logout={logout}/>
  <div className="main-area" data-area={area.id}>
  <Toolbar area={area} name={user.name} warn={warn}/>
  <Suspense fallback={<main role="status">Carregando área…</main>}>
- {classification?<ClassificationCenter key={network.unidadeAtual?.id} initial={classification}/>:setting==='flows'?<Flows key={network.unidadeAtual?.id}/>:setting==='operations'?<Operations/>:setting?<LealSettings key={setting} name={setting} navigate={navigate} close={()=>configure('')}/>:<AgentDesk page={page} key={page} company={company} open={navigate}/>}
+ {classification?<ClassificationCenter key={network.unidadeAtual?.id} initial={classification}/>:setting==='flows'?<Flows key={network.unidadeAtual?.id}/>:setting==='operations'?<Operations/>:setting?<QuickReplies/>:<AgentDesk page={page} key={page} company={company} open={navigate}/>}
  </Suspense>
  </div></div>
 }

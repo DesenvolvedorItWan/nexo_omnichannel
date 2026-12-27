@@ -148,6 +148,17 @@ final class Delivery
 
             return $external;
         }
+        if ($this->kind === 'reply' && $this->type !== 'webchat') {
+            // Persist acceptance before any receipt lock. Only local state can be retried.
+            $this->finish(MessageStatus::Sent, $external);
+            try {
+                $this->syncReply($external);
+            } catch (Throwable $e) {
+                Log::warning('nexo.reply.receipt_pending', ['type' => $e::class, 'trace' => hash('sha256', $this->n->unit.':'.$this->id)]);
+            }
+
+            return $external;
+        }
         if ($this->type === 'whatsapp') {
             Cache::lock('meta:receipt:'.self::receiptKey($this->n, $this->line, $external), 15)->block(4, function () use ($external) {
                 $level = $this->n->table('meta_entrega')->where(['linha' => $this->line, 'mensagem' => $external])->value('nivel');
@@ -163,6 +174,34 @@ final class Delivery
         }
 
         return $external;
+    }
+
+    public function syncReply(string $external): void
+    {
+        $n = $this->n;
+        if ($this->type === 'whatsapp') {
+            $lock = Cache::lock('meta:receipt:'.self::receiptKey($n, $this->line, $external), 15);
+            if (! $lock->get()) {
+                throw new \RuntimeException('Recibo ocupado.');
+            }
+            try {
+                $level = $n->table('meta_entrega')->where(['linha' => $this->line, 'mensagem' => $external])->value('nivel');
+                if ($level > 1) {
+                    $status = MessageStatus::receipt((int) $level);
+                    $this->finish($status, $external, $status === MessageStatus::Failed ? 'Falha de entrega informada pela Meta.' : null);
+                }
+            } finally {
+                $lock->release();
+            }
+        } elseif ($this->type === 'instagram') {
+            $origin = (array) $n->table('messages')->where('id', $this->id)->firstOrFail(['channel_binding']);
+            InstagramAdapter::withReadLock($n, $origin, $external, function ($fingerprint, $seen) use ($external) {
+                if ($seen) {
+                    $this->finish(MessageStatus::Read, $external);
+                }
+            });
+        }
+        ReplyOutbox::complete($n, $this->id);
     }
 
     public function failure(Throwable $e): void
@@ -193,6 +232,9 @@ final class Delivery
                 CampaignDispatch::settle($n, $item, $n->table('send_attempts')->where($this->key())->firstOrFail());
             }
             if ($this->kind === 'reply') {
+                if ($external === null) {
+                    ReplyOutbox::complete($n, $this->id);
+                }
                 $query = $n->table('messages')->where('id', $this->id);
                 $meta = json_decode((clone $query)->value('meta_json') ?? '{}', true, flags: JSON_THROW_ON_ERROR);
                 $meta['state'] = $status->value;

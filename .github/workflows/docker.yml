@@ -9,6 +9,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Validar configuração de hospedagem com dados sintéticos
+        run: bash scripts/test-preflight.sh
       - name: Construir imagem de produção
         run: docker build -t nexo-local .
       - name: Verificar Apache, Laravel e interface

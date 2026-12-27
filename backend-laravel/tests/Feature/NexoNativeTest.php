@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Tests\TestCase;
 
@@ -69,9 +69,8 @@ class NexoNativeTest extends TestCase
         $this->fixture();
         $this->withSession(['nexo_user' => 'user']);
         $this->postJson('/api/admin/company/services', ['unit' => 'uni'])->assertOk();
-        $this->postJson('/api/admin/leal', ['start' => '08:00', 'end' => '18:00', 'enabled' => true, 'days' => [1, 2, 3, 4, 5]])->assertOk();
-        $this->postJson('/api/admin/leal', ['start' => '18:00', 'end' => '08:00'])->assertUnprocessable();
-        $this->postJson('/api/admin/leal', ['replies' => ['Olá']])->assertJsonPath('enabled', true);
+        $this->postJson('/api/admin/desk-options', ['replies' => ['Olá']])->assertJsonPath('replies.0', 'Olá');
+        $this->postJson('/api/admin/desk-options', ['replies' => ['Olá', 'Olá']])->assertUnprocessable();
         $this->getJson('/api/admin/company/estate')->assertOk();
         $this->getJson('/api/admin/company/insights?from=2026-12-01&to=2026-12-15')->assertJsonCount(3, 'rows');
         $this->getJson('/api/admin/company/campaigns?overview=1')->assertOk();
@@ -91,12 +90,9 @@ class NexoNativeTest extends TestCase
         $this->postJson('/api/conversas/bilhete')->assertUnauthorized();
         $this->withSession(['nexo_user' => 'user']);
         $this->postJson('/api/admin/company/services', ['unit' => 'uni'])->assertOk();
-        $this->getJson('/api/admin/leal/flow')->assertOk()->assertJsonPath('ready', false);
-        $this->postJson('/api/admin/leal/dialogflow', ['enabled' => true, 'project' => 'nexo-test'])->assertUnprocessable();
+        $this->getJson('/api/admin/dialogflow')->assertOk()->assertJsonPath('ready', false);
+        $this->postJson('/api/admin/dialogflow', ['enabled' => true, 'project' => 'nexo-test'])->assertUnprocessable();
         $this->getJson('/api/admin/operations')->assertOk()->assertJsonCount(4, 'queues')->assertJsonFragment(['name' => 'Mídias']);
-        $this->postJson('/api/admin/leal', ['enabled' => true, 'days' => [1, 2, 3, 4, 5]])->assertOk();
-        $args = ['channel' => 'WhatsApp', 'day' => 1, 'time' => '18:00', 'text' => 'boleto'];
-        $this->postJson('/api/admin/leal/test', $args)->assertOk()->assertJsonPath('service', 'Relacionamento')->assertJsonPath('open', false);
         $this->assertDatabaseCount('nexo_messages', 0);
         $id = $this->postJson('/api/customers', ['name' => 'Contato', 'phone' => '91999999999', 'classificacao' => 'Lead'])->assertOk()->json('id');
         $this->patchJson('/api/admin/contact-labels/'.$id, ['classification' => 'Cliente'])->assertOk();
@@ -142,34 +138,25 @@ class NexoNativeTest extends TestCase
         $this->postJson($url, ['action' => 'delete', 'id' => $id])->assertOk()->assertJsonCount(0, 'views');
     }
 
-    public function test_entra_fails_closed_without_configuration_or_state(): void
+    public function test_only_local_authentication_routes_are_exposed(): void
     {
-        Http::preventStrayRequests();
-        config(['services.entra.secret' => null]);
-        $this->get('/api/auth/microsoft')->assertRedirect('/?acesso=indisponivel');
-        config(['nexo.entra_enabled' => true, 'services.entra.tenant' => (string) Str::uuid(),
-            'services.entra.client' => (string) Str::uuid(),
-            'services.entra.secret' => 'fixture', 'app.url' => 'https://example.org']);
-        $this->get('/api/auth/microsoft')->assertRedirect()->assertSessionHas('nexo_oidc');
-        $this->get('/api/auth/microsoft/callback?code=fake&state=invalid')->assertRedirect('/?acesso=negado')
-            ->assertSessionMissing('nexo_user')->assertSessionMissing('nexo_oidc');
+        $paths = collect(app('router')->getRoutes()->getRoutes())
+            ->map(fn ($route) => $route->uri())
+            ->filter(fn ($uri) => str_starts_with($uri, 'api/auth/'))->sort()->values()->all();
+        $this->assertSame(['api/auth/login', 'api/auth/logout', 'api/auth/status'], $paths);
+        $this->getJson('/api/auth/status')->assertExactJsonStructure(['authenticated', 'initialized', 'user', 'security']);
+        $this->assertFalse(Schema::hasTable('itwan_identities'));
     }
 
-    public function test_entra_timeout_consumes_state_and_never_replays_code(): void
+    public function test_local_authentication_requires_a_valid_password_and_active_user(): void
     {
-        config(['nexo.entra_enabled' => true, 'services.entra.tenant' => (string) Str::uuid(), 'services.entra.client' => (string) Str::uuid(), 'services.entra.secret' => 'fixture', 'app.url' => 'https://example.org']);
-        $requests = 0;
-        Http::preventStrayRequests();
-        Http::fake(function () use (&$requests) {
-            $requests++;
-            throw new ConnectionException('fake');
-        });
-        $this->get('/api/auth/microsoft')->assertSessionHas('nexo_oidc');
-        $state = session('nexo_oidc');
-        foreach ([1, 2] as $i) {
-            $this->withSession(['nexo_oidc' => $state])->get('/api/auth/microsoft/callback?'.http_build_query(['state' => $state, 'code' => 'fixture']))->assertRedirect('/?acesso=negado')->assertSessionMissing('nexo_user');
-        }
-        $this->assertSame(1, $requests);
+        $this->fixture();
+        $credentials = ['email' => 'admin@example.org', 'password' => 'test'];
+        $this->postJson('/api/auth/login', ['email' => $credentials['email']])->assertUnprocessable();
+        $this->postJson('/api/auth/login', ['password' => 'wrong'] + $credentials)->assertUnauthorized();
+        DB::table('nexo_auth_users')->where('id', 'user')->update(['ativo' => 0]);
+        $this->postJson('/api/auth/login', $credentials)->assertUnauthorized();
+        $this->getJson('/api/auth/status')->assertJsonPath('authenticated', false);
     }
 
     public function test_scoped_connector_retry_and_contract(): void
@@ -219,9 +206,9 @@ class NexoNativeTest extends TestCase
             file_put_contents($file, json_encode(['type' => 'service_account', 'project_id' => 'synthetic', 'client_email' => 'bot@example.invalid', 'private_key' => 'not-a-key']));
             config(['nexo.dialogflow_enabled' => true, 'nexo.dialogflow' => ['uni' => ['s' => $file]]]);
             $args = ['unit' => 'uni', 'enabled' => true, 'service' => 's', 'project' => 'synthetic'];
-            $this->postJson('/api/admin/leal/dialogflow', $args)->assertOk()->assertJsonPath('ready', true)->assertDontSee('not-a-key');
-            $this->postJson('/api/admin/leal/dialogflow', ['service' => 'unknown'] + $args)->assertStatus(422);
-            $this->postJson('/api/admin/leal/dialogflow', ['project' => 'wrong'] + $args)->assertStatus(422);
+            $this->postJson('/api/admin/dialogflow', $args)->assertOk()->assertJsonPath('ready', true)->assertDontSee('not-a-key');
+            $this->postJson('/api/admin/dialogflow', ['service' => 'unknown'] + $args)->assertStatus(422);
+            $this->postJson('/api/admin/dialogflow', ['project' => 'wrong'] + $args)->assertStatus(422);
             $cache = 'df:'.hash('sha256', 'uni|s|bot@example.invalidnot-a-key');
             Cache::put($cache, Crypt::encryptString('fake-token'), 60);
             $i = 0;

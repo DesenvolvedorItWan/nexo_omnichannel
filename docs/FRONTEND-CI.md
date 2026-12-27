@@ -27,4 +27,26 @@ O Playwright simula a rede para cenários determinísticos. Os contratos PHPUnit
 
 ## Evidência local
 
-Em 23/12/2026 passaram npm ci (diretório temporário com os dois manifests), npm audit, typecheck, build, smoke 10/10, PHPUnit 131 testes e 1.693 asserções sem skips, Pint, composer validate --strict, composer audit --no-cache e git diff --check. API testada com PHP 8.4.28 e SQL Server local. A primeira auditoria Composer teve timeout e foi repetida sem cache com IPv4 e a cadeia de confiança local. O workflow Linux ainda precisa executar no GitHub Actions.
+Em 23/12/2026 passaram npm ci (diretório temporário com os dois manifests), npm audit, typecheck, build, smoke 10/10, PHPUnit 131 testes e 1.692 asserções sem skips, Pint, composer validate --strict, composer audit --no-cache e git diff --check. API testada com PHP 8.4.28 e SQL Server local. A primeira auditoria Composer teve timeout e foi repetida sem cache com IPv4 e a cadeia de confiança local. Os totais deste parágrafo pertencem à execução local.
+
+<a id="correcoes-ci"></a>
+
+## Correções e evidências do CI Linux — 23/12/2026
+
+A partir de `2f67e29`, a branch `fix/gates-pint-phpunit` recebeu as correções abaixo. O GitHub aprovou os seis jobs de [`99f2f69`](https://github.com/DesenvolvedorItWan/nexo_omnichannel/commit/99f2f69) no push e no [PR #1](https://github.com/DesenvolvedorItWan/nexo_omnichannel/pull/1).
+
+| Falha observada | Correção | Como verificar |
+|---|---|---|
+| Pint apontou espaçamento em `tests/ops/p25-horizon.php` | `ecbe6bb` corrigiu a formatação | `./vendor/bin/pint --test` no backend |
+| A listagem de rotas da imagem tentava abrir o SQL Server sem banco disponível | `ecbe6bb` passou a aplicar `SET DATEFORMAT ymd` ao abrir cada conexão PDO no conector SQL Server | `php artisan route:list --path=api` listou 93 rotas localmente com o banco indisponível. O teste da imagem passou no Linux. |
+| Playwright encontrava dois textos de rejeição ao atualizar o catálogo HSM | `9820591` e `e176697` identificam o alerta pela função acessível e pela orientação específica de edição ou revisão | `npm run smoke` verifica a rejeição e o bloqueio do agendamento |
+| A espera pelo SQL Server terminava antes do PHPUnit sem revelar a causa | `99f2f69` garante o driver Microsoft ODBC 18 no Ubuntu e registra o último erro de conexão com senha mascarada | O PHPUnit executou com SQL Server isolado e `--fail-on-skipped`. O log anterior não permite confirmar a causa exata. |
+
+| Verificação | Push | PR |
+|---|---|---|
+| Frontend e Laravel | [Aprovados](https://github.com/DesenvolvedorItWan/nexo_omnichannel/actions/runs/51421440673) | [Aprovados](https://github.com/DesenvolvedorItWan/nexo_omnichannel/actions/runs/51421458886) |
+| Imagem Docker | [Aprovada](https://github.com/DesenvolvedorItWan/nexo_omnichannel/actions/runs/51421440756) | [Aprovada](https://github.com/DesenvolvedorItWan/nexo_omnichannel/actions/runs/51421458695) |
+
+No push, o [frontend](https://github.com/DesenvolvedorItWan/nexo_omnichannel/actions/runs/51421440673/job/158890801418) registrou 10 testes Playwright aprovados. O [backend](https://github.com/DesenvolvedorItWan/nexo_omnichannel/actions/runs/51421440673/job/158891970499) registrou 131 testes, 1.692 asserções e nenhum skip.
+
+Os disparos estavam bloqueados. O CI não comprova entrega a clientes, homologação de provedores externos ou prontidão para produção.

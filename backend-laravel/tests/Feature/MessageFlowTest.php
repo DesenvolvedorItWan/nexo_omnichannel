@@ -8,6 +8,8 @@ use App\Jobs\InstagramProfile;
 use App\Jobs\ReceiveMedia;
 use App\Jobs\SendReply;
 use App\Services\Channels\ChannelCatalog;
+use App\Services\Channels\Delivery;
+use App\Services\Channels\ReplyOutbox;
 use App\Services\Channels\SafePost;
 use App\Services\Inbox;
 use App\Services\Media;
@@ -15,7 +17,9 @@ use App\Services\MediaOutbox;
 use App\Services\Nexo;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\TransferStats;
+use Illuminate\Foundation\Testing\DatabaseTransactionsManager;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -55,16 +59,87 @@ final class MessageFlowTest extends TestCase
         return $this->postJson(self::BASE.'/business', ['action' => 'line', 'unit' => 'alpha', 'phone' => $phone, 'waba' => '111', 'name' => 'Linha '.$phone, 'token' => 'fake-'.$phone, 'secret' => 'test-secret', 'auto' => false])->assertOk()->json('id');
     }
 
-    private function reply(string $line): string
+    private function reply(string $line, bool $offline = false): string
     {
+        // Ignore the outer SQL rollback transaction when exercising afterCommit.
+        $manager = new DatabaseTransactionsManager(['sqlsrv']);
+        $manager->begin('sqlsrv', 1);
+        DB::connection()->setTransactionManager($manager);
         $n = new Nexo('alpha');
         $p = $n->table('atendimento_protocolos')->where('channel_id', $line)->firstOrFail();
         config(['nexo.dispatch' => true]);
         Queue::fake();
+        if ($offline) {
+            Queue::swap(new class($this->app) extends QueueFake
+            {
+                public function pushOn($queue, $job, $data = '')
+                {
+                    throw new \RuntimeException('synthetic fixture');
+                }
+            });
+        }
         $id = (new Inbox($n))->outgoing($p->contact_id, $p->id, 'Resposta', 'human', 'Agente');
+        if ($offline) {
+            Queue::assertNotPushed(SendReply::class);
+
+            return $id;
+        }
         Queue::assertPushed(SendReply::class, fn ($job) => $job->channelId === $line && $job->message === $id);
 
         return $id;
+    }
+
+    public function test_reply_outbox_recovers_lost_queue_and_receipt_without_retransmission(): void
+    {
+        $line = $this->line();
+        $this->signed('/api/whatsapp/webhook?u=alpha', $this->payload('whatsapp'))->assertOk();
+        $id = $this->reply($line, true);
+        $n = new Nexo('alpha');
+        $due = function () use ($n) {
+            $n->table('reply_outbox')->update(['available' => 0]);
+            ReplyOutbox::recover();
+        };
+        Queue::fake();
+        $due();
+        ReplyOutbox::recover();
+        Queue::assertPushed(SendReply::class, 1);
+        $lock = Cache::lock('meta:receipt:'.Delivery::receiptKey($n, $line, 'accepted'), 60);
+        $this->assertTrue($lock->get());
+        Http::fake(['*' => Http::response(['messages' => [['id' => 'accepted']]])]);
+        $job = new SendReply('alpha', $id, $line);
+        $job->handle();
+        $this->assertDatabaseHas('nexo_messages', ['id' => $id, 'delivery_status' => 'sent', 'external_message_id' => 'accepted']);
+        $this->assertDatabaseCount('nexo_reply_outbox', 1);
+        $lock->release();
+        $n->put('meta_entrega', ['linha' => $line, 'mensagem' => 'accepted'], ['nivel' => 4, 'estado' => 'Lida']);
+        $due();
+        $job->handle();
+        Http::assertSentCount(1);
+        $this->assertDatabaseHas('nexo_messages', ['id' => $id, 'delivery_status' => 'read']);
+        $this->assertDatabaseCount('nexo_reply_outbox', 0);
+    }
+
+    public function test_reply_outbox_never_replays_an_uncertain_claim_or_expired_reply(): void
+    {
+        $line = $this->line();
+        $this->signed('/api/whatsapp/webhook?u=alpha', $this->payload('whatsapp'))->assertOk();
+        $n = new Nexo('alpha');
+        $id = $this->reply($line);
+        $late = $this->reply($line);
+        (new Delivery($n, 'reply', $id, 'whatsapp', $line))->claim();
+        $n->table('send_attempts')->update(['updated_at' => DB::raw('DATEADD(minute,-5,GETUTCDATE())')]);
+        $n->table('reply_outbox')->update(['available' => 0, 'expires' => 0]);
+        Queue::fake();
+        Http::fake();
+        ReplyOutbox::recover();
+        foreach ([$id, $late] as $item) {
+            (new SendReply('alpha', $item, $line))->handle();
+        }
+        Http::assertNothingSent();
+        Queue::assertNotPushed(SendReply::class);
+        $this->assertDatabaseHas('nexo_messages', ['id' => $id, 'delivery_status' => 'failed']);
+        $this->assertDatabaseHas('nexo_messages', ['id' => $late, 'delivery_status' => 'blocked']);
+        $this->assertDatabaseCount('nexo_reply_outbox', 0);
     }
 
     public function test_whatsapp_origin_idempotency_and_ordered_receipts(): void
@@ -421,7 +496,7 @@ final class MessageFlowTest extends TestCase
     {
         $n = new Nexo('alpha');
         $n->add('wa_setores', ['id' => 'com', 'nome' => 'Comercial']);
-        $n->save('leal_atendimento', ['replies' => ['Geral', '[Comercial|Webchat] Conhecer o decorado', '[CX|*] Outra equipe']]);
+        $n->save('nx_desk_options', ['replies' => ['Geral', '[Comercial|Webchat] Conhecer o decorado', '[CX|*] Outra equipe']]);
         $id = $this->postJson(self::BASE.'/connectors', ['type' => 'webchat', 'service' => 'com', 'name' => 'Site', 'ref' => 'https://example.org'])->assertOk()->json('id');
         $url = '/nexo/chat/'.$id.'?u=alpha';
         $headers = ['Origin' => 'https://example.org'];
@@ -646,7 +721,8 @@ final class MessageFlowTest extends TestCase
     {
         $n = new Nexo('alpha');
         $n->add('wa_setores', ['id' => 's', 'nome' => 'Comercial']);
-        $n->save('leal_atendimento', ['days' => range(0, 6), 'start' => '00:00', 'end' => '24:00']);
+        $n->save('itwan_work_hours', [['id' => 'full', 'slots' => [['days' => range(0, 6), 'start' => '00:00', 'end' => '24:00']]]]);
+        $n->save('nx_default_shift', 'full');
         $this->postJson('/api/conversas/presenca', ['disponivel' => true])->assertOk();
         $this->line();
         $this->postJson('/api/customers', ['name' => 'Primeiro', 'phone' => '91988881111'])->assertOk()->assertJsonPath('code', '1');

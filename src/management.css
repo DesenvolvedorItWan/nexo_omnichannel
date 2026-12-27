@@ -1,0 +1,164 @@
+
+/* Marketing e configurações • indicadores e ações compartilhados */
+[data-hue=green]{--mk-ink:#00664e;--mk-bg:#def6ed}
+[data-hue=blue]{--mk-ink:#1953a4;--mk-bg:#e6efff}
+[data-hue=purple]{--mk-ink:#6541b9;--mk-bg:#f0ebff}
+[data-hue=amber]{--mk-ink:#974709;--mk-bg:#fff0dc}
+[data-hue=gray]{--mk-ink:#516671;--mk-bg:#edf2f5}
+[data-hue=red]{--mk-ink:#ad2e40;--mk-bg:#ffebef}
+.mk-tag,.mk-icon{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--mk-bg);color:var(--mk-ink);border-radius:8px;font-size:12px;line-height:1.4;font-weight:650;padding:5px 9px;overflow-wrap:anywhere}
+.mk-icon{width:38px;height:38px;border-radius:11px;flex-shrink:0;padding:0}
+.mk-grid,.mk-jobs,.mk-systems,.mk-stats{display:grid;gap:14px;background:var(--ux-canvas);padding:18px;align-items:stretch}
+.mk-grid{grid-template-columns:repeat(auto-fill,minmax(min(345px,100%),1fr))}
+.mk-card,.mk-job,.mk-systems>div,.mk-queues{border:1px solid var(--ux-line);border-radius:14px;background:white;padding:17px;box-shadow:var(--ux-shadow);min-width:0;overflow-wrap:anywhere}
+.mk-card{display:flex;flex-direction:column;gap:14px}
+.mk-title,.mk-card footer,.mk-route,.mk-blank,.mk-actions,.mk-line,.mk-job-header,.mk-review-head,.mk-systems>div,.mk-agenda article,.mk-agenda article small{display:flex;align-items:center;gap:10px;min-width:0}
+.mk-card footer,.mk-line,.mk-actions,.mk-job-header,.mk-review-head,.mk-agenda article{flex-wrap:wrap}
+.mk-card h3,.it-desk .mk-grid .mk-title h3,.mk-agenda .mk-title h2{margin:0;padding:0;color:#143c36;font-size:15px;font-weight:700;line-height:1.45;min-width:0;overflow-wrap:anywhere}
+.mk-card .mk-title>:last-child,.mk-line .mk-actions,.mk-job-header .mk-actions,.mk-agenda .mk-title span{margin-left:auto}
+.it-desk .mk-card p,.it-desk .mk-blank p{padding:0;margin:0;color:#536a71;white-space:pre-wrap;line-height:1.55}
+.mk-card footer{border-top:1px solid #e4ebef;padding-top:13px;margin-top:auto;gap:8px}
+.it-desk .mk-card footer button:first-of-type,.it-desk .mk-job .mk-view{color:#00674d;background:#e8f8f1;border-color:#cdece0}
+.it-desk .mk-card footer button:first-of-type:hover,.it-desk .mk-job .mk-view:hover{background:#c9f0e0}
+.campaigns .mk-card footer button{width:100%;justify-content:space-between}
+.mk-route{padding:11px 12px;border-radius:9px;background:#f3f7fa;color:#476375;overflow-wrap:anywhere}
+.mk-route strong{color:#1b423c}
+.mk-blank{justify-content:center;gap:28px;flex-wrap:wrap;background:linear-gradient(120deg,#f0f8f6,#f5faff);padding:40px 22px}
+.mk-blank img{width:175px;max-height:140px}
+.mk-blank h3{margin:0 0 6px;font-size:18px}
+.mk-blank>div{max-width:330px}
+.it-desk .it-tools label.mk-search{display:flex;flex-flow:row nowrap;align-items:center;gap:9px;min-width:175px;max-width:410px;flex:1;height:38px;border:1px solid #c9d9dd;border-radius:8px;padding:0 11px;color:#567078;background:#fff}
+.it-desk .it-tools label.mk-search input{border:0;background:none;padding:0;min-width:0;box-shadow:none;outline:0;width:100%;height:34px}
+.it-desk .it-tools label.mk-search:focus-within{outline:2px solid #178672;outline-offset:2px}
+.it-desk .mk-toolbar .mk-tag{margin-left:auto;color:var(--mk-ink)}
+.mk-stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.it-desk .mk-stats button{display:flex;gap:8px;min-width:0;align-items:center;padding:14px 12px;background:var(--mk-bg);color:var(--mk-ink);border:1px solid transparent;border-radius:11px;font-size:13px;font-weight:650}
+.it-desk .mk-stats button:is(:hover,[aria-pressed=true]){background:var(--mk-bg);color:var(--mk-ink);border-color:currentColor;box-shadow:inset 0 -2px currentColor}
+.mk-stats strong{font-size:17px;margin-left:auto}
+.it-desk.campaigns .mk-tools.it-tools{display:grid;grid-template-columns:1.45fr repeat(3,minmax(0,1fr));gap:10px;padding:14px 18px;border-bottom:1px solid var(--ux-line)}
+.it-desk.campaigns .mk-tools select{width:100%;min-width:0;max-width:none}
+.mk-line{padding:10px 18px}
+.mk-jobs{grid-template-columns:minmax(0,1fr);gap:12px}
+.mk-job{padding:14px 17px}
+.mk-job-header strong{flex:1;min-width:130px;font-size:15px}
+.mk-actions{gap:8px}
+.it-desk .mk-actions button[aria-label^="Cancelar disparo"],.it-desk .mk-card button[aria-label^="Excluir"]{color:#bc3541;border-color:#fad4d7;background:#fff5f5}
+.mk-summary{display:grid;grid-template-columns:1.3fr 1.1fr 1fr .9fr;gap:15px;margin:13px 0;padding:12px 14px;background:#f6f9fa;border-radius:10px}
+.mk-summary>div{font-size:13px;min-width:0;overflow-wrap:anywhere;font-weight:650}
+.it-desk .mk-summary small{font-weight:500;font-size:12px;display:flex;align-items:center;gap:6px;margin-bottom:4px;color:#516771}
+.mk-summary progress{display:block;height:6px;width:100%;margin-top:5px;accent-color:#008162}
+.it-desk.campaigns .mk-jobs .mk-job details{background:none;border:0;padding:0;margin:0}
+.mk-job summary,.mk-settings summary{display:flex;gap:7px;align-items:center;color:#08735d;font-size:12.5px;cursor:pointer;list-style:none}
+.mk-job details[open] summary svg{transform:rotate(180deg)}
+.mk-job dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(188px,1fr));gap:12px}
+.mk-job dt,.mk-sheet dt{font-size:12px;color:#587078}
+.mk-job dd,.mk-sheet dd{margin:3px 0 0;font-size:13px;font-weight:600}
+.it-desk.campaigns details.cm-legend{padding:15px 18px;margin:0}
+.it-desk.campaigns .cm-confirm{background:#fff5df;border-color:#f0d8ae;padding:16px 19px}
+.it-desk.campaigns .cm-confirm strong{overflow-wrap:anywhere}
+.it-desk.campaigns form.cm-editor,.it-desk.campaigns form.cm-catalog,.it-desk form.mk-settings{gap:16px 20px;max-width:1160px;padding:20px 24px;margin:0 auto}
+.mk-jump{display:flex;gap:8px;flex-wrap:wrap}
+.it-desk .mk-jump button{background:#f2f7f7;color:#135b51;border-color:#d9e8e6;flex:1;white-space:nowrap}
+.it-desk .mk-jump button:hover{background:#e0f7ee;color:#075f49}
+.it-desk.campaigns form.cm-editor>h3.mk-section{display:flex;align-items:center;gap:10px;background:#e3f5ee;color:#00664e;border:0;padding:12px 14px;border-radius:10px;scroll-margin-top:18px;margin-top:4px}
+.it-desk.campaigns form.cm-editor>h3#mk-rules{background:#f0edff;color:#6044a9}
+.it-desk.campaigns form.cm-editor>h3#mk-template{background:#e6efff;color:#22539e}
+.it-desk.campaigns form.cm-editor>h3#mk-audience{background:#fff1df;color:#974709}
+.mk-help{vertical-align:middle;color:#527476;cursor:help}
+.it-desk.campaigns .cm-editor .cm-switch.mk-switch{background:#f5f8fa;border:1px solid #e4ecee;padding:12px;border-radius:9px;justify-content:start;align-self:stretch}
+.it-desk .mk-save span{display:flex;align-items:center;gap:8px;margin-right:auto}
+.it-desk.campaigns .cm-review{background:var(--ux-canvas);gap:16px;padding:18px}
+.mk-review-body{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.it-desk .mk-review-body .cm-sample{grid-column:auto;justify-items:center}
+.it-desk .mk-review-body .cm-sample label{width:100%}
+.mk-summary.mk-facts,.mk-sheet,.cm-review .cm-results>div{background:white;border:1px solid var(--ux-line);border-radius:12px;margin:0;padding:15px}
+.mk-sheet h3,.mk-queues h3,.it-desk form.mk-settings h3,.op .mk-utility h2{display:flex;align-items:center;gap:10px;margin:0;font-size:15px;flex-wrap:wrap;color:#0c4e43}
+.mk-sheet dl{margin:10px 0 0}
+.mk-sheet dl div{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:10px 0;border-top:1px solid var(--ux-line)}
+.mk-sheet dd{text-align:right;max-width:60%}
+
+/* Agendamento individual, modelos e administração */
+.it-desk .mk-hsm-line,.it-desk .mk-settings details,.mk-guide{padding:12px 14px;margin:0 18px;background:#f2f7fa;border:1px solid var(--ux-line);border-radius:10px;overflow-wrap:anywhere}
+.it-desk .mk-hsm-line summary{display:flex;align-items:center;flex-wrap:wrap;gap:10px;color:#195255;cursor:pointer;font-weight:600}
+.mk-hsm-line summary:after,.mk-settings summary:after{content:"";margin-left:auto;width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}
+.mk-hsm-line[open] summary:after,.mk-settings details[open] summary:after{transform:rotate(225deg)}
+.mk-hsm-line[open] summary,.mk-settings details[open] summary,.mk-guide[open] summary{margin-bottom:10px}
+.it-desk.mt .mk-card small{color:var(--ux-muted)}
+.it-desk.mt .mk-card .mk-excerpt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;text-overflow:ellipsis}
+.it-desk.mt .mk-grid>p.empty{display:block;grid-column:1/-1;text-align:center;padding:30px 15px}
+.it-desk.mt .mt-details{border-radius:12px;border:1px solid #cce6e1;scroll-margin-top:8px}
+.it-desk form.mk-settings{align-items:end;max-width:1060px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.it-desk form.mk-settings>label:not(:has(input[type=checkbox])){display:grid;gap:7px}
+.it-desk form.mk-settings input:not([type=checkbox]),.it-desk form.mk-settings select{width:100%;min-width:0}
+.it-desk form.mk-settings label:has(input[type=checkbox]){display:flex;flex-direction:row;align-items:center;gap:10px;min-height:38px}
+.it-desk form.mk-settings :is(h3,small,details,.it-actions){grid-column:1/-1;margin:0}
+.it-desk form.mk-settings .it-actions{justify-content:flex-end;gap:10px}
+.it-desk form.mk-settings h3{border-radius:10px;background:#eaf1ff;color:#224c91;padding:12px 14px}
+.it-desk form.mk-settings h3 span{margin-left:auto}
+.it-desk form.mk-settings details code{overflow-wrap:anywhere;white-space:normal}
+.it-desk .nx-inheritance{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.nx-inheritance span{display:inline-flex;align-items:center;gap:6px;font-weight:650}
+.nx-inheritance span b{display:grid;place-items:center;background:#eae5ff;color:#5840ac;border-radius:50%;height:21px;width:21px}
+.it-desk .mk-guide{margin:0;padding:8px 0;background:none;border:0;font-size:12px}
+.mk-guide summary{color:#534396;cursor:pointer}
+.mk-systems{grid-template-columns:repeat(4,minmax(0,1fr))}
+.mk-systems>div{padding:14px}
+.mk-systems small{display:block;margin-top:4px}
+.mk-queues{margin:18px}
+.mk-queues h3{padding:0 0 12px}
+.mk-queues table{border-collapse:collapse;width:100%;font-size:13px}
+.mk-queues table :is(th,td){text-align:left;border-top:1px solid var(--ux-line);padding:10px}
+.mk-queues table tr>:last-child{text-align:right}
+.mk-queues table thead th{font-size:12px;font-weight:600;background:#f3f8fa;color:#42605e}
+.mk-operations a{display:flex;align-items:center;gap:7px;color:#0e6753}
+.oc-root .op .mk-agenda,.oc-root .op .mk-utility{min-width:0;padding:20px;display:flex;flex-direction:column;align-items:stretch;gap:14px;background:var(--ux-canvas)}
+.mk-agenda .mk-title{padding:10px 0}
+.oc-root .op .mk-agenda article{width:100%;max-width:none;margin:0;gap:20px;background:white;padding:16px 20px;border:1px solid var(--ux-line);border-radius:12px;box-shadow:var(--ux-shadow)}
+.mk-agenda article>div{margin-right:auto;overflow-wrap:anywhere;max-width:100%}
+.oc-root .op .mk-agenda article small{display:flex;gap:7px;margin:6px 0 0;color:#546d73}
+.oc-root .op .mk-agenda article button{color:#ad2e40;background:#fff1f2;padding:8px;display:flex;border-radius:9px}
+.oc-root .op .mk-utility{max-width:620px;align-self:start;border-radius:12px;border:1px solid var(--ux-line)}
+.oc-root .op .mk-utility label{display:grid;gap:6px;width:100%}
+.oc-root .op .mk-utility :is(select,input){width:100%;max-width:none}
+.oc-root .op .mk-utility button{align-self:start}
+.oc-root .op .mk-utility button.primary{padding:10px 16px;background:#006a51;color:white;border-radius:9px}
+@media(max-width:1240px){
+ .mk-systems{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .mk-stats{gap:8px}
+ .it-desk .mk-stats button{font-size:12px;gap:6px;padding:11px 9px}
+ .it-desk.campaigns .mk-tools.it-tools{grid-template-columns:1.55fr repeat(3,minmax(0,1fr))}
+ .it-desk .mk-tools label.mk-search{min-width:0}
+ .mk-review-body{grid-template-columns:minmax(0,1fr) minmax(300px,1fr)}
+ .it-desk.campaigns form.cm-editor{padding:16px;gap:14px}
+}
+@media(max-width:900px){
+ .mk-stats,.mk-summary,.it-desk.campaigns .mk-tools.it-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .mk-review-body{grid-template-columns:minmax(0,1fr)}
+}
+
+.oc-root .op .mk-job{width:auto;max-width:none;white-space:normal;background:white;margin:0}
+.oc-root .op .mk-job small{display:flex}
+.mk-job-header .mk-tag{flex-shrink:0}
+.it-desk .mk-card .mk-title h3{flex:1}
+.it-desk .mk-card .mk-title .mk-tag{max-width:48%}
+.mk-job .mk-actions button[aria-label^="Cancelar disparo"] svg{color:#b0373e}
+.it-desk.campaigns .mk-actions button{min-height:35px;border-radius:8px}
+.it-desk.campaigns .cm-review>.it-actions button{margin:0}
+
+/* Perfis, turnos e regras de atendimento */
+.it-desk form.mk-agent-edit h3,.nx-services .nx-form .nx-fields>h3:has(svg){
+ display:flex;align-items:center;gap:9px;grid-column:1/-1;margin:0;
+ padding:11px 14px;border:0;border-radius:10px;background:#f0edff;color:#563aa4;font-size:14px;font-weight:700
+}
+.it-desk form.mk-agent-edit .it-hint{display:flex;align-items:center;gap:9px;margin:0;align-self:end;min-height:38px}
+.it-desk .mk-agent-edit legend svg{margin-right:6px;vertical-align:-3px}
+.it-desk .mk-agent-edit fieldset.it-capacity{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:12px}
+.it-desk .mk-agent-edit fieldset.it-capacity label{display:flex;flex-direction:column;align-items:stretch;justify-content:end;min-width:0}
+.it-desk .mk-agent-edit fieldset.it-capacity input{width:100%;min-width:0}
+.mk-agent-edit fieldset.it-capacity small,.mk-agent-edit .mk-scope{grid-column:1/-1}
+.it-desk .mk-agent-edit fieldset.it-switches label{display:flex;flex-direction:row;align-items:center;gap:10px;padding:9px 11px;background:white;border:1px solid var(--ux-line);border-radius:10px;min-width:0;overflow-wrap:anywhere}
+.it-desk .mk-agent-edit fieldset.it-switches label:has(:checked){background:#eefaf5;border-color:#c9ebdd}
+.it-desk .mk-agent-edit fieldset.it-switches input{flex-shrink:0}
+.mk-routing{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0}
+.campaigns .mk-route{flex-wrap:wrap;margin-bottom:10px}
+.campaigns .mk-route .mk-tag{margin-left:auto}

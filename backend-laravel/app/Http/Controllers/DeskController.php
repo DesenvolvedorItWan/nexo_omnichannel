@@ -78,18 +78,27 @@ final class DeskController
         [$n,$actor,$profile,$allowed,$rules] = $this->context($r);
         $uid = $actor->id;
         $members = $n->table('wa_setor_membros')->whereIn('setor_id', $allowed)->get();
-        $services = $n->table('wa_setores')->whereIn('id', $allowed)->get()->map(fn ($s) => [
-            'id' => $s->id, 'nome' => $s->nome, 'membros' => $members->where('setor_id', $s->id)->pluck('user_id')] + $n->settings('nx_service_'.$s->id));
         $presence = new AgentPresence($n);
         $state = $presence->beat($uid);
-        $online = fn ($id) => $presence->state($id)['status'] === 'online';
-        $team = DB::table('nexo_auth_users')->where('ativo', 1)->whereIn('id', $members->pluck('user_id'))->get(['id', 'name'])->map(fn ($u) => [
-            'id' => $u->id, 'nome' => $n->settings('itwan_agent_'.$u->id)['alias'] ?? $u->name, 'online' => $online($u->id),
-            'perfil' => $n->grants($u->id)->contains('painel_supervisor') ? 'supervisor' : 'agente']);
+        $users = $members->pluck('user_id')->unique()->values();
+        $settings = $n->settingsMany([
+            ...$allowed->map(fn ($id) => 'nx_service_'.$id),
+            ...$users->map(fn ($id) => 'itwan_agent_'.$id),
+            ...$users->map(fn ($id) => 'nx_block_'.$id),
+        ]);
+        $services = $n->table('wa_setores')->whereIn('id', $allowed)->get()->map(fn ($s) => [
+            'id' => $s->id, 'nome' => $s->nome, 'membros' => $members->where('setor_id', $s->id)->pluck('user_id')] + ($settings['nx_service_'.$s->id] ?? []));
+        $online = $n->table('wa_presenca')->whereIn('user_id', $users)->get()->keyBy('user_id');
+        $grants = $n->teamGrants($users->all());
+        $team = DB::table('nexo_auth_users')->where('ativo', 1)->whereIn('id', $users)->get(['id', 'name'])->map(fn ($u) => [
+            'id' => $u->id, 'nome' => $settings['itwan_agent_'.$u->id]['alias'] ?? $u->name,
+            'online' => AgentPresence::snapshot($online->get($u->id), $settings['nx_block_'.$u->id] ?? [])['status'] === 'online',
+            'perfil' => $grants->get($u->id)?->contains('painel_supervisor') ? 'supervisor' : 'agente']);
         $lines = (new ChannelCatalog($n))->lines()->keyBy('id');
 
         $connectors = (new ChannelCatalog($n))->all()->reject(fn ($ch) => $ch->type === 'whatsapp')->map(fn ($ch) => $ch->jsonSerialize())->keyBy('id');
-        $query = $n->table('contacts')->whereIn('id', $n->table('atendimento_protocolos')->whereNull('encerrado_em')->select('contact_id'));
+        // DeskPages already joins the open protocol. Recheck it when materializing the page.
+        $query = $n->table('contacts');
         if ($r->filled('code') || $r->filled('contactCode')) {
             $query->where('code', BusinessCode::parse($r->input('contactCode', $r->input('code'))));
         }
@@ -112,53 +121,45 @@ final class DeskController
         if ($r->filled('focus')) {
             $ids->push($r->input('focus'));
         }
-        $query->whereIn('id', $ids);
-        $open = $n->table('atendimento_protocolos')->whereIn('contact_id', $ids)->whereNull('encerrado_em')->get()->keyBy('contact_id');
-        $states = $n->table('painel_estado')->whereIn('protocolo', $open->pluck('id'))->get()->keyBy('protocolo');
-        $social = $n->table('nx_social')->whereIn('contact', $ids)->get()->keyBy('contact');
+        [$contacts, $open, $states, $social] = DeskPages::snapshot($n, $query, $ids);
         $labels = CampaignOrigin::labels($n, $open);
         $clock = new ServiceClock($n);
-        $byService = $services->keyBy('id');
-        $summaries = MessageScope::summaries($n, $query, $uid);
-        // A concurrent webhook may create or replace a protocol after the initial snapshot.
-        $contacts = $query->select('nexo_contacts.*')->selectSub(
-            $n->table('atendimento_protocolos')->select('id')->whereColumn('contact_id', 'nexo_contacts.id')->whereNull('encerrado_em')->limit(1),
-            'active_protocol'
-        )->orderBy('last_message_at', $r->input('sort') === 'oldest' ? 'asc' : 'desc')->get()->sortBy(fn ($c) => $ids->search($c->id, true))
-            ->filter(fn ($contact) => $contact->active_protocol && $open->get($contact->id)?->id === $contact->active_protocol)
-            ->values()->map(function ($c) use ($n, $open, $states, $lines, $social, $connectors, $labels, $summaries, $clock, $byService, $profile, $uid) {
-                $p = $open[$c->id];
-                $state = $states[$p->id] ?? null;
-                $last = $summaries[$p->id] ?? null;
-                $incoming = $last?->incoming;
-                $unread = (int) ($last?->unread ?? 0);
-                $con = $p->channel_type === 'whatsapp' ? null : ($connectors[$p->channel_id ?? $social[$c->id]->connector ?? ''] ?? null);
-                $line = $con ? null : ($lines[$p->channel_id ?? $c->wa_numero_id] ?? null);
-                $ig = $p->channel_type === 'instagram' ? Cache::get('ig-profile:'.$p->channel_binding, []) : [];
-                if (! empty($ig['name']) && str_starts_with((string) $c->name, 'Instagram · ')) {
-                    $c->name = $ig['name'];
-                }
-                $channel = match ($p->channel_type) {
-                    'whatsapp' => 'WhatsApp','instagram' => 'Instagram','webchat' => 'Webchat',default => $con ? ucfirst($con['type']) : 'WhatsApp'
-                };
-                $rule = $byService->get($c->setor_id) ?? [];
-                $sla = $last?->replied ? null : $clock->sla($rule, $p->aberto_em);
+        // Materialize only the authorized page, including the permission-checked focus.
+        $summaries = $contacts->isEmpty() ? collect() : MessageScope::pageSummaries($n, $contacts->pluck('id')->all(), $uid);
+        $typing = $contacts->isEmpty() ? [] : Cache::many($contacts->map(fn ($c) => 'typing:'.$n->unit.':'.$c->active_protocol)->all());
+        $contacts = $contacts->map(function ($c) use ($n, $open, $states, $lines, $social, $connectors, $labels, $summaries, $clock, $profile, $uid, $settings, $typing) {
+            $p = $open[$c->id];
+            $state = $states[$p->id] ?? null;
+            $last = $summaries[$p->id] ?? null;
+            $incoming = $last?->incoming;
+            $unread = (int) ($last?->unread ?? 0);
+            $con = $p->channel_type === 'whatsapp' ? null : ($connectors[$p->channel_id ?? $social[$c->id]->connector ?? ''] ?? null);
+            $line = $con ? null : ($lines[$p->channel_id ?? $c->wa_numero_id] ?? null);
+            $ig = $p->channel_type === 'instagram' ? Cache::get('ig-profile:'.$p->channel_binding, []) : [];
+            if (! empty($ig['name']) && str_starts_with((string) $c->name, 'Instagram · ')) {
+                $c->name = $ig['name'];
+            }
+            $channel = match ($p->channel_type) {
+                'whatsapp' => 'WhatsApp','instagram' => 'Instagram','webchat' => 'Webchat',default => $con ? ucfirst($con['type']) : 'WhatsApp'
+            };
+            $rule = $settings['nx_service_'.$c->setor_id] ?? [];
+            $sla = $last?->replied ? null : $clock->sla($rule, $p->aberto_em);
 
-                return array_intersect_key((array) $c, array_flip(['id', 'name', 'phone', 'wa_numero_id', 'setor_id', 'atendente_id', 'atendente_nome', 'atendente_em', 'last_message_at', 'finalizada_em'])) + [
-                    'channel_id' => $p->channel_id, 'channel_type' => $p->channel_type, 'username' => $ig['username'] ?? null,
-                    'campaign' => $labels[$p->origin_send_id]['campaign'] ?? null, 'campaign_id' => $p->origin_send_id ? ($labels[$p->origin_send_id]['campaignId'] ?? null) : null,
-                    'lastSender' => $last?->sender, 'naoLidas' => $unread, 'respondeu' => (int) ($sla === null),
-                    'sla' => $sla, 'digitando' => Cache::has('typing:'.$n->unit.':'.$p->id), 'code' => (string) $c->code, 'protocolCode' => (string) $p->code, 'protocolo' => $p->id, 'aberto_em' => $p->aberto_em, 'pendente' => (int) ($state->pendente ?? 0), 'categoria' => $state->categoria ?? '',
-                    'classificacao' => $state->classificacao ?? '', 'canal' => $channel, 'linha' => $con['name'] ?? $line?->nome ?? '',
-                    'provedor' => $con['type'] ?? $line?->provedor ?? '', 'ultimo' => ($profile === 'agente' && $c->atendente_id !== $uid) ? '' : ($last?->preview ?? ''), 'respondidas' => (int) ($last?->sender === 'human'),
-                    'janela' => $incoming ? gmdate('c', strtotime($incoming) + 86400) : null];
-            });
+            return array_intersect_key((array) $c, array_flip(['id', 'name', 'phone', 'wa_numero_id', 'setor_id', 'atendente_id', 'atendente_nome', 'atendente_em', 'last_message_at', 'finalizada_em'])) + [
+                'channel_id' => $p->channel_id, 'channel_type' => $p->channel_type, 'username' => $ig['username'] ?? null,
+                'campaign' => $labels[$p->origin_send_id]['campaign'] ?? null, 'campaign_id' => $p->origin_send_id ? ($labels[$p->origin_send_id]['campaignId'] ?? null) : null,
+                'lastSender' => $last?->sender, 'naoLidas' => $unread, 'respondeu' => (int) ($sla === null),
+                'sla' => $sla, 'digitando' => isset($typing['typing:'.$n->unit.':'.$p->id]), 'code' => (string) $c->code, 'protocolCode' => (string) $p->code, 'protocolo' => $p->id, 'aberto_em' => $p->aberto_em, 'pendente' => (int) ($state->pendente ?? 0), 'categoria' => $state->categoria ?? '',
+                'classificacao' => $state->classificacao ?? '', 'canal' => $channel, 'linha' => $con['name'] ?? $line?->nome ?? '',
+                'provedor' => $con['type'] ?? $line?->provedor ?? '', 'ultimo' => ($profile === 'agente' && $c->atendente_id !== $uid) ? '' : ($last?->preview ?? ''), 'respondidas' => (int) ($last?->sender === 'human'),
+                'janela' => $incoming ? gmdate('c', strtotime($incoming) + 86400) : null];
+        });
         $today = now($clock->zone)->startOfDay()->utc()->format('Y-m-d\TH:i:s.v\Z');
-        $first = $n->table('messages')->where('sender', 'human')->selectRaw('protocolo_id,min(created_at) as first_at')->groupBy('protocolo_id');
+        $first = $n->table('messages')->where('sender', 'human')->whereColumn('protocolo_id', 'p.id')->selectRaw('MIN(created_at)');
         $records = DB::table('nexo_atendimento_protocolos as p')->where('p.scope_id', $n->unit)
             ->join('nexo_service_results as r', fn ($j) => $j->on('p.id', '=', 'r.protocol')->on('p.scope_id', '=', 'r.scope_id'))
-            ->leftJoinSub($first, 'm', 'm.protocolo_id', '=', 'p.id')->when(! $actor->dono && ! empty($rules['accounts']), fn ($q) => $q->whereIn('r.number', $rules['accounts']))->whereIn('r.service', $allowed)->where('p.encerrado_em', '>=', $today)
-            ->get(['r.service', 'p.aberto_em', 'p.encerrado_em', 'm.first_at'])->groupBy('service');
+            ->select(['r.service', 'p.aberto_em', 'p.encerrado_em'])->selectSub($first, 'first_at')->when(! $actor->dono && ! empty($rules['accounts']), fn ($q) => $q->whereIn('r.number', $rules['accounts']))->whereIn('r.service', $allowed)->where('p.encerrado_em', '>=', $today)
+            ->get()->groupBy('service');
         $metrics = $services->map(function ($s) use ($records, $clock) {
             $rows = $records->get($s['id'], collect());
             $answer = $rows->whereNotNull('first_at');
@@ -167,7 +168,7 @@ final class DeskController
                 'tma' => $rows->isEmpty() ? null : round($rows->avg(fn ($p) => max(0, strtotime($p->encerrado_em) - strtotime($p->aberto_em)))),
                 'primeira' => $answer->isEmpty() ? null : round($answer->avg(fn ($p) => $clock->seconds((array) $s, $p->aberto_em, $p->first_at)))];
         });
-        $cfg = $n->settings('leal_atendimento');
+        $cfg = $n->settings('nx_desk_options');
         $replies = [];
         foreach ($cfg['replies'] ?? [] as $text) {
             if (preg_match('/^\[([^|\]]+)\|([^\]]+)\]\s*(.+)$/u', $text, $match)) {
@@ -234,7 +235,7 @@ final class DeskController
             $id = BusinessCode::resolve($n, 'contacts', $id);
         }
         $label = $r->input($id ? 'classification' : 'classificacao');
-        $classes = $n->settings('leal_atendimento')['contactClasses'] ?? ['Lead', 'Cliente', 'Perdido'];
+        $classes = $n->settings('nx_desk_options')['contactClasses'] ?? ['Lead', 'Cliente', 'Perdido'];
         abort_if($label !== null && ! in_array($label, $classes, true), 422);
 
         return DB::transaction(function () use ($r, $n, $id, $label) {
@@ -438,7 +439,6 @@ final class DeskController
             }
             if ($op === 'automation') {
                 $query->update(['ai_paused_until' => null]);
-                $n->save('nx_stage_'.$id, '');
 
                 return ['ok' => true];
             }
@@ -616,7 +616,7 @@ final class DeskController
             }
         }
 
-        return ['paging' => $paging, 'rows' => $rows, 'classes' => $n->settings('leal_atendimento')['contactClasses'] ?? ['Lead', 'Cliente', 'Perdido']];
+        return ['paging' => $paging, 'rows' => $rows, 'classes' => $n->settings('nx_desk_options')['contactClasses'] ?? ['Lead', 'Cliente', 'Perdido']];
     }
 
     public function views(Request $request): JsonResponse
