@@ -18,7 +18,7 @@ final class Graph
             'ura' => $node('URA', 'ura', ['text' => 'required|string|max:4000', 'options' => 'required|array|list|min:1|max:30', 'options.*' => 'required|string|distinct:ignore_case|max:80', 'timeout' => 'integer|between:1,604800', 'retries' => 'integer|between:0,3', 'variable' => $var], ['timeout' => 120, 'retries' => 1, 'variable' => 'opcao'], ['invalid', 'timeout']),
             'decision' => $node('Decisão', 'dec', ['variable' => 'required|'.$var, 'operator' => 'required|in:eq,ne,contains,gt,gte,lt,lte', 'value' => 'present|string|max:2000'], [], ['yes', 'else']),
             'set' => $node('Definir variável', 'set', ['variable' => 'required|'.$var, 'value' => 'present|string|max:4000']),
-            'redirect' => $node('Redirecionar', 'jump', ['flow_id' => 'required_without:variable|prohibits:variable|string|max:64', 'variable' => 'required_without:flow_id|'.$var], [], []),
+            'redirect' => $node('Redirecionar', 'jump', ['flow_id' => 'string|min:1|max:64', 'variable' => $var, 'node_id' => 'string|min:1|max:80'], [], []),
             'handoff' => $node('Atendimento humano', 'svc', ['service' => 'required|string|max:220', 'agent' => 'sometimes|string|max:220', 'away' => 'string|max:4000', 'message' => 'string|max:4000'], [], []),
             'wait' => $node('Espera', 'wait', ['seconds' => 'required|integer|between:0,604800']),
             'hours' => $node('Grupo de horário', 'hours', ['shift' => 'sometimes|string|max:220'], [], ['inside', 'outside']),
@@ -171,6 +171,25 @@ final class Graph
             $g['edges'][$i]['source'] = $a;
             $g['edges'][$i]['target'] = $b;
         }
+        // Internal jumps are dependencies for validation only, never serialized as edges.
+        $local = [];
+        foreach ($g['nodes'] as $i => $node) {
+            if ($node['type'] !== 'redirect') {
+                continue;
+            }
+            $id = $node['id'];
+            $cfg = $node['config'];
+            abort_if(count($cfg) > 1 || ($publish && ! $cfg), 422, "Escolha um único destino em $id.");
+            if (! isset($cfg['node_id'])) {
+                continue;
+            }
+            $target = $aliases[$cfg['node_id']] ?? null;
+            abort_unless($target && $target !== $start && $target !== $id, 422, "Componente de destino inválido em $id.");
+            $g['nodes'][$i]['config']['node_id'] = $target;
+            $local[$id] = true;
+            $links[$id]['jump'] = $target;
+            $ports[$id][] = 'jump';
+        }
         $membership = [];
         foreach ($g['groups'] as $i => $group) {
             abort_if(isset($nodes[$group['id']]) || isset($aliases[$group['id']]), 422, 'ID de grupo repetido.');
@@ -207,6 +226,7 @@ final class Graph
             }
             abort_unless(count($seen) === count($nodes), 422, 'Nó inacessível.');
             $exits = array_filter($nodes, fn ($type) => in_array($type, ['handoff', 'finish', 'end', 'redirect', 'processEnd'], true));
+            $exits = array_diff_key($exits, $local);
             do {
                 $size = count($exits);
                 foreach ($links as $from => $targets) {

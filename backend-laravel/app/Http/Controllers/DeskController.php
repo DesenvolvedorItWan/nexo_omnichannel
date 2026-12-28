@@ -16,9 +16,11 @@ use App\Services\Inbox;
 use App\Services\Media;
 use App\Services\Nexo;
 use App\Services\ServiceClock;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -369,13 +371,20 @@ final class DeskController
         $origins = CampaignOrigin::labels($n, $messages);
         $rows = $messages->map(function ($m) use ($n, $origins, $p, $c) {
             $meta = json_decode($m->meta_json ?? '{}', true);
+            if (! empty($meta['visitorEncrypted']) && $m->channel_type === 'webchat') {
+                try {
+                    $meta['visitor'] = json_decode(Crypt::decryptString($meta['visitorEncrypted']), true);
+                } catch (DecryptException) {
+                    $meta['visitor'] = [];
+                }
+            }
             $meta = Media::present($n, $m, $meta ?? [], true);
             $status = MessageStatus::tryFrom($m->delivery_status ?? '');
 
             return ['contactCode' => (string) $c->code, 'protocolCode' => (string) $m->protocol_code, 'openingOrigin' => $p && $m->protocolo_id === $p->id && $p->origin_send_id !== null && $m->origin_send_id === $p->origin_send_id, 'campaignOrigin' => $origins[$m->origin_send_id] ?? null, 'attribution' => $m->attribution, 'channel_type' => $m->channel_type, 'status' => $m->delivery_status, 'channel_id' => $m->channel_id,
                 'entrega' => $m->sender === 'client' ? null : $status?->label(), 'falha' => $meta['reason'] ?? null,
                 'id' => $m->id, 'body' => $m->body, 'agent_name' => $m->agent_name, 'sender' => $m->sender, 'created_at' => $m->created_at, 'protocolo_id' => $m->protocolo_id,
-                'meta' => array_intersect_key($meta ?? [], array_flip(['files', 'sent', 'reason', 'state', 'imageUrl', 'audioUrl', 'videoUrl', 'fileUrl', 'fileName', 'canal']))];
+                'meta' => array_intersect_key($meta ?? [], array_flip(['visitor', 'files', 'sent', 'reason', 'state', 'imageUrl', 'audioUrl', 'videoUrl', 'fileUrl', 'fileName', 'canal']))];
         });
         if ($r->boolean('notas') && $p) {
             foreach ($n->table('notas_internas')->where('protocolo_id', $p->id)->get() as $note) {

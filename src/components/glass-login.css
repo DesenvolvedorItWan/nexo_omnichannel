@@ -26,10 +26,10 @@ body:has(.it-login),
 }
 .login-layout {
   margin: auto;
-  padding: 30px 0;
-  width: min(90%, 1030px);
+  padding: 24px 0;
+  width: min(90%, 1068px);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 336px;
+  grid-template-columns: minmax(0, 1fr) 374px;
   align-items: center;
   gap: clamp(50px, 9vw, 142px);
 }
@@ -39,13 +39,33 @@ body:has(.it-login),
 .login-intro h1 {
   width: fit-content;
   text-align: left;
-  margin: 0 auto clamp(24px, 4vh, 44px);
-  font:
-    800 clamp(40px, 10cqi, 56px)/1.1 'Plus Jakarta Sans Variable',
-    'Segoe UI',
-    sans-serif;
+  margin: 0 auto clamp(18px, 3vh, 34px);
   color: #fff;
   letter-spacing: -0.04em;
+}
+.login-intro .nx-mark {
+  width: clamp(160px, 41cqi, 226px);
+  height: auto;
+  margin-left: -1%;
+}
+.login-column {
+  width: 100%;
+  min-width: 0;
+}
+.login-credit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 14px;
+  font-size: 10px;
+  font-weight: 400;
+  color: #819f97;
+}
+.login-credit .corp-marca {
+  display: inline-flex;
+  opacity: .55;
+  filter: brightness(0) invert(1);
 }
 .login-intro h1 span {
   display: block;
@@ -86,34 +106,35 @@ body:has(.it-login),
   display: flex;
   flex-direction: column;
   border-radius: 22px;
-  background: #193f39;
-  box-shadow: 0 21px 52px #02131159;
-  border: 1px solid #a1ffdc10;
-  padding: 26px 30px 30px;
+  background: linear-gradient(145deg, #26584f, #173d39 85%) padding-box,
+    linear-gradient(140deg, #9bf4d6a3, #76c7b44d 58%, #70dabb73) border-box;
+  box-shadow: 0 24px 58px #00141380, 0 4px 14px #00151240, inset 0 1px #ffffff12;
+  border: 1px solid transparent;
+  padding: 32px 35px 36px;
 }
 .glass-card h2 {
   font:
-    800 26px/1.25 'Plus Jakarta Sans Variable',
+    800 28px/1.25 'Plus Jakarta Sans Variable',
     'Segoe UI',
     sans-serif;
   text-align: center;
   text-transform: uppercase;
   color: #39efac;
-  margin: 0 0 2px;
+  margin: 0 0 7px;
 }
 .glass-card label {
   font-size: 14px;
   font-weight: 550;
-  margin: 14px 0 6px;
+  margin: 18px 0 8px;
 }
 .glass-card input {
   display: block;
   width: 100%;
-  height: 40px;
+  height: 46px;
   font: inherit;
   color: white;
-  background: #30544e;
-  border: 1px solid #ffffff0a;
+  background: #102f2dc9;
+  border: 1px solid #a9e8d54d;
   border-radius: 10px;
   padding: 0 15px;
   box-shadow: 0 6px 14px #061c181c;
@@ -141,8 +162,9 @@ body:has(.it-login),
 }
 .glass-password button {
   position: absolute;
-  right: 3px;
-  top: 2px;
+  right: 5px;
+  top: 50%;
+  transform: translateY(-50%);
   width: 36px;
   height: 36px;
   display: grid;
@@ -153,10 +175,10 @@ body:has(.it-login),
 }
 .glass-card .glass-help {
   align-self: flex-end;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 550;
   padding: 0;
-  margin: 8px 0 18px;
+  margin: 11px 0 24px;
   background: none;
   color: #9af3d3;
 }
@@ -182,9 +204,8 @@ body:has(.it-login),
   align-items: center;
   justify-content: center;
   gap: 10px;
-  min-height: 40px;
+  min-height: 46px;
   border-radius: 9px;
-  font-weight: 700;
   text-decoration: none;
   background: #25e49e;
   color: #082f28;
@@ -201,11 +222,24 @@ body:has(.it-login),
   cursor: wait;
   opacity: 0.7;
 }
+@media (prefers-reduced-motion: no-preference) {
+  .login-column { animation: login-arrive 240ms ease-out }
+  .glass-card .glass-submit { transition: background-color 150ms ease, transform 150ms ease }
+  .glass-submit:active:not(:disabled) { transform: translateY(1px) }
+  @keyframes login-arrive {
+    from { opacity: .6; transform: translateY(8px) }
+    to { opacity: 1; transform: translateY(0) }
+  }
+}
+@media (max-height: 580px), (max-width: 420px) {
+  .glass-card { padding: 22px 24px 26px }
+  .login-layout { padding: 16px 0 }
+}
 @media (max-width: 800px) {
   .login-layout {
     display: flex;
     flex-direction: column;
-    width: min(90%, 336px);
+    width: min(90%, 374px);
     gap: 24px;
   }
   .login-intro,
@@ -214,7 +248,9 @@ body:has(.it-login),
   }
   .login-intro h1 {
     margin: 0 auto;
-    font-size: 36px;
+  }
+  .login-intro .nx-mark {
+    margin-inline: auto;
   }
   .login-art {
     display: none;

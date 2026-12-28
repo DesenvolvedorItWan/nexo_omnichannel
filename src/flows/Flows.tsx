@@ -16,6 +16,7 @@ import {
 import {
   api,
   download,
+  components,
   latest,
   model,
   stamp,
@@ -55,6 +56,8 @@ export function Flows({ initial = 'list' }: { initial?: string }) {
   }
   async function enter(f: Flow, read = false, testing = false) {
     const version = await latest(f.id)
+    if (version.definition.nodes.some((node) => !Object.prototype.hasOwnProperty.call(components, node.type)))
+      throw new Error('Este fluxo contém um componente removido. Baixe o JSON e revise a definição antes de importar uma nova versão.')
     open({ flow: f, version, read, testing })
     modal(false)
   }

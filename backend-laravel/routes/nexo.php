@@ -11,6 +11,7 @@ use App\Http\Controllers\MetaBusinessController;
 use App\Http\Controllers\MetaCatalogController;
 use App\Http\Controllers\NexoAuth;
 use App\Http\Controllers\OperationsController;
+use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\SourcesController;
 use App\Http\Controllers\TeamController;
 use App\Http\Middleware\NexoSession;
@@ -30,6 +31,7 @@ Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, Sta
         Route::post('logout', [NexoAuth::class, 'logout']);
     });
     Route::middleware([NexoSession::class.':staff', 'throttle:panel'])->group(function () {
+        Route::post('auth/password', [NexoAuth::class, 'changePassword'])->middleware('throttle:password-change');
         Route::match(['get', 'post'], 'conversas/views', [DeskController::class, 'views']);
         Route::get('conversas/indicadores', InsightsController::class);
         Route::match(['get', 'post'], 'conversas/campanhas', CampaignController::class);
@@ -80,6 +82,11 @@ Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, Sta
             Route::post('{id}/{action}', 'change')->whereIn('action', ['publish', 'activate', 'deactivate', 'archive', 'duplicate']);
         });
         Route::match(['get', 'post'], 'admin/desk-options', DeskOptionsController::class);
+        Route::post('admin/agents/revoke-sessions', [NexoAuth::class, 'revokeSessions'])->middleware('throttle:20,1');
+        Route::get('admin/privacy', [PrivacyController::class, 'index']);
+        Route::post('admin/privacy/preview', [PrivacyController::class, 'preview'])->middleware('throttle:20,1');
+        Route::post('admin/privacy/policy', [PrivacyController::class, 'policy'])->middleware('throttle:5,1');
+        Route::post('admin/privacy/apply', [PrivacyController::class, 'apply'])->middleware('throttle:5,1');
         Route::get('admin/agents', [TeamController::class, 'index']);
         Route::delete('admin/agents/services/{id}', [TeamController::class, 'removeService']);
         Route::get('admin/agents/services', [TeamController::class, 'index']);

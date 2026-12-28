@@ -1,6 +1,7 @@
+import {PasswordMeter} from './AccountPassword'
 import {lazy} from 'react'
 const MetaTemplates=lazy(()=>import('./MetaTemplates').then(m=>({default:m.MetaTemplates})))
-import {Pencil,Copy,Eye,UsersRound,UserRoundCheck,BriefcaseBusiness,Gauge,ListOrdered,CalendarClock} from 'lucide-react'
+import {LogOut,Pencil,Copy,Eye,UsersRound,UserRoundCheck,BriefcaseBusiness,Gauge,ListOrdered,CalendarClock} from 'lucide-react'
 import {AgentStatus,statusName,type Presence} from './AgentStatus'
 import {useEventosPainel} from './useEventosPainel'
 import {CompanySelect} from './CompanySelect'
@@ -32,7 +33,7 @@ const fresh:Profile={pickup:true,id:'',name:'',inbound:10,outbound:5,signature:f
 async function request(url:string,body?:object){
  const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'})
  const result=await r.json().catch(()=>null)
- if(!r.ok||!result)throw Error(result?.error||'Não foi possível carregar ou salvar os dados.')
+ if(!r.ok||!result)throw Error(r.status===503&&url.endsWith('/edit')?'Não foi possível verificar a nova senha. Tente novamente mais tarde.':result?.error||'Não foi possível carregar ou salvar os dados.')
  return result
 }
 export function AgentDesk({page,open,company,supervised=false}:{supervised?:boolean,company?:string,page:DeskPage,open:(s:string)=>void}){
@@ -116,7 +117,7 @@ export function AgentDesk({page,open,company,supervised=false}:{supervised?:bool
  {!supervised&&!agent.id&&<CompanySelect editing/>}
  {!agent.id&&<><label>Nome completo<input required value={agent.nome} onChange={e=>edit({...agent,nome:e.target.value})}/></label>
  <label>E-mail de login<input type="email" required autoComplete="off" onChange={e=>edit({...agent,email:e.target.value})}/></label>
- <label>Senha inicial<input type="password" autoComplete="new-password" required onChange={e=>edit({...agent,password:e.target.value})}/></label></>}
+ <div><label>Senha inicial<input type="password" autoComplete="new-password" required minLength={15} onChange={e=>edit({...agent,password:e.target.value})}/></label><PasswordMeter value={agent.password||''}/></div></>}
  <label>Nome de atendimento<input maxLength={80} value={agent.alias} onChange={e=>edit({...agent,alias:e.target.value})}/></label>
  <label>Perfil<select value={agent.profile||''} onChange={e=>edit({...agent,profile:e.target.value})}><option value="">Padrão da empresa</option>{data.profiles.filter(p=>(!p.shared||agent.profile===p.id)&&((p.kind==='supervisor')===(agent.role==='supervisor'))).map(p=><option value={p.id} key={p.id}>{p.name}</option>)}</select></label>
  {!supervised&&<label>Supervisor responsável<select value={agent.supervisor||''} onChange={e=>edit({...agent,supervisor:e.target.value})}><option value="">Sem vínculo</option>{options(data.supervisors)}</select></label>}
@@ -179,6 +180,10 @@ export function AgentDesk({page,open,company,supervised=false}:{supervised?:bool
   {page==='directory'&&<details><summary>Dados de cadastro</summary><dl>{[['Login',a.email],['Exibição',a.alias||a.nome],['Cadastro',a.created_at&&new Date(a.created_at).toLocaleDateString('pt-BR')],['Código',a.id]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value||'—'}</dd></div>)}</dl></details>}
   <footer>
    {page==='monitor'?<button onClick={()=>{select(a.id);search('')}}><MessagesSquare size={16}/>Atendimentos <b>{data.loads?.[a.id]??0}</b><ChevronRight size={15}/></button>:<span>{data.loads?.[a.id]??0} em aberto</span>}
+   {page==='directory'&&!supervised&&<IconAction icon={LogOut} disabled={busy} label={'Desconectar '+a.nome+' de todos os dispositivos'} onClick={async ()=>{
+    if(busy||!window.confirm('Encerrar todas as sessões de '+a.nome+' em todas as unidades? O usuário precisará entrar novamente. Os atendimentos serão mantidos.'))return
+    if(await save(path+'/revoke-sessions',{id:a.id,confirm:true}))notify('Sessões revogadas. O próximo acesso exigirá novo login.')
+   }}/>}
    {page==='directory'&&!supervised&&(a.shared?<small>Compartilhado</small>:<IconAction icon={Pencil} label={'Editar '+a.nome} onClick={()=>edit({enabled:true,balance:true,alias:a.nome,...a})}/>)}
    {(page==='monitor'||supervised)&&<AgentStatus name={a.nome} target={a.id} presence={a.presence} types={data.pauseTypes} send={body=>save('/api/conversas/presenca',{...body,unit:data.unit})}/>}
   </footer>

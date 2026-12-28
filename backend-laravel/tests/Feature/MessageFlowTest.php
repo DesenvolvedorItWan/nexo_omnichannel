@@ -751,4 +751,38 @@ final class MessageFlowTest extends TestCase
         $this->postJson(self::BASE.'/import', $data)->assertOk()->assertJsonPath('updated', 1)->assertJsonPath('conflicts.0', 2);
         $this->assertSame(6, $n->table('contacts')->count());
     }
+
+    public function test_webchat_widget_public_config_and_private_profile(): void
+    {
+        $n = new Nexo('alpha');
+        $n->add('wa_setores', ['id' => 'com', 'nome' => 'Comercial']);
+        $widget = ['title' => 'Atendimento', 'position' => 'left', 'session' => 'tab', 'shape' => 'circle', 'icon' => 'chat', 'size' => 56, 'offset' => 16, 'width' => 382, 'radius' => 18, 'color' => '#00694e', 'background' => '#ffffff', 'font' => 'system', 'animation' => true, 'notify' => false, 'track' => true, 'attachments' => false,
+            'fields' => [['key' => 'email', 'label' => 'E-mail', 'required' => true]],
+            'origins' => ['https://site.example.org'], 'pages' => [['path' => '/predio', 'project' => 'Torre Exemplo']]];
+        $data = ['name' => 'Site', 'ref' => 'https://example.org', 'service' => 'com', 'type' => 'webchat', 'active' => true, 'widget' => $widget];
+        $path = self::BASE.'/connectors';
+        $id = $this->postJson($path, $data)->assertOk()->assertJsonPath('widget.title', 'Atendimento')->json('id');
+        $url = '/nexo/chat/'.$id.'?u=alpha';
+        $origin = ['Origin' => 'https://site.example.org'];
+        $this->postJson($url, ['widget' => true], $origin)->assertOk()->assertJsonPath('config.position', 'left')->assertJsonMissingPath('config.origins')->assertJsonMissingPath('config.shift')->assertDontSee('service');
+        $this->postJson($url, ['widget' => true], ['Origin' => 'https://bad.example.org'])->assertForbidden();
+        $this->postJson('/nexo/chat/'.$id.'?u=beta', ['widget' => true], $origin)->assertForbidden();
+        $data['id'] = $id;
+        $data['widget']['color'] = 'red;background:black';
+        $this->postJson($path, $data)->assertUnprocessable();
+        $data['widget']['color'] = '#333333';
+        $this->postJson($path, $data)->assertOk();
+        $this->postJson($url, ['widget' => true], $origin)->assertJsonPath('config.color', '#333333');
+        $payload = $this->payload('webchat');
+        $this->postJson($url, $payload, $origin)->assertUnprocessable();
+        unset($payload['file']);
+        $this->postJson($url, $payload, $origin)->assertUnprocessable();
+        $payload += ['profile' => ['email' => 'user@example.org'], 'page' => '/predio', 'utm' => ['utm_campaign' => 'Visita', 'secret' => 'ignore-me']];
+        $this->postJson($url, $payload, $origin)->assertOk()->assertDontSee('user@example.org')->assertDontSee('visitorEncrypted');
+        $message = $n->table('messages')->where('sender', 'client')->firstOrFail();
+        $this->assertStringNotContainsString('user@example.org', $message->meta_json);
+        $this->getJson('/api/contacts/'.$message->contact_id.'/messages?history=1')->assertOk()->assertSee('user@example.org')->assertSee('Torre Exemplo')->assertSee('Visita')->assertDontSee('ignore-me');
+        $this->postJson($url, ['session' => $payload['session']], ['Origin' => 'https://example.org'])->assertOk()->assertJsonCount(0, 'messages');
+        Http::assertNothingSent();
+    }
 }

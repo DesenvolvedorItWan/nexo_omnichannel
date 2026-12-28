@@ -8,6 +8,7 @@ use App\Services\Channels\MessageScope;
 use App\Services\DeskPages;
 use App\Services\Distribution;
 use App\Services\Nexo;
+use App\Services\PasswordPolicy;
 use App\Services\ServiceClock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -175,6 +176,12 @@ final class TeamController
         $n = $r->attributes->get('nexo');
         abort_if($r->input('unit') !== $n->unit, 409);
 
+        if ($section === 'edit' && ! $r->input('id')) {
+            abort_unless($r->attributes->get('actor')->dono, 403);
+            $r->validate(['email' => 'required|email|max:240', 'password' => 'required|string|max:72']);
+            PasswordPolicy::check($r->input('password'));
+        }
+
         return Cache::lock('team:'.$n->unit, 60)->block(3, fn () => DB::transaction(function () use ($r, $section, $n) {
             $id = $r->input('id');
             if (in_array($section, ['distribuicao', 'encerramento'], true)) {
@@ -257,7 +264,6 @@ final class TeamController
                 $r->validate(['nome' => 'required|string|max:120', 'services' => 'required|array', 'services.*' => 'string', 'alias' => 'nullable|string|max:100']);
                 abort_if(array_diff($r->input('services'), $ids->all()), 422);
                 if (! $id) {
-                    $r->validate(['email' => 'required|email|max:240', 'password' => 'required|string|min:8|max:72']);
                     $email = strtolower($r->input('email'));
                     abort_if(DB::table('nexo_auth_users')->where('email', $email)->exists(), 409);
                     $role = DB::table('nexo_rede_cargos')->where(fn ($q) => $q->whereNull('empresa_id')->orWhere('empresa_id', $n->company()->id))->get()

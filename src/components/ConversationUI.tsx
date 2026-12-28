@@ -45,6 +45,7 @@ export type BubbleMessage = {
   campaignOrigin?: { campaign: string; batch?: string; template?: string; send?: string }
   attribution?: string
   meta?: {
+    visitor?: {label:string;value:string}[]
     files?: FilePart[]
     imageUrl?: string
     fileUrl?: string
@@ -125,6 +126,7 @@ export function Bubble({ m, client, children }: { m: BubbleMessage; client: stri
         </div>
       )}
       {m.attribution === 'ambiguous' && <div className="oc-source">Origem ambígua · sem atribuição</div>}
+      {m.meta?.visitor?.length ? <details className="wc-contact"><summary>Dados do visitante</summary><dl>{m.meta.visitor.map(({label,value},i)=><div key={i}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></details>:null}
       {m.body === '[Anexo]' && m.meta?.files?.length ? null : m.body}
       {m.meta?.files?.map((a, i) => (
         <FileView key={i} file={a} />

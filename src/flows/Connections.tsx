@@ -19,15 +19,6 @@ const models: Record<string, Config> = {
     writePassword: '',
   },
   sheets: { sheet: '', tab: '', token: '' },
-  morpheus: {
-    ...base,
-    model: '',
-    instructions: '',
-    prompt: '',
-    pricePerMillion: '',
-    maxCost: '',
-    noTraining: false,
-  },
   genesys: { ...base, userData: {}, fields: {} },
 }
 const labels: Record<string, string> = {
@@ -55,12 +46,6 @@ const labels: Record<string, string> = {
   writePassword: 'Senha de escrita',
   sheet: 'ID ou URL da planilha',
   tab: 'Aba',
-  model: 'Modelo',
-  instructions: 'Instruções',
-  prompt: 'Prompt',
-  pricePerMillion: 'Preço máximo por milhão de tokens',
-  maxCost: 'Orçamento por execução',
-  noTraining: 'Contrato sem treinamento verificado',
   userData: 'userData · JSON',
   fields: 'Campos adicionais · JSON',
 }

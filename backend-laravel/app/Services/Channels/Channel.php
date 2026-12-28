@@ -118,7 +118,7 @@ final readonly class Channel implements \JsonSerializable
             },
             'capabilities' => $this->adapter->capabilities(), 'ready' => $ready,
             'api' => ['ready' => $ready, 'keys' => array_values($this->keys()), 'label' => $ready ? 'Configurado' : 'Configuração incompleta'],
-        ] + Arr::only($this->settings, ['flow_id', 'ref', 'auto', 'sign', 'survey', 'phone']);
+        ] + Arr::only($this->settings, ['flow_id', 'ref', 'auto', 'sign', 'survey', 'phone', 'widget']);
         if ($this->type === 'whatsapp') {
             $out['wa'] = $cfg['wabaId'] ?? '';
             $out['idPhone'] = $cfg['phoneNumberId'] ?? '';

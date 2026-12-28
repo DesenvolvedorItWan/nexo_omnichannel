@@ -205,11 +205,11 @@ Antes de liberar para clientes, executar a conferência integrada em [homologaç
 
 ## Passo 15 · Integrações do motor de fluxos
 
-**Sem liberação de produção.** Registro administrativo em Fluxos → Conexões, cifrado pelo Nexo por unidade. Flags de REST, bot, MySQL, escrita, Sheets, IA e Genesys desligadas por padrão. Code bloqueado por ausência de sandbox. O simulador não realiza chamadas. Consulte [operação e contratos](FLUXOS-INTEGRACOES.md).
+**Sem liberação de produção.** Registro administrativo em Fluxos → Conexões, cifrado pelo Nexo por unidade. Flags de REST, bot, MySQL, escrita, Sheets e Genesys desligadas por padrão. Code bloqueado por ausência de sandbox. O simulador não realiza chamadas. Consulte [operação e contratos](FLUXOS-INTEGRACOES.md).
 
 Evidências locais com mocks incluem isolamento, permissões, erros, timeout, mapeamentos, proteção do JSON, IPs reservados, limites de resposta, repetição de GET e fallback local. O Playwright verificou o campo de segredo, descarte ao fechar, Code desabilitado e a exigência visual de idempotência no POST.
 
-Pendências para qualquer ativação incluem credenciais restritas, allowlist de saída, renovação de tokens Google, driver pdo_mysql e certificado, contrato de custo e privacidade da IA, gateway Genesys não homologado, auditoria do proxy e APM, latência sob carga e deduplicação externa. A retomada assíncrona depende do scheduler. Em caso de erro, inativar a conexão, desabilitar sua flag, recarregar a configuração, reiniciar processos persistentes e acompanhar os ramos locais. Reconciliar efeitos remotos antes de repetir qualquer gravação.
+Pendências para qualquer ativação incluem credenciais restritas, allowlist de saída, renovação de tokens Google, driver pdo_mysql e certificado, gateway Genesys não homologado, auditoria do proxy e APM, latência sob carga e deduplicação externa. A retomada assíncrona depende do scheduler. Em caso de erro, inativar a conexão, desabilitar sua flag, recarregar a configuração, reiniciar processos persistentes e acompanhar os ramos locais. Reconciliar efeitos remotos antes de repetir qualquer gravação.
 
 ## HSM com mídia — 21/12/2026
 

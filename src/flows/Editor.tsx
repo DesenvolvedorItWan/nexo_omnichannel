@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { Tile } from './BlockKit'
 import { ReactFlowProvider, useReactFlow } from '@xyflow/react'
 import {
   ArrowLeft,
@@ -21,6 +22,13 @@ import {
   X,
   Focus,
   StickyNote,
+  Workflow,
+  SlidersHorizontal,
+  CircleDashed,
+  CheckCircle2,
+  MousePointer2,
+  Cable,
+  Search,
 } from 'lucide-react'
 import {
   api,
@@ -62,7 +70,9 @@ export function Editor(props: Props) {
 function Workspace({ data, flow, version, read, testing, close, go }: Props) {
   const canvas = useReactFlow()
   const [g, set] = useState(version.definition),
-    [ids, select] = useState<string[]>(read ? [version.definition.nodes.find((n) => n.type === 'start')!.id] : []),
+    [ids, select] = useState<string[]>(
+      read ? [version.definition.nodes.find((n) => n.type === 'start')!.id] : [],
+    ),
     [edge, link] = useState(''),
     [error, warn] = useState('')
   const [sim, simulate] = useState(testing),
@@ -78,6 +88,7 @@ function Workspace({ data, flow, version, read, testing, close, go }: Props) {
     limit = useRef({ ...g.counters })
   const baseline = useRef(JSON.stringify([name, g])),
     dirty = baseline.current !== JSON.stringify([name, g])
+  const [compact, compactView] = useState(version.definition.nodes.length > 1)
   const locked = read || freeze,
     base = '/' + flow.id
   const node = g.nodes.find((n) => n.id === ids[0]),
@@ -88,6 +99,7 @@ function Workspace({ data, flow, version, read, testing, close, go }: Props) {
     select((old) => (old.join('|') === a.join('|') ? old : a))
     link('')
   }
+  const destination = g.nodes.find((n) => n.id === e?.target)
   const selectEdge = (id: string) => {
     link(id)
     select((old) => (old.length ? [] : old))
@@ -150,8 +162,14 @@ function Workspace({ data, flow, version, read, testing, close, go }: Props) {
     }))
     const nodes = batch.nodes.map((n) => {
       const id = map.get(n.id)!
+      if (n.type === 'redirect' && map.has(n.config.node_id)) n.config.node_id = map.get(n.config.node_id)
       if (n.config.details) n.config.details = n.config.details.map((d: Config) => ({ ...d, id: uid() }))
-      return { ...n, id, group_id: groups.find((f) => f.node_ids.includes(id))?.id, position: offset(n.position) }
+      return {
+        ...n,
+        id,
+        group_id: groups.find((f) => f.node_ids.includes(id))?.id,
+        position: offset(n.position),
+      }
     })
     const edges = batch.edges.map((a) => ({
       ...a,
@@ -159,7 +177,12 @@ function Workspace({ data, flow, version, read, testing, close, go }: Props) {
       source: map.get(a.source)!,
       target: map.get(a.target)!,
     }))
-    edit({ ...g, nodes: [...g.nodes, ...nodes], edges: [...g.edges, ...edges], groups: [...g.groups, ...groups] })
+    edit({
+      ...g,
+      nodes: [...g.nodes, ...nodes],
+      edges: [...g.edges, ...edges],
+      groups: [...g.groups, ...groups],
+    })
     clip.current = structuredClone({ nodes, edges, groups })
     pick(nodes.map((n) => n.id))
   }
@@ -167,6 +190,10 @@ function Workspace({ data, flow, version, read, testing, close, go }: Props) {
     const cut = affected
       .filter((n) => !n.locked && !g.groups.find((f) => f.id === n.group_id)?.locked)
       .map((n) => n.id)
+    if (g.nodes.some((n) => n.type === 'redirect' && cut.includes(n.config.node_id) && !cut.includes(n.id))) {
+      warn('Altere o redirecionamento antes de excluir o bloco de destino.')
+      return
+    }
     const groups = g.groups
       .filter((f) => !ids.includes(f.id) || f.locked)
       .map((f) => ({ ...f, node_ids: f.node_ids.filter((id) => !cut.includes(id)) }))
@@ -197,7 +224,7 @@ function Workspace({ data, flow, version, read, testing, close, go }: Props) {
     const items = g.nodes.filter((n) => ids.includes(n.id) && !n.group_id && !n.locked)
     if (!items.length) return
     const id = 'grp_' + uid(),
-      f = { id, title: 'Grupo ' + (g.groups.length + 1), node_ids: items.map((n) => n.id) }
+      f = { id, title: 'Caixa ' + (g.groups.length + 1), node_ids: items.map((n) => n.id) }
     edit({
       ...g,
       nodes: g.nodes.map((n) => (items.includes(n) ? { ...n, group_id: id } : n)),
@@ -315,12 +342,37 @@ function Workspace({ data, flow, version, read, testing, close, go }: Props) {
       <Icon />
     </button>
   )
+  const connected = new Set(g.edges.map((edge) => edge.source + ':' + edge.source_port))
+  const pending = g.nodes.flatMap((n) => {
+    if (n.type === 'redirect' && !n.config.variable && !n.config.flow_id && !n.config.node_id)
+      return [{ n, port: 'jump', label: 'Escolher destino' }]
+    return Object.entries(ports(n))
+      .filter(([port]) => !connected.has(n.id + ':' + port))
+      .map(([port, label]) => ({ n, port, label }))
+  })
+  const inspect = (n: Step) => {
+    const frame = g.groups.find((f) => f.id === n.group_id && f.collapsed)
+    const id = frame?.id || n.id
+    pick([id])
+    void canvas.fitView({ nodes: [{ id }], maxZoom: 1.1, padding: 0.32, duration: 180 })
+  }
   const patchNode = (v: Partial<Step>) =>
     edit({ ...g, nodes: g.nodes.map((n) => (n === node ? { ...n, ...v } : n)) })
   return (
     <div className="fx fx-editor miolo-flush">
       <header>
         {tool('Voltar à lista', ArrowLeft, () => leave(close))}
+        <button
+          className="fx-layout"
+          aria-pressed={compact}
+          aria-label="Vista organizada"
+          title="Caixas automáticas e atalhos nas conexões longas"
+          onClick={() => compactView(!compact)}
+        >
+          <GroupIcon />
+          Organizar
+        </button>
+        <Workflow className="fx-workflow" size={21} aria-hidden="true" />
         <input
           aria-label="Nome do fluxo"
           className="fx-name"
@@ -331,12 +383,12 @@ function Workspace({ data, flow, version, read, testing, close, go }: Props) {
             warn('')
           }}
         />
-        <small role="status">
+        <small role="status" className={dirty ? 'fx-unsaved' : ''}>
           v{revision} · {read ? 'Somente leitura' : busy ? saved : dirty ? 'Não salvo' : saved}
         </small>
         {tool('Baixar JSON', Download, () => download(name, g))}
         {tool('Versões', History, () => showHistory(true))}
-        <button onClick={() => simulate(!sim)}>
+        <button className="fx-test" aria-pressed={sim} onClick={() => simulate(!sim)}>
           <Zap />
           Testar
         </button>
@@ -379,10 +431,26 @@ function Workspace({ data, flow, version, read, testing, close, go }: Props) {
           {tool('Colar', Clipboard, paste)}
           {tool('Excluir', Trash2, remove, !edge && !affected.length && !group)}
           {tool('Anotação', StickyNote, note)}
-          {tool('Agrupar', GroupIcon, groupNodes, !ids.length)}
+          <button
+            aria-label="Agrupar"
+            title="Criar caixa com a seleção (Ctrl+G)"
+            disabled={!ids.some((id) => g.nodes.some((n) => n.id === id && !n.group_id && !n.locked))}
+            onClick={groupNodes}
+          >
+            <GroupIcon />
+            Criar caixa
+          </button>
           {tool('Desagrupar', Ungroup, split, !!group?.note || (!group && !node?.group_id))}
-          {tool(freeze ? 'Desbloquear painel' : 'Bloquear painel', freeze ? Unlock : Lock, () => lock(!freeze))}
+          {tool(freeze ? 'Desbloquear painel' : 'Bloquear painel', freeze ? Unlock : Lock, () =>
+            lock(!freeze),
+          )}
           {tool('Ajustar visão', Focus, () => void canvas.fitView({ padding: 0.2, maxZoom: 1.2 }))}
+          {pending.length > 0 && !sim && !locked && (
+            <button className="fx-open-ports" onClick={() => pick([])} title="Mostrar saídas sem destino">
+              <CircleDashed />
+              {pending.length} sem destino
+            </button>
+          )}
           <small>
             {g.nodes.length}/200 nós · {g.edges.length}/500 conexões
           </small>
@@ -398,6 +466,9 @@ function Workspace({ data, flow, version, read, testing, close, go }: Props) {
       )}
       <div className="fx-body">
         <Canvas
+          compact={compact}
+          inspect={inspect}
+          services={data.services}
           catalogEnabled={!!data.catalogs?.length}
           {...{ g, edit, locked, selected: ids, pick, edge, selectEdge, add }}
         />
@@ -406,16 +477,32 @@ function Workspace({ data, flow, version, read, testing, close, go }: Props) {
         ) : (
           <section className="fx-inspect">
             <div className="fx-row">
+              <SlidersHorizontal size={16} />
               <strong>{e ? 'Conexão' : group ? 'Grupo' : 'Propriedades'}</strong>
               {(ids.length > 0 || e) && tool('Limpar seleção', X, () => pick([]))}
             </div>
             <fieldset disabled={locked}>
               {e && source ? (
                 <div className="fx-fields">
-                  <small>
-                    {components[source.type][0]} · {source.id}
-                  </small>
-                  <b>{ports(source)[e.source_port]}</b>
+                  <div className="fx-route">
+                    <div className="fx-detail">
+                      <Tile kind={source.type} />
+                      <div>
+                        <strong>{components[source.type][0]}</strong>
+                        <small>{source.id}</small>
+                      </div>
+                    </div>
+                    <b>{ports(source)[e.source_port]}</b>
+                    {destination && (
+                      <div className="fx-detail">
+                        <Tile kind={destination.type} />
+                        <div>
+                          <strong>{components[destination.type][0]}</strong>
+                          <small>{destination.id}</small>
+                        </div>
+                      </div>
+                    )}
+                  </div>
                   {source.type === 'start' && g.nodes.find((n) => n.id === e.target)?.type === 'message' ? (
                     <p>Início → Mensagem · sem configuração adicional.</p>
                   ) : (
@@ -475,18 +562,104 @@ function Workspace({ data, flow, version, read, testing, close, go }: Props) {
                 <p>{ids.length} componentes selecionados</p>
               ) : node ? (
                 <>
-                  <button onClick={() => patchNode({ locked: !node.locked })}>
-                    {node.locked ? 'Desbloquear nó' : 'Bloquear nó'}
-                  </button>
+                  <div className="fx-detail">
+                    <Tile kind={node.type} />
+                    <div>
+                      <strong>{components[node.type][0]}</strong>
+                      <small>{node.id}</small>
+                    </div>
+                    {tool(node.locked ? 'Desbloquear nó' : 'Bloquear nó', node.locked ? Lock : Unlock, () =>
+                      patchNode({ locked: !node.locked }),
+                    )}
+                  </div>
                   <fieldset disabled={node.locked}>
+                    {Object.keys(ports(node)).length > 0 && (
+                      <details className="fx-destinations" key={node.id}>
+                        <summary>Destinos sem arrastar</summary>
+                        {Object.entries(ports(node)).map(([port, label]) => {
+                          const current = g.edges.find((a) => a.source === node.id && a.source_port === port)
+                          return (
+                            <label key={port}>
+                              {label}
+                              <select
+                                value={current?.target || ''}
+                                onChange={(ev) => {
+                                  const target = ev.target.value
+                                  const edges = g.edges.filter((a) => a !== current)
+                                  if (target)
+                                    edges.push({
+                                      id: current?.id || uid(),
+                                      source: node.id,
+                                      source_port: port,
+                                      target,
+                                    })
+                                  edit({ ...g, edges })
+                                }}
+                              >
+                                <option value="">Sem destino</option>
+                                {g.nodes
+                                  .filter(
+                                    (n) =>
+                                      n.type !== 'start' && (n.id !== node.id || current?.target === n.id),
+                                  )
+                                  .map((n) => (
+                                    <option key={n.id} value={n.id}>
+                                      {components[n.type][0]} · {n.id}
+                                    </option>
+                                  ))}
+                              </select>
+                            </label>
+                          )
+                        })}
+                      </details>
+                    )}
                     <Properties
+                      locate={inspect}
                       key={node.id}
                       {...{ n: node, g, data, apply, fail: warn, go: (id) => leave(() => go(id)) }}
                     />
                   </fieldset>
                 </>
               ) : (
-                <p>Selecione um componente ou uma conexão para ver os detalhes.</p>
+                <div className="fx-guide">
+                  <div className="fx-checklist">
+                    <strong>
+                      {pending.length ? <CircleDashed size={17} /> : <CheckCircle2 size={17} />}
+                      {pending.length
+                        ? pending.length === 1
+                          ? '1 saída sem destino'
+                          : pending.length + ' saídas sem destino'
+                        : 'Todas as saídas conectadas'}
+                    </strong>
+                    {pending.map(({ n, port, label }) => (
+                      <button
+                        key={n.id + ':' + port}
+                        onClick={() => inspect(n)}
+                        title={'Localizar ' + n.id + ' · ' + label}
+                      >
+                        <Tile kind={n.type} />
+                        <span>
+                          {components[n.type][0]} · {n.id}
+                          <small>{label}</small>
+                        </span>
+                        <Focus />
+                      </button>
+                    ))}
+                  </div>
+                  <strong>Como editar</strong>
+                  <p>
+                    <Search />
+                    Use / para buscar um bloco.
+                  </p>
+                  <p>
+                    <MousePointer2 />
+                    Clique para inserir ou arraste até a posição desejada.
+                  </p>
+                  <p>
+                    <Cable />
+                    Ligue a saída à entrada do próximo bloco.
+                  </p>
+                </div>
               )}
             </fieldset>
           </section>
@@ -600,7 +773,9 @@ function Simulation({ g, data, close }: { g: Graph; data: Catalog; close: () => 
   }
   function download() {
     const a = document.createElement('a')
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(res?.trace, null, 2)], { type: 'application/json' }))
+    a.href = URL.createObjectURL(
+      new Blob([JSON.stringify(res?.trace, null, 2)], { type: 'application/json' }),
+    )
     a.download = 'nexo-trace.json'
     a.click()
     setTimeout(() => URL.revokeObjectURL(a.href), 1000)
@@ -689,7 +864,10 @@ function Simulation({ g, data, close }: { g: Graph; data: Catalog; close: () => 
           <small>Para outra conta, altere a unidade no NEXO.</small>
           <label>
             Canal
-            <select value={settings.channel} onChange={(e) => configure({ ...settings, channel: e.target.value })}>
+            <select
+              value={settings.channel}
+              onChange={(e) => configure({ ...settings, channel: e.target.value })}
+            >
               <option value="webchat">Webchat</option>
               <option value="whatsapp">WhatsApp</option>
               <option value="instagram">Instagram</option>
@@ -753,7 +931,11 @@ function Simulation({ g, data, close }: { g: Graph; data: Catalog; close: () => 
                 <div className="fx-pair">
                   <label>
                     Status
-                    <input type="number" value={item.status} onChange={(e) => update('status', e.target.value)} />
+                    <input
+                      type="number"
+                      value={item.status}
+                      onChange={(e) => update('status', e.target.value)}
+                    />
                   </label>
                   <label>
                     Tempo (ms)
@@ -846,7 +1028,9 @@ function Simulation({ g, data, close }: { g: Graph; data: Catalog; close: () => 
                   required
                   autoComplete="off"
                   type={res.state.status === 'collecting' ? 'password' : 'text'}
-                  placeholder={res.state.status === 'collecting' ? 'Use apenas dados fictícios' : 'Sua resposta'}
+                  placeholder={
+                    res.state.status === 'collecting' ? 'Use apenas dados fictícios' : 'Sua resposta'
+                  }
                   value={reply}
                   onChange={(e) => type(e.target.value)}
                 />

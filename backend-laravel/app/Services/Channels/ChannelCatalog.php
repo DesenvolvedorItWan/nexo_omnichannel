@@ -31,7 +31,7 @@ final class ChannelCatalog
     {
         return new Channel($this->n->unit, $item['id'], $item['type'], $item['name'] ?? $item['id'],
             ($item['active'] ?? true) ? 'active' : 'disabled', ($item['service'] ?? '') ?: null,
-            Arr::only($item, ['ref', 'flow_id', 'survey']), $config);
+            Arr::only($item, ['ref', 'flow_id', 'survey', 'widget']), $config);
     }
 
     private function legacy(?string $type, array $known = []): iterable

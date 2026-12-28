@@ -1,11 +1,10 @@
 import {
-  Globe,
+  Webhook,
   Bot,
   Database,
   Sheet,
-  Sparkles,
   MessagesSquare,
-  Contact,
+  ClipboardPenLine,
   ListChecks,
   GitBranch,
   Tags,
@@ -18,24 +17,23 @@ import {
   Flag,
   Play,
   MessageSquareText,
-  ListTree,
-  Split,
+  ListOrdered,
+  Waypoints,
   Variable,
-  Forward,
+  Route,
   Headset,
   Timer,
   Clock3,
   CheckCheck,
-  Square,
+  CircleStop,
 } from 'lucide-react'
 export const components = {
-  rest: ['API REST', Globe, 'Integrações'],
+  rest: ['API REST', Webhook, 'Integrações'],
   bot: ['Robô / Dialogflow', Bot, 'Integrações'],
   mysql: ['MySQL', Database, 'Integrações'],
   sheets: ['Google Sheets', Sheet, 'Integrações'],
-  morpheus: ['IA / Morpheus', Sparkles, 'Integrações'],
   genesys: ['Genesys Mobile Service', MessagesSquare, 'Integrações'],
-  collect: ['Solicitar dados', Contact, 'Entrada'],
+  collect: ['Solicitar dados', ClipboardPenLine, 'Entrada'],
   dynamic: ['URA dinâmica', ListChecks, 'Entrada'],
   advanced: ['Decisão avançada', GitBranch, 'Ramificação'],
   categorize: ['Categorização', Tags, 'Ações'],
@@ -48,15 +46,15 @@ export const components = {
   processEnd: ['Fim de processo', Flag, 'Fim'],
   start: ['Início', Play, 'Entrada'],
   message: ['Mensagem', MessageSquareText, 'Ações'],
-  ura: ['URA', ListTree, 'Entrada'],
-  decision: ['Decisão', Split, 'Ramificação'],
+  ura: ['URA', ListOrdered, 'Entrada'],
+  decision: ['Decisão', Waypoints, 'Ramificação'],
   hours: ['Grupo de horário', Clock3, 'Ramificação'],
   set: ['Setar variáveis', Variable, 'Ações'],
   wait: ['Espera', Timer, 'Ações'],
-  redirect: ['Redirecionar', Forward, 'Integrações'],
+  redirect: ['Redirecionar', Route, 'Integrações'],
   handoff: ['Serviço', Headset, 'Integrações'],
   finish: ['Finalização', CheckCheck, 'Fim'],
-  end: ['Fim', Square, 'Fim'],
+  end: ['Fim', CircleStop, 'Fim'],
 } as const
 export type Kind = keyof typeof components
 export type Point = { x: number; y: number }
@@ -217,7 +215,6 @@ export function ports(n: Step): Record<string, string> {
     case 'sheets':
     case 'bot':
     case 'genesys':
-    case 'morpheus':
     case 'collect':
     case 'cards':
       return { next: 'Sucesso', error: 'Erro', timeout: 'Tempo de espera' }
@@ -284,7 +281,6 @@ export function initial(k: Kind, data: Catalog): Config {
     mysql: { mapping: 'results.0.id=registro' },
     sheets: { mapping: 'results.0.email=correio' },
     bot: { mapping: 'intent=intencao\nmessage=resposta_bot' },
-    morpheus: { mapping: 'text=resposta_ia' },
     genesys: { mapping: 'sessionId=sessao_externa' },
     collect: { variable: 'resposta', validation: 'email', timeout: 120, mask: 'hidden' },
     dynamic: {

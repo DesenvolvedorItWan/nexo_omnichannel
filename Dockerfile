@@ -4,6 +4,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY index.html vite.config.ts tsconfig.json ./
 COPY src ./src
+COPY backend-laravel/resources/js/webchat.js ./backend-laravel/resources/js/webchat.js
 RUN npm run build
 
 FROM php:8.4-apache-bookworm AS php-base

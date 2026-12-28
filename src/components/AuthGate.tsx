@@ -1,6 +1,9 @@
+import { usePageTitle } from '../lib/usePageTitle'
 import React, { useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { LoginIllustration } from './LoginIllustration'
+import { NexoMark } from './NexoMark'
+import { NexoLogo } from './MarcaCorporativa'
 import './glass-login.css'
 export interface AuthUser {
   id: string
@@ -14,6 +17,7 @@ export function AuthGate({
   onAuthenticated: (user: AuthUser) => void
 }) {
   const [email, setEmail] = useState('')
+  usePageTitle('Login')
   const [password, setPassword] = useState('')
   const [showPwd, setShowPwd] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -45,60 +49,65 @@ export function AuthGate({
       <div className="login-layout">
         <section className="login-intro">
           <h1>
-            NEXO
+            <NexoMark wordmark />
             <span>Sistema de atendimento omnichannel</span>
           </h1>
           <LoginIllustration />
         </section>
-        <form className="glass-card" onSubmit={handleLogin} aria-labelledby="login-heading">
-          <h2 id="login-heading">Login</h2>
-          {error && (
-            <div className="glass-error" role="alert">
-              {error}
-            </div>
-          )}
-          <label htmlFor="login-email">E-mail</label>
-          <input
-            id="login-email"
-            type="email"
-            autoComplete="username"
-            placeholder="seu.nome@empresa.com.br"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-          <label htmlFor="login-password">Senha</label>
-          <div className="glass-password">
+        <div className="login-column">
+          <form className="glass-card" onSubmit={handleLogin} aria-labelledby="login-heading">
+            <h2 id="login-heading">Login</h2>
+            {error && (
+              <div className="glass-error" role="alert">
+                {error}
+              </div>
+            )}
+            <label htmlFor="login-email">E-mail</label>
             <input
-              id="login-password"
-              type={showPwd ? 'text' : 'password'}
-              autoComplete="current-password"
-              placeholder="Digite sua senha"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              id="login-email"
+              type="email"
+              autoComplete="username"
+              placeholder="seu.nome@empresa.com.br"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               required
             />
-            <button
-              type="button"
-              aria-controls="login-password"
-              aria-label={showPwd ? 'Ocultar senha' : 'Mostrar senha'}
-              onClick={() => setShowPwd(!showPwd)}
-            >
-              {showPwd ? <EyeOff size={17} /> : <Eye size={17} />}
+            <label htmlFor="login-password">Senha</label>
+            <div className="glass-password">
+              <input
+                id="login-password"
+                type={showPwd ? 'text' : 'password'}
+                autoComplete="current-password"
+                placeholder="Digite sua senha"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+              <button
+                type="button"
+                aria-controls="login-password"
+                aria-label={showPwd ? 'Ocultar senha' : 'Mostrar senha'}
+                onClick={() => setShowPwd(!showPwd)}
+              >
+                {showPwd ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </div>
+            <button type="button" aria-expanded={help} className="glass-help" onClick={() => setHelp(!help)}>
+              Esqueci minha senha
             </button>
-          </div>
-          <button type="button" aria-expanded={help} className="glass-help" onClick={() => setHelp(!help)}>
-            Esqueci minha senha
-          </button>
-          {help && (
-            <p role="status">
-              Para redefinir sua senha, solicite ajuda à TI da empresa.
-            </p>
-          )}
-          <button type="submit" className="glass-submit" disabled={busy}>
-            {busy ? 'Verificando…' : 'Entrar'}
-          </button>
-        </form>
+            {help && (
+              <p role="status">
+                Para redefinir sua senha, solicite ajuda à TI da empresa.
+              </p>
+            )}
+            <button type="submit" className="glass-submit" disabled={busy}>
+              {busy ? 'Verificando…' : 'Entrar'}
+            </button>
+          </form>
+          <footer className="login-credit">
+            Desenvolvido por <NexoLogo size={11} />
+          </footer>
+        </div>
       </div>
     </main>
   )

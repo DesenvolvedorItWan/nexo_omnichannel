@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Validator;
 
 final class FlowConnections
 {
-    const TYPES = ['rest' => 'API REST', 'bot' => 'Robô / Dialogflow', 'mysql' => 'MySQL', 'sheets' => 'Google Sheets', 'morpheus' => 'IA / Morpheus', 'genesys' => 'Genesys Mobile Service'];
+    const TYPES = ['rest' => 'API REST', 'bot' => 'Robô / Dialogflow', 'mysql' => 'MySQL', 'sheets' => 'Google Sheets', 'genesys' => 'Genesys Mobile Service'];
 
     const KEY = 'fx_connection_';
 
@@ -28,7 +28,6 @@ final class FlowConnections
                 'bot' => [['inputVar' => 'required|'.$var, 'confidence' => 'numeric|between:0,1', 'mode' => 'in:text,voice', 'contextVar' => $var, 'fallback' => 'string|max:200'], ['inputVar' => 'entrada', 'confidence' => 0.6, 'mode' => 'text']],
                 'mysql' => [['operation' => 'in:select,insert', 'limit' => 'integer|between:1,100', 'order' => 'in:asc,desc'], ['operation' => 'select', 'limit' => 10, 'order' => 'asc']],
                 'sheets' => [['range' => 'required|string|regex:/^[A-Z]{1,3}[1-9]\d{0,5}:[A-Z]{1,3}[1-9]\d{0,5}$/D', 'header' => 'boolean', 'retention' => 'boolean'], ['range' => 'A1:C20', 'header' => true, 'retention' => false]],
-                'morpheus' => [['inputVar' => 'required|'.$var, 'contextVar' => $var, 'fallback' => 'string|max:200', 'tokens' => 'integer|between:1,1024'], ['inputVar' => 'entrada', 'tokens' => 150]],
                 'genesys' => [['contactVar' => 'required|'.$var, 'subjectVar' => 'required|'.$var, 'summaryVar' => 'required|'.$var, 'historyVar' => $var, 'inactivity' => 'integer|between:1,1440', 'escape' => 'string|max:40'], ['contactVar' => 'contato_codigo', 'subjectVar' => 'entrada', 'summaryVar' => 'entrada', 'inactivity' => 15, 'escape' => 'sair']],
             };
             $items[$type] = $node($label, $type, $rules + $extra, $defaults + $init, ['next', 'error', 'timeout']);
@@ -63,7 +62,7 @@ final class FlowConnections
     {
         abort_unless(preg_match('/^fc_[0-9a-f-]{36}$/D', $id), 422);
         $row = $n->settings(self::KEY.$id, null);
-        abort_unless($row && (! $type || $row['type'] === $type), 422, 'Conexão indisponível nesta unidade.');
+        abort_unless($row && isset(self::TYPES[$row['type']]) && (! $type || $row['type'] === $type), 422, 'Conexão indisponível nesta unidade.');
 
         return $row;
     }
@@ -73,6 +72,9 @@ final class FlowConnections
         $items = [];
         foreach ($n->table('settings')->where('key', 'like', 'fx[_]connection[_]%')->orderBy('key')->pluck('key') as $key) {
             $row = $n->settings($key);
+            if (! isset(self::TYPES[$row['type']])) {
+                continue;
+            }
             $items[] = array_intersect_key($row, array_flip(['id', 'type', 'name', 'active', 'tested', 'result', 'audit'])) + ['enabled' => self::enabled($row['type'])];
         }
 
@@ -113,7 +115,6 @@ final class FlowConnections
             'rest' => ['auth' => 'required|in:none,basic,bearer,key', 'token' => 'required_unless:auth,none|string|max:4096', 'user' => 'required_if:auth,basic|string|max:255', 'keyName' => 'required_if:auth,key|string|max:70', 'headers' => 'array|max:20', 'headers.*' => 'string|max:500', 'body' => 'array|max:100', 'filter' => 'string|max:128', 'method' => 'required|in:GET,POST'] + $base,
             'bot' => ($c['provider'] ?? 'gateway') === 'dialogflow' ? ['provider' => 'in:dialogflow', 'bot' => 'required|string|regex:/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/D', 'token' => 'required|string|max:4096'] : ['provider' => 'in:gateway', 'bot' => 'required|string|max:128'] + $base,
             'genesys' => ['userData' => 'array|max:30', 'fields' => 'array|max:30'] + $base,
-            'morpheus' => ['prompt' => 'required|string|max:2000', 'instructions' => 'required|string|max:1500', 'model' => 'required|string|max:100', 'noTraining' => 'accepted', 'pricePerMillion' => 'required|numeric|min:0.001', 'maxCost' => 'required|numeric|min:0.000001|max:1'] + $base,
             'sheets' => ['sheet' => 'required|string|max:400', 'tab' => 'required|string|max:80', 'token' => 'required|string|max:4096'],
             'mysql' => ['host' => 'required|string|max:253', 'database' => 'required|string', 'user' => 'required|string', 'password' => 'required|string', 'table' => 'required|string', 'columns' => 'required|array|list|min:1|max:25', 'where' => 'array|max:10', 'sort' => 'sometimes|string', 'insert' => 'array|max:10', 'writeUser' => 'required_with:insert|string', 'writePassword' => 'required_with:insert|string'],
         };

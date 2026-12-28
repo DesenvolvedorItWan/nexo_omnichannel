@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { ArrowUpRight, Plus, Trash2, FileImage } from 'lucide-react'
 import {
   api,
-  choice,
   components,
+  choice,
   vars,
   type Graph,
   type Step,
@@ -17,6 +17,7 @@ export function Properties({
   g,
   data,
   apply,
+  locate,
   go,
   fail,
 }: {
@@ -24,6 +25,7 @@ export function Properties({
   g: Graph
   data: Catalog
   apply: (c: Config, remove?: number) => void
+  locate: (n: Step) => void
   go: (id: string) => void
   fail: (message: string) => void
 }) {
@@ -31,6 +33,8 @@ export function Properties({
     k = n.type,
     all = vars(data, g),
     [busy, setBusy] = useState(false)
+  const [filter, setFilter] = useState('')
+  const target = g.nodes.find((t) => t.id === c.node_id)
   const patch = (v: Config) => apply({ ...c, ...v })
   const field = (key: string, label: string, type = 'text', defaultValue = '', max = 604800) => (
     <label>
@@ -121,11 +125,7 @@ export function Properties({
   }
   return (
     <fieldset className="fx-fields" disabled={busy}>
-      <small>
-        {components[k][0]} · {n.id}
-      </small>
-
-      {['rest', 'mysql', 'sheets', 'bot', 'morpheus', 'genesys'].includes(k) && (
+      {['rest', 'mysql', 'sheets', 'bot', 'genesys'].includes(k) && (
         <>
           {select('connection', 'Conexão', [
             ['', 'Selecione'],
@@ -164,7 +164,7 @@ export function Properties({
               {check('retention', 'Manter valores na sessão')}
             </>
           )}
-          {['bot', 'morpheus'].includes(k) && (
+          {k === 'bot' && (
             <>
               {variable('inputVar', 'Mensagem a interpretar')}
               {variable('contextVar', 'Contexto')}
@@ -177,7 +177,6 @@ export function Properties({
               {pick('mode', 'Modo', { text: 'Texto', voice: 'Voz pelo provedor' })}
             </>
           )}
-          {k === 'morpheus' && field('tokens', 'Máximo de tokens', 'number', '150', 1024)}
           {k === 'genesys' && (
             <>
               {variable('contactVar', 'Contato')}
@@ -195,7 +194,8 @@ export function Properties({
           </label>
         </>
       )}
-      {['collect', 'cards', 'dynamic', 'catalog'].includes(k) && area('text', k === 'collect' ? 'Mensagem (opcional)' : 'Mensagem obrigatória')}
+      {['collect', 'cards', 'dynamic', 'catalog'].includes(k) &&
+        area('text', k === 'collect' ? 'Mensagem (opcional)' : 'Mensagem obrigatória')}
       {['collect', 'cards', 'dynamic', 'internal', 'return'].includes(k) &&
         field('variable', 'Variável de destino')}
       {['collect', 'cards', 'dynamic'].includes(k) && (
@@ -300,7 +300,11 @@ export function Properties({
               </label>
               <label>
                 Link HTTPS
-                <input type="url" value={p.url || ''} onChange={(e) => cardChange(i, { url: e.target.value })} />
+                <input
+                  type="url"
+                  value={p.url || ''}
+                  onChange={(e) => cardChange(i, { url: e.target.value })}
+                />
               </label>
               <label>
                 Imagem
@@ -355,7 +359,9 @@ export function Properties({
                 Adicionar botão
               </button>
               {pages.length > 1 && (
-                <button onClick={() => patch({ cards: pages.filter((_, j) => j !== i) })}>Remover cartão</button>
+                <button onClick={() => patch({ cards: pages.filter((_, j) => j !== i) })}>
+                  Remover cartão
+                </button>
               )}
             </fieldset>
           ))}
@@ -415,14 +421,15 @@ export function Properties({
       {k === 'end' && <p>Encerra a automação e mantém o protocolo aberto para a equipe.</p>}
       {(k === 'message' || k === 'ura') && (
         <>
+          {area('text', k === 'message' ? 'Texto da mensagem' : 'Mensagem obrigatória')}
           {check('retention', 'Retenção no histórico')}
           <div className="fx-pair">
             {select(
               'mode',
               'Bot',
               [
-                ['text', 'Text'],
-                ['voice', 'Speech'],
+                ['text', 'Texto'],
+                ['voice', 'Voz'],
               ],
               'text',
             )}
@@ -433,7 +440,7 @@ export function Properties({
               'auto',
             )}
           </div>
-          {c.mode === 'voice' && <small>Speech usa o texto alternativo nesta versão.</small>}
+          {c.mode === 'voice' && <small>Voz usa o texto alternativo nesta versão.</small>}
         </>
       )}
       {k === 'message' && (
@@ -449,8 +456,7 @@ export function Properties({
           )}
           {field('hsm', 'HSM aprovado · nome do modelo')}
           {check('force', 'Forçar HSM')}
-          {field('delay', 'Delay em segundos', 'number', '0')}
-          {area('text', 'Texto da mensagem')}
+          {field('delay', 'Atraso em segundos', 'number', '0')}
         </>
       )}
       {k === 'ura' && (
@@ -468,20 +474,25 @@ export function Properties({
             ],
             'text',
           )}
-          {c.display === 'buttons' && <small>Até 3 botões no WhatsApp. Os demais canais recebem texto.</small>}
+          {c.display === 'buttons' && (
+            <small>Até 3 botões no WhatsApp. Os demais canais recebem texto.</small>
+          )}
           {field('title', 'Título')}
           <label>
             <span>
               <FileImage size={15} /> Cabeçalho · PNG/JPG até 1 MB
             </span>
-            <input type="file" accept="image/png,image/jpeg" onChange={(e) => void header(e.target.files?.[0])} />
+            <input
+              type="file"
+              accept="image/png,image/jpeg"
+              onChange={(e) => void header(e.target.files?.[0])}
+            />
           </label>
           {c.filename && (
             <button type="button" onClick={() => patch({ header: undefined, filename: undefined })}>
               Remover {c.filename}
             </button>
           )}
-          {area('text', 'Mensagem obrigatória')}
           {field('footer', 'Rodapé')}
           {field('alternate', 'Mensagem alternativa')}
           {field('variable', 'Guardar resposta em')}
@@ -493,7 +504,9 @@ export function Properties({
                   Número
                   <input
                     value={o}
-                    onChange={(e) => patch({ options: options.map((v, j) => (j === i ? e.target.value : v)) })}
+                    onChange={(e) =>
+                      patch({ options: options.map((v, j) => (j === i ? e.target.value : v)) })
+                    }
                   />
                 </label>
                 <label className="fx-check">
@@ -626,16 +639,66 @@ export function Properties({
           <label>
             Destino
             <select
-              value={c.variable !== undefined ? 'variable' : 'flow'}
-              onChange={(e) => apply(e.target.value === 'variable' ? { variable: '' } : { flow_id: '' })}
+              value={c.variable !== undefined ? 'variable' : c.flow_id !== undefined ? 'flow' : 'block'}
+              onChange={(e) =>
+                apply(
+                  e.target.value === 'block'
+                    ? { node_id: '' }
+                    : e.target.value === 'variable'
+                      ? { variable: '' }
+                      : { flow_id: '' },
+                )
+              }
             >
-              <option value="flow">Fixo</option>
-              <option value="variable">Por variável</option>
+              <option value="block">Componente deste fluxo</option>
+              <option value="flow">Outro fluxo</option>
+              <option value="variable">Fluxo por variável</option>
             </select>
           </label>
-          {c.variable !== undefined
-            ? variable('variable', 'Variável de fluxo')
-            : select('flow_id', 'Fluxo', [['', 'Selecione'], ...flows.map((f) => [f.id, f.name])])}
+          {c.variable !== undefined ? (
+            variable('variable', 'Variável de fluxo')
+          ) : c.flow_id !== undefined ? (
+            select('flow_id', 'Fluxo', [['', 'Selecione'], ...flows.map((f) => [f.id, f.name])])
+          ) : (
+            <>
+              <label>
+                Filtrar destino
+                <input
+                  type="search"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  placeholder="Nome, texto ou ID"
+                />
+              </label>
+              {select('node_id', 'Componente de destino', [
+                ['', 'Escolha o bloco'],
+                ...g.nodes
+                  .filter((t) => t.id !== n.id && t.type !== 'start')
+                  .map((t) => {
+                    const hint =
+                      t.type === 'handoff'
+                        ? data.services.find((s) => s.id === t.config.service)?.nome
+                        : t.config.title || t.config.text
+                    return [
+                      t.id,
+                      [components[t.type][0], t.id, hint?.slice(0, 55)].filter(Boolean).join(' · '),
+                    ]
+                  })
+                  .filter(
+                    ([id, title]) =>
+                      id === c.node_id || title.toLowerCase().includes(filter.toLowerCase().trim()),
+                  ),
+              ])}
+              {target ? (
+                <button type="button" onClick={() => locate(target)}>
+                  Ir para {target.id}
+                  <ArrowUpRight />
+                </button>
+              ) : (
+                <small>O salto é direto, sem desenhar uma seta.</small>
+              )}
+            </>
+          )}
           <table>
             <tbody>
               {flows
@@ -657,7 +720,10 @@ export function Properties({
       {k === 'handoff' && (
         <>
           {select('service', 'Serviço', [['', 'Selecione'], ...data.services.map((s) => [s.id, s.nome])])}
-          {select('agent', 'Agente', [['', 'Fila de atendimento'], ...data.agents.map((a) => [a.id, a.name])])}
+          {select('agent', 'Agente', [
+            ['', 'Fila de atendimento'],
+            ...data.agents.map((a) => [a.id, a.name]),
+          ])}
           {check('priority', 'Fila prioritária')}
           {variable('overflow', 'Transbordo por variável')}
           {check('survey', 'Pesquisa ao encerrar')}

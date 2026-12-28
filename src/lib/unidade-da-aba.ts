@@ -37,12 +37,22 @@ export function ehPedidoDaApi(url: string, origem: string): boolean {
 
 export function instalarUnidadeDaAba(){
   const original=window.fetch.bind(window)
-  window.fetch=(input,init)=>{
+  let leaving=false
+  window.fetch=async(input,init)=>{
     const id=unidadeDaAba()
     const url=input instanceof Request?input.url:String(input)
-    if(!id||!ehPedidoDaApi(url,location.origin))return original(input,init)
-    const headers=new Headers(init?.headers??(input instanceof Request?input.headers:undefined))
-    headers.set(CABECALHO_UNIDADE,id)
-    return original(input,{...init,headers})
+    if(!ehPedidoDaApi(url,location.origin))return original(input,init)
+    if(id){
+      const headers=new Headers(init?.headers??(input instanceof Request?input.headers:undefined))
+      headers.set(CABECALHO_UNIDADE,id)
+      init={...init,headers}
+    }
+    const response=await original(input,init)
+    if(!leaving && response.status===401 && response.headers.get('X-Nexo-Session')==='ended'){
+      leaving=true
+      guardarUnidadeDaAba(null)
+      location.replace('/')
+    }
+    return response
   }
 }

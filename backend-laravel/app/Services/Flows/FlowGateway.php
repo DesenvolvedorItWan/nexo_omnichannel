@@ -107,17 +107,6 @@ final class FlowGateway
         return ['results' => $rows];
     }
 
-    private function redact(string $s, array $vars): string
-    {
-        foreach (['nome', 'primeiro_nome', 'telefone', 'email', 'cpf', 'cnpj', 'endereco', 'contato_codigo', 'protocolo'] as $key) {
-            if (is_scalar($vars[$key] ?? null) && trim((string) $vars[$key]) !== '') {
-                $s = str_ireplace((string) $vars[$key], '[privado]', $s);
-            }
-        }
-
-        return preg_replace('~[\w.+-]+@[\w.-]+|\+?\d[\d\s()./-]{6,}\d|https?://\S+~iu', '[privado]', $s);
-    }
-
     public function invoke(string $type, #[\SensitiveParameter] array $c, array $step, #[\SensitiveParameter] array $vars, string $identity): array
     {
         if (! FlowConnections::enabled($type)) {
@@ -173,17 +162,6 @@ final class FlowGateway
                 }
                 $body = ['bot' => $c['bot'], 'message' => $value('inputVar'), 'context' => $value('contextVar'), 'mode' => $step['mode'], 'session' => hash('sha256', $identity)];
                 break;
-            case 'morpheus':
-                $body = ['model' => $c['model'], 'prompt' => $c['prompt'], 'instructions' => $c['instructions'], 'input' => $value('inputVar'), 'context' => $value('contextVar'), 'max_tokens' => $step['tokens'], 'store' => false, 'training' => false];
-                foreach (['input', 'context', 'instructions', 'prompt'] as $k) {
-                    $body[$k] = $this->redact($body[$k], $vars);
-                }
-                $estimate = strlen(json_encode($body, JSON_THROW_ON_ERROR)) + $step['tokens'];
-                if (! $c['noTraining'] || $estimate * $c['pricePerMillion'] / 1000000 > $c['maxCost']) {
-                    throw new \RuntimeException('budget');
-                }
-                $body['max_cost'] = $c['maxCost'];
-                break;
             case 'genesys':
                 if (trim($vars['entrada'] ?? '') === $step['escape']) {
                     throw new \RuntimeException('escape');
@@ -214,7 +192,6 @@ final class FlowGateway
     public static function validateResponse(string $type, mixed $data, array $c, array $step): array
     {
         $valid = match ($type) {
-            'morpheus' => is_string($data['text'] ?? null) && $data['text'] !== '' && ($data['training'] ?? true) === false && is_numeric($data['cost'] ?? null) && $data['cost'] >= 0 && $data['cost'] <= $c['maxCost'],
             'bot' => is_string($data['intent'] ?? null) && $data['intent'] !== '' && is_numeric($data['confidence'] ?? null) && $data['confidence'] >= $step['confidence'] && $data['confidence'] <= 1,
             'genesys' => is_string($data['sessionId'] ?? null) && $data['sessionId'] !== '',
             default => is_array($data)

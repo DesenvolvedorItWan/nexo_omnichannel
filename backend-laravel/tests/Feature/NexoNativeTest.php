@@ -143,7 +143,7 @@ class NexoNativeTest extends TestCase
         $paths = collect(app('router')->getRoutes()->getRoutes())
             ->map(fn ($route) => $route->uri())
             ->filter(fn ($uri) => str_starts_with($uri, 'api/auth/'))->sort()->values()->all();
-        $this->assertSame(['api/auth/login', 'api/auth/logout', 'api/auth/status'], $paths);
+        $this->assertSame(['api/auth/login', 'api/auth/logout', 'api/auth/password', 'api/auth/status'], $paths);
         $this->getJson('/api/auth/status')->assertExactJsonStructure(['authenticated', 'initialized', 'user', 'security']);
         $this->assertFalse(Schema::hasTable('itwan_identities'));
     }

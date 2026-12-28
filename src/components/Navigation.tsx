@@ -1,3 +1,5 @@
+import {NexoMark} from './NexoMark'
+import {AccountPassword} from './AccountPassword'
 import {useEffect,useRef,useState} from 'react'
 import {Activity,Bot,BriefcaseBusiness,Building2,CalendarClock,ChartColumn,ChevronDown,Clock3,ContactRound,DoorOpen,FileText,House,Infinity as Meta,Landmark,LogOut,Megaphone,MessagesSquare,Monitor,Plug,Radio,Search,Settings2,ShieldCheck,Tags,TextQuote,UserRoundSearch,UsersRound,Workflow,X,type LucideIcon} from 'lucide-react'
 import {NexoLogo} from './MarcaCorporativa'
@@ -26,7 +28,7 @@ export const areas:Area[]=[
  ]},
  {id:'admin',title:'Administração',icon:Settings2,links:[
   ['accounts','Empresas',Landmark,'contas'],['channels','Canais de atendimento',Radio,'WhatsApp Instagram Webchat'],['meta','Meta Business',Meta],
-  ['integrations','Integrações',Plug,'CV CRM Sienge'],['Sistema/Ver/editar classificações','Central de classificação',Tags,'categorias contatos atendimento'],['operations','Filas e infraestrutura',Activity,'servidor']
+  ['integrations','Integrações',Plug,'CV CRM Sienge'],['Sistema/Ver/editar classificações','Central de classificação',Tags,'categorias contatos atendimento'],['privacy','Privacidade e retenção',ShieldCheck,'dados LGPD'],['operations','Filas e infraestrutura',Activity,'servidor']
  ]}
 ]
 export const destinations=areas.flatMap(a=>a.links.map(l=>l[0])).concat('history')
@@ -62,7 +64,7 @@ export function Navigation({current,navigate,logout}:{current:string,navigate:(i
   if(query)setTimeout(()=>nav.current?.querySelector<HTMLButtonElement>('[aria-current=page]')?.focus(),0)
  }
  return <aside className="nx-rail" aria-label="Menu principal">
-  <header><MessagesSquare size={25} strokeWidth={2.2}/><strong>NEXO</strong></header>
+  <header><NexoMark wordmark/></header>
   <label className="rail-search"><Search size={16}/><input ref={input} aria-label="Buscar no menu" aria-keyshortcuts="Control+k Meta+k" placeholder="Buscar no menu" value={query} onChange={e=>search(e.target.value)}
    onKeyDown={e=>{if(e.key==='Escape')search('');if(e.key==='Enter'&&groups.length)go(groups[0].links[0][0])}}/>
    {query?<button type="button" title="Limpar busca" aria-label="Limpar busca" onClick={()=>{search('');input.current?.focus()}}><X size={15}/></button>:<kbd>Ctrl K</kbd>}
@@ -95,6 +97,6 @@ export function Toolbar({name,area,warn}:{name:string,area:Area,warn:(msg:string
    {units.map(u=><option key={u.id} value={u.id}>{u.name}</option>)}
   </select><ChevronDown size={14}/></label>:<span className="nx-company"><Building2 size={18}/>{units[0]?.name||network.empresaAtual?.nome}</span>}
   <span className="nx-area-label">{area.title}</span>
-  <span className="nx-user">{name}<Initials name={name}/></span>
+  <span className="nx-user"><AccountPassword/>{name}<Initials name={name}/></span>
  </header>
 }

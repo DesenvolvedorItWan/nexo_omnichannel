@@ -18,12 +18,13 @@ import {
   type Connection,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { Lock, Folder } from 'lucide-react'
+import { Library, Tile, branch, tone, tint } from './BlockKit'
+import { ArrowUpRight, Lock, Folder, CircleCheck, CircleDashed } from 'lucide-react'
 import {
   components,
   ports,
   types,
-  groupNames,
+  type Catalog,
   uid,
   type Graph,
   type Step,
@@ -34,7 +35,22 @@ import {
 
 function Card({ id, data, selected }: NodeProps) {
   const n = data.step as Step
-  const [title, Icon] = components[n.type]
+  const [title] = components[n.type]
+  const shortcuts = data.shortcuts as Map<string, Step>
+  const locate = data.inspect as (n: Step) => void
+  const jump = (dest: Step) => (
+    <button
+      className="fx-direct nodrag nopan"
+      title={'Ir para ' + components[dest.type][0] + ' · ' + dest.id}
+      onClick={(ev) => {
+        ev.stopPropagation()
+        locate(dest)
+      }}
+    >
+      <ArrowUpRight />
+      {dest.id}
+    </button>
+  )
   const p = ports(n),
     update = useUpdateNodeInternals()
   useEffect(() => {
@@ -42,6 +58,7 @@ function Card({ id, data, selected }: NodeProps) {
   }, [id, JSON.stringify(p)])
   const c = n.config
   const brief =
+    (data.destination as string) ||
     c.mapping ||
     c.category ||
     c.title ||
@@ -60,18 +77,31 @@ function Card({ id, data, selected }: NodeProps) {
           ? c.variable
           : '')
   return (
-    <div className={'fx-node fx-' + n.type + (selected ? ' fx-picked' : '')}>
+    <div style={tint(tone(n.type))} className={'fx-node fx-' + n.type + (selected ? ' fx-picked' : '')}>
       {n.type !== 'start' && <Handle type="target" position={Position.Left} id="in" />}
       <div className="fx-title">
-        <Icon />
+        <Tile kind={n.type} />
         <b>{title}</b>
         {n.locked && <Lock />}
         <small>{id}</small>
       </div>
-      {brief && <p>{brief}</p>}
+      {brief && <p title={brief}>{brief}</p>}
+      {data.local ? (
+        <div className="fx-jump">
+          {components[(data.local as Step).type][0]}
+          {jump(data.local as Step)}
+        </div>
+      ) : null}
       {Object.entries(p).map(([key, label]) => (
-        <div key={key} className="fx-port" title={label}>
+        <div
+          key={key}
+          className="fx-port"
+          style={tint(branch(n.type, key))}
+          title={label + ((data.connected as Set<string>).has(key) ? ' · Conectado' : ' · Sem destino')}
+        >
+          {(data.connected as Set<string>).has(key) ? <CircleCheck size={13} /> : <CircleDashed size={13} />}
           <span>{label}</span>
+          {shortcuts.has(key) && jump(shortcuts.get(key)!)}
           <Handle type="source" position={Position.Right} id={key} />
         </div>
       ))}
@@ -82,7 +112,12 @@ function Frame({ data, selected }: NodeProps) {
   const g = data.group as Group
   return (
     <div
-      className={'fx-frame' + (g.note ? ' fx-note' : '') + (selected ? ' fx-picked' : '')}
+      className={
+        'fx-frame' +
+        (data.auto ? ' fx-auto' : '') +
+        (g.note ? ' fx-note' : '') +
+        (selected ? ' fx-picked' : '')
+      }
       style={{ transform: 'rotate(' + (g.rotation || 0) + 'deg)' }}
     >
       <Folder size={16} />
@@ -101,11 +136,69 @@ export function box(group: Group, g: Graph) {
     y = group.y ?? Math.min(...items.map((n) => n.position.y)) - 52
   const width = group.width ?? Math.max(...items.map((n) => n.position.x + 245)) - x,
     height =
-      group.height ?? Math.max(...items.map((n) => n.position.y + 145 + Object.keys(ports(n)).length * 25)) - y
+      group.height ??
+      Math.max(...items.map((n) => n.position.y + 145 + Object.keys(ports(n)).length * 25)) - y
   return { x, y, width, height }
 }
+// Display-only frames. Never enter graph history, autosave or the runtime.
+function autoFrames(g: Graph): Node[] {
+  const columns: Step[][] = []
+  for (const n of g.nodes.filter((n) => !n.group_id).sort((a, b) => a.position.x - b.position.x)) {
+    const last = columns.at(-1)
+    if (last && n.position.x - last[0].position.x < 70) last.push(n)
+    else columns.push([n])
+  }
+  const blocks: Step[][] = []
+  for (const col of columns) {
+    let bucket: Step[] = []
+    for (const n of col.sort((a, b) => a.position.y - b.position.y)) {
+      if (!bucket.length || n.position.y - bucket[bucket.length - 1].position.y > 420) {
+        bucket = []
+        blocks.push(bucket)
+      }
+      bucket.push(n)
+    }
+  }
+  return blocks.flatMap((items) => {
+    const first = items[0]
+    if (items.length === 1 && first.type === 'start') return []
+    const title = items.some((n) => n.type === 'handoff')
+      ? 'Encaminhamento'
+      : items.some((n) => ['ura', 'dynamic', 'decision', 'advanced'].includes(n.type))
+        ? 'Triagem'
+        : items.some((n) => ['end', 'finish', 'processEnd'].includes(n.type))
+          ? 'Encerramento'
+          : items.some((n) => n.type === 'start')
+            ? 'Recepção'
+            : components[first.type][2]
+    const id = 'auto:' + first.id
+    const group = { id, title, node_ids: items.map((n) => n.id) }
+    const { x, y, width, height } = box(group, g)
+    const overlaps = g.groups.some((f) => {
+      const r = box(f, g)
+      return x < r.x + r.width && x + width > r.x && y < r.y + r.height && y + height > r.y
+    })
+    if (overlaps || g.groups.some((f) => f.id === id)) return []
+    return [
+      {
+        id,
+        type: 'frame',
+        position: { x, y },
+        data: { group, auto: true },
+        style: { width, height, ...tint(tone(first.type)), pointerEvents: 'none' as const },
+        zIndex: -1,
+        draggable: false,
+        selectable: false,
+        focusable: false,
+      },
+    ]
+  })
+}
 export function Canvas({
+  compact,
+  inspect,
   catalogEnabled,
+  services,
   g,
   edit,
   locked,
@@ -117,6 +210,9 @@ export function Canvas({
 }: {
   g: Graph
   edit: (g: Graph) => void
+  services: Catalog['services']
+  compact: boolean
+  inspect: (n: Step) => void
   catalogEnabled: boolean
   locked: boolean
   selected: string[]
@@ -125,6 +221,8 @@ export function Canvas({
   selectEdge: (id: string) => void
   add: (kind: Kind, pos: Point) => void
 }) {
+  const inspectRef = useRef(inspect)
+  inspectRef.current = inspect
   const api = useReactFlow(),
     area = useRef<HTMLDivElement>(null)
   const ready = useNodesInitialized(),
@@ -132,12 +230,15 @@ export function Canvas({
   useEffect(() => {
     if (ready && !fitted.current) {
       fitted.current = true
-      void api.fitView({ padding: 0.15, maxZoom: 1 })
+      void api.fitView({ padding: 0.22, maxZoom: 1 })
     }
   }, [ready, api])
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([])
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([])
-  const frames = useMemo(() => new Map(g.groups.map((group) => [group.id, { ...group, ...box(group, g) }])), [g])
+  const frames = useMemo(
+    () => new Map(g.groups.map((group) => [group.id, { ...group, ...box(group, g) }])),
+    [g],
+  )
   useEffect(() => {
     const framesList: Node[] = Array.from(frames.values()).map((f) => ({
       id: f.id,
@@ -148,14 +249,44 @@ export function Canvas({
       draggable: !locked && !f.locked,
       selected: selected.includes(f.id),
     }))
+    const byId = new Map(g.nodes.map((n) => [n.id, n]))
+    const shortcuts = new Map<string, Map<string, Step>>()
+    const hidden = new Set<string>()
+    if (compact) {
+      for (const e of g.edges) {
+        const a = byId.get(e.source)!,
+          b = byId.get(e.target)!
+        const dx = b.position.x - a.position.x,
+          dy = Math.abs(b.position.y - a.position.y)
+        if ((dx < 220 || dx > 680 || dy > 360) && edge !== e.id) {
+          if (!shortcuts.has(a.id)) shortcuts.set(a.id, new Map())
+          shortcuts.get(a.id)!.set(e.source_port, b)
+          hidden.add(e.id)
+        }
+      }
+    }
+    const connected = new Map<string, Set<string>>()
+    for (const edge of g.edges) {
+      if (!connected.has(edge.source)) connected.set(edge.source, new Set())
+      connected.get(edge.source)!.add(edge.source_port)
+    }
     setNodes([
+      ...(compact ? autoFrames(g) : []),
       ...framesList,
       ...g.nodes.map((n) => {
         const f = frames.get(n.group_id || '')
         return {
           id: n.id,
           type: 'block',
-          data: { step: n },
+          data: {
+            step: n,
+            shortcuts: shortcuts.get(n.id) ?? new Map(),
+            local: n.type === 'redirect' ? byId.get(n.config.node_id) : undefined,
+            inspect: (target: Step) => inspectRef.current(target),
+            connected: connected.get(n.id) ?? new Set(),
+            destination:
+              n.type === 'handoff' ? services.find((s) => s.id === n.config.service)?.nome : undefined,
+          },
           parentId: f?.id,
           position: { x: n.position.x - (f?.x || 0), y: n.position.y - (f?.y || 0) },
           draggable: !locked && !n.locked && !f?.locked,
@@ -165,28 +296,33 @@ export function Canvas({
       }),
     ])
     setEdges(
-      g.edges.map((e) => {
-        const source = g.nodes.find((n) => n.id === e.source)!
-        const label = ports(source)[e.source_port]
-        const picked = edge === e.id
-        return {
-          id: e.id,
-          source: e.source,
-          target: e.target,
-          sourceHandle: e.source_port,
-          targetHandle: 'in',
-          type: 'smoothstep',
-          selected: picked,
-          interactionWidth: 24,
-          label: label === 'Próximo' ? '' : label,
-          labelStyle: { fill: '#18574f', fontSize: 11, fontWeight: 600 },
-          labelBgBorderRadius: 5,
-          style: { stroke: picked ? '#00765e' : '#8baaa6', strokeWidth: picked ? 3 : 1.7 },
-          markerEnd: { type: MarkerType.ArrowClosed, color: '#548f86' },
-        }
-      }),
+      g.edges
+        .filter((e) => !hidden.has(e.id))
+        .map((e) => {
+          const source = g.nodes.find((n) => n.id === e.source)!
+          const label = ports(source)[e.source_port]
+          const picked = edge === e.id
+          const color = picked ? '#052f30' : branch(source.type, e.source_port)
+          return {
+            id: e.id,
+            source: e.source,
+            target: e.target,
+            sourceHandle: e.source_port,
+            targetHandle: 'in',
+            type: 'smoothstep',
+            selected: picked,
+            interactionWidth: 24,
+            label: label === 'Próximo' ? '' : label,
+            labelStyle: { fill: color, fontSize: 11, fontWeight: 700 },
+            labelBgPadding: [4, 1] as [number, number],
+            labelBgBorderRadius: 5,
+            labelBgStyle: { fill: '#ffffff', stroke: color, strokeOpacity: 0.25 },
+            style: { stroke: color, strokeOpacity: picked ? 1 : 0.78, strokeWidth: picked ? 3 : 2 },
+            markerEnd: { type: MarkerType.ArrowClosed, color },
+          }
+        }),
     )
-  }, [g, frames, locked, selected.join('|'), edge])
+  }, [g, compact, frames, locked, services, selected.join('|'), edge])
   const move = (list: Node[]) => {
     if (locked) return
     const changes = new Map(list.map((n) => [n.id, n.position]))
@@ -215,55 +351,43 @@ export function Canvas({
     })
     selectEdge(e.id)
   }
-  const center = () => {
+  function insert(kind: Kind) {
     const r = area.current!.getBoundingClientRect()
-    return api.screenToFlowPosition({ x: r.x + r.width / 2 - 90, y: r.y + r.height / 2 - 45 })
+    const center = api.screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 })
+    const origin = { x: center.x - 108, y: center.y - 55 }
+    const height = 190
+    // Prefer the current viewport, then reveal the first free slot to the right.
+    const slots = [origin]
+    for (let ring = 1; ring <= g.nodes.length + 1; ring++) {
+      slots.push(
+        { x: origin.x + ring * 282, y: origin.y },
+        { x: origin.x, y: origin.y + ring * 210 },
+        { x: origin.x - ring * 282, y: origin.y },
+        { x: origin.x, y: origin.y - ring * 210 },
+      )
+    }
+    const free = slots.filter(
+      (p) =>
+        !api
+          .getIntersectingNodes({ x: p.x - 20, y: p.y - 20, width: 256, height: height + 40 })
+          .some((n) => n.type === 'block'),
+    )
+    const topLeft = api.screenToFlowPosition({ x: r.left, y: r.top })
+    const bottomRight = api.screenToFlowPosition({ x: r.right, y: r.bottom })
+    const visible = free.find(
+      (p) =>
+        p.x > topLeft.x + 12 &&
+        p.y > topLeft.y + 12 &&
+        p.x + 230 < bottomRight.x &&
+        p.y + height < bottomRight.y,
+    )
+    const pos = visible ?? free[0] ?? origin
+    add(kind, pos)
+    if (!visible) void api.setCenter(pos.x + 108, pos.y + height / 2, { zoom: api.getZoom(), duration: 180 })
   }
   return (
     <>
-      {!locked && (
-        <section className="fx-library">
-          <b>Componentes</b>
-          {groupNames.map((group) => (
-            <div key={group}>
-              <small>{group}</small>
-              {group === 'Integrações' && (
-                <>
-                  <button disabled title="Sem sandbox isolada. Use Decisão avançada.">
-                    Code
-                  </button>
-                  <small>Sem sandbox. Use Decisão avançada.</small>
-                </>
-              )}
-              {types
-                .filter((k) => components[k][2] === group)
-                .map((k) => {
-                  const [name, Icon] = components[k]
-                  return (
-                    <button
-                      key={k}
-                      title={
-                        k === 'catalog' && !catalogEnabled
-                          ? 'Requer uma linha ativa com catálogo e estoque confirmados e a função habilitada.'
-                          : undefined
-                      }
-                      draggable={k !== 'catalog' || catalogEnabled}
-                      disabled={k === 'start' || (k === 'catalog' && !catalogEnabled)}
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData('text/nexo', k)
-                        e.dataTransfer.effectAllowed = 'copy'
-                      }}
-                      onClick={() => add(k, center())}
-                    >
-                      <Icon />
-                      {name}
-                    </button>
-                  )
-                })}
-            </div>
-          ))}
-        </section>
-      )}
+      {!locked && <Library catalogEnabled={catalogEnabled} add={insert} />}
       <div
         className="fx-canvas"
         ref={area}
@@ -308,8 +432,13 @@ export function Canvas({
           minZoom={0.15}
           maxZoom={1.7}
         >
-          <Background color="#bdd1ce" gap={20} size={1.1} />
-          <MiniMap pannable zoomable nodeColor="#5ca494" style={{ width: 135, height: 86 }} />
+          <Background color="#b9cdca" gap={20} size={1.1} />
+          <MiniMap
+            pannable
+            zoomable
+            nodeColor={(node) => (node.data.step ? tone((node.data.step as Step).type) : '#bccdcf')}
+            style={{ width: 135, height: 86 }}
+          />
           <Controls showInteractive={false} />
         </ReactFlow>
       </div>

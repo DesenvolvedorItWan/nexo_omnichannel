@@ -83,6 +83,11 @@ final class Runner
         foreach ($graph['edges'] as $e) {
             $this->links[$e['source']][$e['source_port']] = $e['target'];
         }
+        // Stop unsupported published graphs before any side effects. Engine handles the handoff.
+        $registry = Graph::registry();
+        foreach ($this->nodes as $node) {
+            abort_unless(isset($registry[$node['type']]), 422, 'Componente indisponível. Revise a versão do fluxo.');
+        }
         $this->state->current_node_id ??= collect($graph['nodes'])->firstWhere('type', 'start')['id'];
     }
 
@@ -224,6 +229,13 @@ final class Runner
 
     private function jump(): string
     {
+        if (isset($this->cfg['node_id'])) {
+            $id = $this->cfg['node_id'];
+            abort_unless(isset($this->nodes[$id]) && $this->nodes[$id]['type'] !== 'start' && $id !== $this->state->current_node_id, 422);
+            $this->state->current_node_id = $id;
+
+            return 'redirect';
+        }
         $target = $this->cfg['flow_id'] ?? $this->vars[$this->cfg['variable']] ?? null;
         $store = new FlowStore($this->n);
         $flow = $store->active($target);

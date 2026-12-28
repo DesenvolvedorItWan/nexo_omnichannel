@@ -22,8 +22,8 @@ function Nexo(){
   set(s.user)
  }).catch(e=>warn(e.message))},[])
  if(error)return <main role="alert">{error} <button onClick={()=>location.reload()}>Tentar novamente</button></main>
- if(user===undefined)return <main>Carregando NEXO…</main>
+ if(user===undefined)return null
  if(!user)return <AuthGate onAuthenticated={()=>{guardarUnidadeDaAba(null);location.reload()}}/>
- return <Suspense fallback={<main role="status">Carregando NEXO…</main>}><Workspace user={user} logout={logout} warn={warn}/></Suspense>
+ return <Suspense fallback={null}><Workspace user={user} logout={logout} warn={warn}/></Suspense>
 }
 createRoot(document.getElementById('root')!).render(<Nexo/>)

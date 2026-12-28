@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Services\Nexo;
+use App\Services\PasswordPolicy;
+use App\Services\SessionBinding;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -65,14 +67,52 @@ final class NexoAuth
             abort(401, 'E-mail ou senha incorretos.');
         }
         if ($scrypt) {
-            $updated = DB::table('nexo_auth_users')->where(['id' => $u->id, 'password_hash' => $hash, 'ativo' => 1])->update(['password_hash' => Hash::make($pass)]);
+            $u->password_hash = Hash::make($pass);
+            $updated = DB::table('nexo_auth_users')->where(['id' => $u->id, 'password_hash' => $hash, 'ativo' => 1])->update(['password_hash' => $u->password_hash]);
             abort_unless($updated, 409);
         }
         RateLimiter::clear($key);
         $r->session()->invalidate();
-        $r->session()->put('nexo_user', $u->id);
+        $r->session()->put(['nexo_user' => $u->id, 'nexo_proof' => SessionBinding::proof($u)]);
 
         return ['ok' => true, 'user' => $this->publicUser($u)];
+    }
+
+    public function changePassword(Request $r): array
+    {
+        $user = $r->attributes->get('actor');
+        $data = $r->validate([
+            'current_password' => 'required|string|max:1024',
+            'password' => 'required|string|max:72|confirmed',
+        ], [
+            'password.confirmed' => 'A confirmação não corresponde à nova senha.',
+            'password.max' => 'A senha excede o limite de 72 bytes.',
+        ]);
+        abort_unless(password_verify($data['current_password'], $user->password_hash), 422, 'Senha atual incorreta.');
+        abort_if(password_verify($data['password'], $user->password_hash), 422, 'Escolha uma senha diferente da atual.');
+        PasswordPolicy::check($data['password']);
+        $hash = Hash::make($data['password']);
+        $n = $r->attributes->get('nexo');
+        DB::transaction(function () use ($user, $n, $hash) {
+            $account = DB::table('nexo_auth_users')->where(['id' => $user->id, 'ativo' => 1]);
+            $current = (clone $account)->lockForUpdate()->first();
+            abort_unless($current && hash_equals(SessionBinding::proof($user), SessionBinding::proof($current)), 409, 'Sua sessão mudou. Entre novamente.');
+            $account->update(['password_hash' => $hash, 'session_version' => $current->session_version + 1, 'updated_at' => Nexo::now()]);
+            $n->save(Nexo::id('nx_session_audit'), ['event' => 'password_changed', 'actor' => $user->id, 'at' => Nexo::now()]);
+        });
+        $r->session()->invalidate();
+
+        return ['ok' => true];
+    }
+
+    public function revokeSessions(Request $r): array
+    {
+        $data = $r->validate(['id' => 'required|string|max:180', 'confirm' => 'required|accepted']);
+        $actor = $r->attributes->get('actor');
+        abort_unless($actor->dono, 403);
+        SessionBinding::revoke($r->attributes->get('nexo'), $actor->id, $data['id']);
+
+        return ['ok' => true];
     }
 
     public function logout(Request $r): array
