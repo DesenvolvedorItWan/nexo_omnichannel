@@ -229,6 +229,13 @@ final class Runner
 
     private function jump(): string
     {
+        if (isset($this->cfg['node_id'])) {
+            $id = $this->cfg['node_id'];
+            abort_unless(isset($this->nodes[$id]) && $this->nodes[$id]['type'] !== 'start' && $id !== $this->state->current_node_id, 422);
+            $this->state->current_node_id = $id;
+
+            return 'redirect';
+        }
         $target = $this->cfg['flow_id'] ?? $this->vars[$this->cfg['variable']] ?? null;
         $store = new FlowStore($this->n);
         $flow = $store->active($target);

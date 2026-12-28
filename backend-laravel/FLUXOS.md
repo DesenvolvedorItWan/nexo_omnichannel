@@ -204,3 +204,11 @@ Monitore `nexo.flow.fallback` e os eventos `campaign_missing_batch` (lote ausent
 ### Implantação e retorno
 
 Com backup prévio, aplique `php artisan migrate` antes de liberar a nova aplicação e reinicie os processos de fila. A migração `2026_12_24_000019_campaign_response_routes` acrescenta dois campos opcionais ao lote em `nexo_marketing_batches` e um à sessão. Não exige importação. Para desativar uma rota, restaure a herança no rascunho do disparo. Para reversão de schema, pause a entrada e os workers, exporte os vínculos e reverta o código. Use `php artisan migrate:rollback --step=1` somente se esta for a última migração aplicada. A reversão perde essas três colunas e preserva mensagens, protocolos, lotes e envios.
+
+## Atalhos e caixas no editor
+
+- **Redirecionar → Componente deste fluxo** salta para o ID escolhido na mesma versão e sessão. O bloco usa exatamente um destino em `config.node_id`, `flow_id` ou `variable`. O destino local não recebe aresta adicional no JSON. O validador inclui o salto na verificação de alcance e de ciclos. O motor mantém o limite de passos.
+- **Destinos sem arrastar** permite ligar as saídas de um bloco pelo seletor. São conexões normais. Na vista **Organizar**, retornos e ligações longas ganham um atalho clicável para centralizar o destino. Desative a vista para editar todas as setas no desenho.
+- Ao abrir um fluxo existente com vários blocos, a vista organizada sugere caixas visuais pela proximidade das colunas. Não altera posições, caminhos, rascunhos ou versões publicadas. Caixas persistentes têm precedência. Selecione os blocos com Ctrl e clique em **Criar caixa** ou pressione Ctrl+G. Para remover a caixa preservando os blocos, use **Desagrupar**.
+- A tecla / abre a busca. A lista de saídas sem destino ajuda a localizar ligações pendentes. A validação completa continua no servidor antes de publicar.
+- Atualize backend e workers antes de publicar um fluxo com saltos locais. Para retornar a uma versão do motor sem essa opção, republique primeiro uma definição compatível e aguarde as sessões que usam saltos locais terminarem.

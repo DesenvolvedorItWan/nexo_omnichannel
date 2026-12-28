@@ -68,6 +68,30 @@ final class FlowEngineTest extends TestCase
         return compact('nodes', 'edges');
     }
 
+    public function test_internal_redirect_without_edge_resolves_alias_and_preserves_session(): void
+    {
+        $g = Graph::normalize($this->graph(['start_1' => ['start'], 'jump_1' => ['redirect', ['node_id' => '@target']], '@target' => ['message', ['text' => 'Destino']], 'end_1' => ['end']], ['jump_1' => []]));
+        $this->assertCount(2, $g['edges']);
+        $this->assertSame('msg_1', $g['nodes'][1]['config']['node_id']);
+        $s = (object) ['steps' => 0, 'status' => 'running', 'flow_version_id' => 'v1'];
+        $runner = new Runner(new Nexo('alpha'), $s, [], $g);
+        $events = $runner->run();
+        $this->assertSame(['Destino'], array_column($events, 'text'));
+        $this->assertSame('v1', $s->flow_version_id);
+        $this->assertSame('ended', $s->status);
+        Http::assertNothingSent();
+    }
+
+    public function test_invalid_redirects_and_indirect_cycles_are_rejected(): void
+    {
+        foreach ([[], ['node_id' => 'start_1'], ['node_id' => 'jump_1'], ['node_id' => 'unknown'], ['node_id' => 'end_1', 'flow_id' => 'other']] as $config) {
+            $g = $this->graph(['start_1' => ['start'], 'jump_1' => ['redirect', $config], 'end_1' => ['end']], ['jump_1' => []]);
+            $this->postJson('/api/admin/flows/validate', ['definition' => $g])->assertUnprocessable();
+        }
+        $loop = $this->graph(['start_1' => ['start'], 'jump_1' => ['redirect', ['node_id' => 'jump_2']], 'jump_2' => ['redirect', ['node_id' => 'jump_1']]], ['jump_1' => [], 'jump_2' => []]);
+        $this->postJson('/api/admin/flows/validate', ['definition' => $loop])->assertUnprocessable();
+    }
+
     private function menu(): array
     {
         return $this->graph(['start_1' => ['start'], 'ura_1' => ['ura', ['text' => 'Oi {#nome}', 'options' => ['1', '2'], 'timeout' => 20, 'retries' => 1]], 'svc_1' => ['handoff', ['service' => 's', 'away' => 'Fora do horário']], 'finish_1' => ['finish'], 'end_1' => ['end']], ['ura_1' => ['option_1' => 'svc_1', 'option_2' => 'finish_1', 'timeout' => 'end_1', 'invalid' => 'svc_1'], 'svc_1' => [], 'finish_1' => []]);
