@@ -227,13 +227,15 @@ Ver [contratos e limites do editor e do motor](backend-laravel/FLUXOS-AVANCADOS.
 Consulte [contratos e configuração](backend-laravel/FLUXOS-INTEGRACOES.md). Testes locais em PHP 8.4.28 com SQL Server tempdb, transportes substituídos e nenhum envio externo. Sem ativação das integrações no ambiente.
 
 - [x] PHPUnit completo com 76 testes e 1.130 asserções. FlowIntegrationTest com 6 testes e 200 asserções.
-- [x] REST, bot, MySQL, Sheets, IA e Genesys com sucesso, falha, timeout, retorno inválido e mapeamento. Dialogflow ES simulado com contexto e baixa confiança. Saída local para erro e Code recusado.
+- [x] REST, bot, MySQL, Sheets e Genesys com sucesso, falha, timeout, retorno inválido e mapeamento. Dialogflow ES simulado com contexto e baixa confiança. Saída local para erro e Code recusado.
 - [x] Controle administrativo, escopo de unidade, armazenamento cifrado, proteção de segredos no JSON e em erros, POST com chave, espera assíncrona, filtro de IPs, tamanho de resposta, repetição somente de GET e planos MySQL parametrizados.
 - [x] Pint, typecheck, build e dois cenários Playwright com APIs simuladas. Verificados descarte de credencial, botão Code e seletor de idempotência.
 - [ ] Validar DNS e TLS em ambiente restrito, tempo de retomada do scheduler e falhas depois de gravação externa. Verificar deduplicação no provedor.
 - [ ] Instalar pdo_mysql em homologação e validar certificado, permissões e timeout. Manter escrita bloqueada até autorização.
 - [ ] Validar Sheets e Dialogflow com credenciais de teste, escopos mínimos e renovação de token. Homologar o gateway genérico e eventual uso de voz.
-- [ ] Verificar redação de dados, política de treinamento, orçamento e retenção com o provedor de IA. Genesys Mobile Service ainda não validado com o fornecedor.
+- [ ] Homologar Genesys Mobile Service com o fornecedor.
+
+O conector de IA generativa foi retirado após a rodada histórica. Nenhum provedor substituto foi habilitado. Ao atualizar, recarregue a configuração e reinicie os workers. Revise versões com componentes indisponíveis antes de reativar seus fluxos. Conexões antigas ficam ocultas e bloqueadas, com os dados originais preservados.
 
 ## Passo 16 · Emulador
 

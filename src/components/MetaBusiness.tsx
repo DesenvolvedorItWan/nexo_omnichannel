@@ -1,3 +1,4 @@
+import {WebchatEditor,type Widget} from './WebchatEditor'
 import {useEffect,useRef,useState,type FormEvent} from 'react'
 import {Infinity as Meta,MessagesSquare,Plus,RefreshCw,Check,Copy,ChevronDown,ChevronUp,Settings2,ChartColumn,UsersRound,LockKeyhole} from 'lucide-react'
 import {CloudDownload,Phone,ShieldCheck,Plug,Radio,ServerCog,ArrowRight,AlertTriangle,Clock3,Download,BadgeCheck,Wallet,KeyRound,Archive,Power,Activity} from 'lucide-react'
@@ -5,11 +6,11 @@ import chatArt from '../art/chatting_5u5z.svg'
 import './meta-business.css'
 
 type Channel='whatsapp'|'instagram'|'webchat'
-type Row={flow_id?:string|null;enabled?:boolean;configured?:boolean;connected?:boolean;healthy?:boolean;missing?:string[];archived?:boolean;health?:string;lastError?:string;timestamps?:Record<string,string|null>;masked?:Record<string,string|null>;capabilities?:string[];id:string;name:string;type?:Channel;active:boolean;service:string;survey:boolean;auto?:boolean;sign?:boolean;ref?:string;wa?:string;idPhone?:string;phone?:string;ready?:boolean;api?:{keys:string[];ready:boolean;label:string}}
+type Row={widget?:Widget;flow_id?:string|null;enabled?:boolean;configured?:boolean;connected?:boolean;healthy?:boolean;missing?:string[];archived?:boolean;health?:string;lastError?:string;timestamps?:Record<string,string|null>;masked?:Record<string,string|null>;capabilities?:string[];id:string;name:string;type?:Channel;active:boolean;service:string;survey:boolean;auto?:boolean;sign?:boolean;ref?:string;wa?:string;idPhone?:string;phone?:string;ready?:boolean;api?:{keys:string[];ready:boolean;label:string}}
 type PhoneInfo={id:string;phone:string;name:string;quality?:string;status?:string;verified?:string}
 type Account={id?:string;name?:string;phones?:PhoneInfo[];limit?:string;currency?:string;review?:string;at?:string;subscribed?:string;health?:{can_send_message:string;entities?:{entity_type:string;id:string;can_send_message:string;errors?:{error_description:string;possible_solution:string}[]}[]};page?:{name:string;id:string};billing?:{at:string;total:number};rateCurrency?:string;rates?:Record<string,number>}
 type Data={unit:string;lines:Row[];account:Account;missing:string[];webhook:string;leadUrl:string;pageKey:string;pageReady:boolean;adsKey:string;adsReady:boolean;usage:{campaign:string;line:string;total:number;delivered:number;billed:number;category:string;unknown:number}[];sources:{name?:string;external:string;kind:string;ad:string;title:string;campaign:string;created:string;origin:string}[]}
-type Company={flows:{id:string;name:string}[];company:{nome:string;id:string};unit:{id:string};destinations:{id:string;nome:string}[];channels:Row[]}
+type Company={webchatShifts?:{id:string;name:string}[];flows:{id:string;name:string}[];company:{nome:string;id:string};unit:{id:string};destinations:{id:string;nome:string}[];channels:Row[]}
 const base='/api/admin/company',path=base+'/business'
 async function api(url:string,body?:object){
  const r=await fetch(url,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})})
@@ -225,7 +226,11 @@ function ChannelForm({kind,row,co,d,run,saved}:{kind:Channel;row?:Row;co:Company
  const [active,activate]=useState(row?.active!==false),[survey,ask]=useState(row?.survey??true),[sign,signature]=useState(!!row?.sign)
  const toggle=(name:string,value:boolean,set:(v:boolean)=>void)=><div className="nx-field"><span>{name}</span><button type="button" aria-label={name} role="switch" aria-checked={value} onClick={()=>set(!value)}>{value?'Sim':'Não'}</button></div>
  const id=row?.id
- const hook=wa?d.webhook:ig?location.origin+'/nexo/instagram/'+id+'?u='+encodeURIComponent(d.unit):'<script src="'+location.origin+'/nexo/chat.js" data-channel="'+id+'" data-unit="'+d.unit+'" data-title="Atendimento" data-welcome="Olá! Como podemos ajudar?" data-color="#00694e" data-position="right" data-session="tab"></script>'
+ if(kind==='webchat') return <WebchatEditor row={row} unit={d.unit} services={co.destinations} flows={co.flows} shifts={co.webchatShifts||[]} onSave={async payload=>{
+   const ok=await run('line',{...payload,type:kind,id},base+'/connectors')
+   if(ok)saved(typeof ok==='string'?ok:id)
+ }}/>
+ const hook=wa?d.webhook:location.origin+'/nexo/instagram/'+id+'?u='+encodeURIComponent(d.unit)
  return <form className="nx-lineform" onSubmit={async e=>{
   const vals=values(e)
   if(vals.expiresAt)vals.expiresAt=new Date(String(vals.expiresAt)).toISOString().replace('.000Z','Z')
@@ -245,7 +250,7 @@ function ChannelForm({kind,row,co,d,run,saved}:{kind:Channel;row?:Row;co:Company
  </select>}</label>
  </div>
  <div className="mb-switches">{toggle('Pesquisa do serviço',survey,ask)}{wa&&toggle('Assinar mensagens',sign,signature)}</div>
- <div className="mb-caption"><Radio size={17}/>{wa?'WhatsApp Cloud API':ig?'Instagram · Meta':'Webchat · NEXO'}</div>
+ <div className="mb-caption"><Radio size={17}/>{wa?'WhatsApp Cloud API':'Instagram · Meta'}</div>
  <div className="mb-routing">
  {wa?<>{row?.phone&&<label>Telefone<input readOnly value={row.phone}/></label>}
  <label>ID da WABA *<input name="waba" required readOnly={!!row?.wa} defaultValue={row?.wa||d.account.id} pattern="[0-9]+"/></label>
@@ -256,7 +261,7 @@ function ChannelForm({kind,row,co,d,run,saved}:{kind:Channel;row?:Row;co:Company
  <label>Expiração do token (hora local, opcional)<input type="datetime-local" name="expiresAt"/></label>
  {['token','secret','verify'].map((k,i)=><label key={k}>{['Token de acesso','Segredo do aplicativo','Token de verificação'][i]}<input name={k} type="password" autoComplete="new-password" required={wa&&!id&&!i} maxLength={i?300:4096} placeholder={row?.masked?.[k]?'•••••••• · deixe vazio para manter':'Não configurado'}/></label>)}
  {ig&&<small>O NEXO usa as credenciais do servidor nos campos sem valor salvo no painel.</small>}</details>}
- {(wa||id)&&<details><summary>{wa||ig?'URL do webhook':'Instalação no site'}</summary><Snippet value={hook}/>{ig&&<small>Chaves opcionais em NEXO_CONNECTOR_SECRETS e URL para mídias<br/>{row?.api?.keys.join(', ')} e NEXO_PUBLIC_URL</small>}</details>}
+ {(wa||id)&&<details><summary>URL do webhook</summary><Snippet value={hook}/>{ig&&<small>Chaves opcionais em NEXO_CONNECTOR_SECRETS e URL para mídias<br/>{row?.api?.keys.join(', ')} e NEXO_PUBLIC_URL</small>}</details>}
  <footer><button type="button" onClick={()=>saved(id)}>Cancelar</button><button className="nx-primary"><Check size={15}/>Salvar canal</button></footer>
  </div></form>
 }

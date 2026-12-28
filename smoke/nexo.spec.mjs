@@ -13,6 +13,9 @@ test('login, acesso ao monitoramento e encerramento de sessão',async({page,base
    const send=(json,status=200)=>route.fulfill({json,status})
    switch(url.pathname){
     case '/api/auth/status':return send({authenticated,user:authenticated?user:null})
+    case '/api/auth/password':
+      authenticated=false
+      return send({ok:true})
     case '/api/auth/login':
       expect(route.request().method()).toBe('POST')
       if(!requests++)return send({error:'Acesso recusado'},401)
@@ -43,7 +46,14 @@ test('login, acesso ao monitoramento e encerramento de sessão',async({page,base
  await enter.click()
  await expect(page.getByText('Acesso recusado')).toBeVisible()
  await enter.click()
+ const brand=page.locator('.nx-menu-brand')
+ await expect(brand).toBeVisible()
+ await expect(brand.locator('.nx-spinner')).toHaveCount(4)
+ await expect(brand.locator('.nx-spinner').first()).toHaveCSS('animation-name','nx-flight, nx-precess')
+ await expect(brand.locator('.nx-channel')).toHaveCount(8)
+ if(process.env.NEXO_LOGIN_SHOT)await brand.locator('..').screenshot({path:process.env.NEXO_LOGIN_SHOT+'-menu.png'})
  await page.getByRole('button',{name:'Monitoramento',exact:true}).click()
+ await expect(page).toHaveTitle('NEXO | Monitoramento')
  await page.getByRole('button',{name:'Suspender agente'}).click()
  await page.getByLabel('Motivo',{exact:true}).fill('Simulação')
  await page.getByRole('button',{name:'Suspender',exact:true}).click()
@@ -74,5 +84,38 @@ test('login, acesso ao monitoramento e encerramento de sessão',async({page,base
  await page.getByRole('button',{name:'Sair',exact:true}).click()
  await expect(page.locator('#login-email')).toBeVisible()
  expect(authenticated).toBe(false)
+ authenticated=true
+ await page.goto('/nexo-ui/')
+ await page.getByRole('button',{name:'Alterar minha senha'}).click()
+ const modal=page.getByRole('dialog',{name:'Alterar minha senha'})
+ const change=modal.getByRole('button',{name:'Alterar senha'})
+ const next=crypto.randomUUID()
+ await modal.getByLabel('Senha atual').fill(crypto.randomUUID())
+ await modal.getByLabel('Nova senha',{exact:true}).fill(next)
+ await expect(modal.getByText(/Boa extensão/)).toBeVisible()
+ await modal.getByLabel('Confirmar nova senha').fill(crypto.randomUUID())
+ await change.click()
+ await expect(modal.getByRole('alert')).toContainText('não corresponde')
+ await modal.getByLabel('Confirmar nova senha').fill(next)
+ await change.click()
+ await expect(page.locator('#login-email')).toBeVisible()
+ expect(authenticated).toBe(false)
  expect(errors).toEqual([])
+})
+
+test('sessão revogada volta ao login ao receber o aviso do servidor',async({page,baseURL})=>{
+ let active=true
+ await page.route('**/*',route=>{
+  const url=new URL(route.request().url())
+  if(url.origin!==baseURL)return route.abort()
+  if(url.pathname==='/api/auth/status')return route.fulfill({json:{authenticated:active,user:{id:'a',name:'Agente'}}})
+  if(url.pathname==='/api/rede'){
+   active=false
+   return route.fulfill({status:401,headers:{'X-Nexo-Session':'ended'},json:{message:'Sessão encerrada'}})
+  }
+  return route.continue()
+ })
+ await page.goto('/',{waitUntil:'commit'})
+ await expect(page.locator('#login-email')).toBeVisible()
+ expect(active).toBe(false)
 })

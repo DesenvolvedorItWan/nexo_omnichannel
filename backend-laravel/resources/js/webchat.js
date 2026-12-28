@@ -1,22 +1,51 @@
 // NEXO Webchat. SVGs from Lucide (ISC, see /nexo-icons.txt).
-;(() => {
-    const script = document.currentScript,
-        origin = new URL(script.src).origin
+;(async () => {
+    const script = document.currentScript
+    const preview = script.hasAttribute('data-preview')
+    const origin = preview ? 'https://preview.invalid' : new URL(script.src).origin
+    const [unit, channel] = script.dataset.widget?.split('.') || [script.dataset.unit, script.dataset.channel]
+    if (!unit || !channel || document.getElementById('nexo-webchat')) return
+    const endpoint = origin + '/nexo/chat/' + encodeURIComponent(channel) + '?u=' + encodeURIComponent(unit)
+    let options = {}
+    if (preview) options = JSON.parse(script.dataset.preview)
+    else {
+        try {
+            const r = await fetch(endpoint, {
+                method: 'POST',
+                credentials: 'omit',
+                cache: 'no-store',
+                headers: { 'Content-Type': 'application/json' },
+                body: '{"widget":true}',
+                signal: AbortSignal.timeout(12000),
+            })
+            if (!r.ok) throw new Error()
+            options = (await r.json()).config || {}
+        } catch {
+            if (script.dataset.widget) return
+        }
+    }
+    if (document.getElementById('nexo-webchat')) return
     const {
-        unit,
-        channel,
         title = 'Atendimento',
-        welcome = 'Olá! Como podemos ajudar?',
         color = '',
         position = 'right',
         session: mode = 'tab',
-    } = script.dataset
-    if (!unit || !channel || document.getElementById('nexo-webchat')) return
-    const endpoint = origin + '/nexo/chat/' + encodeURIComponent(channel) + '?u=' + encodeURIComponent(unit)
+        size = 56,
+        offset = 16,
+    } = { ...script.dataset, ...options }
+    const path = preview ? options.previewPath : location.pathname
+    const project = options.pages?.find((p) => p.path === path)?.project || ''
+    const format = (value) =>
+        String(value || '').replaceAll('{empreendimento}', project || 'nossos empreendimentos')
+    const welcome = format(
+        options.working === false && options.offline
+            ? options.offline
+            : (options.welcome ?? script.dataset.welcome ?? 'Olá! Como podemos ajudar?'),
+    )
     const key = 'nexo:' + endpoint
     const host = document.createElement('div')
     host.id = 'nexo-webchat'
-    const root = host.attachShadow({ mode: 'closed' })
+    const root = host.attachShadow({ mode: preview ? 'open' : 'closed' })
     root.innerHTML = `<style>
  :host{position:fixed;z-index:2147483000;right:16px;bottom:max(16px,env(safe-area-inset-bottom));color:#172f35;font:14px/1.5 "Segoe UI",system-ui,sans-serif;--brand:#00694e;--ink:white;color-scheme:light}
  *{box-sizing:border-box} [hidden]{display:none!important}
@@ -76,7 +105,100 @@
         connection = el('#connection'),
         open = el('#open'),
         name = el('[name=name]')
-    el('#title').textContent = el('#open span').textContent = title.slice(0, 56)
+    el('#title').textContent = title.slice(0, 56)
+    el('#open span').textContent = (options.label || title).slice(0, 56)
+    open.setAttribute('aria-label', 'Abrir conversa · ' + title)
+    const compact = ['circle', 'square'].includes(options.shape)
+    el('#open span').hidden = compact
+    const icon = el('#open svg')
+    if (options.icon === 'home')
+        icon.innerHTML = '<path d="m3 10 9-8 9 8v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10"/>'
+    if (options.icon === 'headset')
+        icon.innerHTML =
+            '<path d="M3 14v-3a9 9 0 0 1 18 0v7a4 4 0 0 1-4 4h-5"/><rect x="3" y="11" width="5" height="8" rx="2"/><rect x="16" y="11" width="5" height="8" rx="2"/>'
+    const margin = Math.min(offset, Math.max(6, (window.innerWidth - 290) / 2))
+    host.style[position === 'left' ? 'left' : 'right'] = margin + 'px'
+    host.style.bottom = 'max(' + margin + 'px,env(safe-area-inset-bottom))'
+    host.style.fontFamily =
+        { system: 'system-ui,sans-serif', rounded: '"Trebuchet MS",sans-serif', serif: 'Georgia,serif' }[
+            options.font
+        ] || '"Segoe UI",system-ui,sans-serif'
+    panel.style.width = 'min(' + (options.width || 382) + 'px,calc(100vw - ' + margin * 2 + 'px))'
+    panel.style.height = 'min(568px,calc(100dvh - ' + margin * 2 + 'px))'
+    panel.style.borderRadius = (options.radius ?? 18) + 'px'
+    log.style.backgroundColor = options.background || '#f3f7f6'
+    Object.assign(open.style, {
+        height: size + 'px',
+        minHeight: size + 'px',
+        width: compact ? size + 'px' : 'auto',
+        padding: compact ? '0' : '0 18px',
+        borderRadius: options.shape === 'square' ? '12px' : '99px',
+        maxWidth: 'calc(100vw - ' + margin * 2 + 'px)',
+    })
+    icon.style.width = icon.style.height = compact ? '26px' : '20px'
+    if (options.animation && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+        open.animate(
+            [
+                { transform: 'translateY(12px)', opacity: 0 },
+                { transform: 'none', opacity: 1 },
+            ],
+            { duration: 350 },
+        )
+    let avatar
+    for (const [key, target] of [
+        ['logo', el('header')],
+        ['avatar', log],
+    ]) {
+        if (!/^https:\/\//.test(options[key] || '')) continue
+        const image = document.createElement('img')
+        image.src = options[key]
+        image.alt = ''
+        image.referrerPolicy = 'no-referrer'
+        image.style.cssText =
+            'width:38px;height:38px;object-fit:contain;border-radius:50%;margin:0 6px 0 0;background:white'
+        image.onerror = () => image.remove()
+        if (key === 'logo') target.prepend(image)
+        else avatar = image
+    }
+    const fields = document.createElement('div')
+    fields.style.cssText = 'padding:8px 14px;max-height:min(210px,32dvh);overflow:auto;display:grid;gap:6px'
+    form.prepend(fields)
+    if (options.fields) name.hidden = true
+    for (const field of options.fields || []) {
+        const input = document.createElement('input')
+        input.dataset.key = field.key
+        input.placeholder = field.label + (field.required ? ' *' : '')
+        input.setAttribute('aria-label', field.label)
+        input.type = field.key === 'email' ? 'email' : field.key === 'phone' ? 'tel' : 'text'
+        if (field.key === 'phone') input.pattern = '[+]?[0-9 \\(\\)\\-]{8,24}'
+        input.required = field.required
+        input.maxLength = field.key === 'name' ? 80 : 120
+        if (field.key === 'project') input.value = project
+        fields.append(input)
+    }
+    if (options.privacy) {
+        const notice = document.createElement('small')
+        notice.textContent = options.privacy
+        fields.append(notice)
+    }
+    fields.hidden = !fields.childElementCount
+    form.style.maxHeight = '60%'
+    form.style.overflow = 'auto'
+    if (options.attachments === false) el('#attach').hidden = true
+    const sample = []
+    const notify = () => {
+        if (!options.notify || (document.hidden === false && document.hasFocus())) return
+        try {
+            const audio = new AudioContext()
+            const osc = audio.createOscillator(),
+                gain = audio.createGain()
+            gain.gain.value = 0.04
+            osc.connect(gain).connect(audio.destination)
+            osc.onended = () => audio.close()
+            osc.start()
+            osc.stop(audio.currentTime + 0.16)
+        } catch {}
+    }
     let store,
         session,
         expiry = 0
@@ -134,11 +256,33 @@
         seen.clear()
         cursor = 0
         anchor = null
-        name.hidden = false
+        name.hidden = !!options.fields
+        fields.hidden = !fields.childElementCount
+        for (const field of fields.querySelectorAll('input')) field.disabled = false
+        if (options.banner) {
+            const heading = document.createElement('strong')
+            heading.textContent = format(options.banner)
+            heading.style.cssText = 'display:block;margin-bottom:12px;font-size:18px'
+            log.append(heading)
+        }
+        if (avatar) log.append(avatar)
         if (welcome) {
             const intro = document.createElement('article')
             intro.textContent = welcome.slice(0, 320)
             log.append(intro)
+        }
+        for (const label of options.shortcuts || []) {
+            const button = document.createElement('button')
+            button.dataset.shortcut = 'true'
+            button.type = 'button'
+            button.textContent = format(label)
+            button.style.cssText =
+                'display:block;margin:6px 0;background:white;border:1px solid #bedad1;padding:6px 12px;text-align:left'
+            button.onclick = () => {
+                text.value = button.textContent
+                form.requestSubmit()
+            }
+            log.append(button)
         }
     }
     function selected() {
@@ -166,6 +310,7 @@
         session = null
         last = null
         name.value = ''
+        for (const input of fields.querySelectorAll('input')) input.value = ''
         file.value = ''
         text.value = ''
         status.textContent = ''
@@ -177,7 +322,9 @@
         open.focus()
     }
     el('#forget').onclick = () => {
-        if (confirm('Esquecer esta conversa no navegador? O atendimento continua registrado com a empresa.')) {
+        if (
+            confirm('Esquecer esta conversa no navegador? O atendimento continua registrado com a empresa.')
+        ) {
             try {
                 store?.removeItem(key)
             } catch {}
@@ -203,13 +350,36 @@
         }
         connection.textContent = 'Conectando'
         sync()
-        text.focus()
+        if (!preview) (fields.querySelector('input:enabled') || text).focus()
     }
     open.onclick = el('#close').onclick = toggle
+    if (preview && options.previewOpen) queueMicrotask(toggle)
+    if (!preview && options.delay != null) {
+        const timeout = setTimeout(() => {
+            if (panel.hidden && !document.hidden) toggle()
+        }, options.delay * 1000)
+        open.addEventListener('click', () => clearTimeout(timeout), { once: true })
+    }
     panel.onkeydown = (e) => {
         if (e.key === 'Escape') toggle()
     }
     const post = async (payload) => {
+        if (preview) {
+            if (payload.text || payload.file)
+                for (const [sender, body] of [
+                    ['client', payload.text || 'Anexo'],
+                    ['human', 'Mensagem de demonstração. Nenhum envio real.'],
+                ]) {
+                    sample.push({
+                        sender,
+                        body,
+                        id: String(sample.length + 1),
+                        seq: sample.length + 1,
+                        at: new Date().toISOString(),
+                    })
+                }
+            return { messages: sample.slice(payload.cursor || 0) }
+        }
         const response = await fetch(endpoint, {
             method: 'POST',
             credentials: 'omit',
@@ -229,13 +399,13 @@
         stop()
         nextRetry = Date.now() + delay
         delay = Math.min(delay * 2, 30000)
-        connection.textContent = 'Atualização periódica'
+        connection.textContent = preview ? 'Prévia · sem envio' : 'Atualização periódica'
         schedule(1500)
     }
     function connect(info) {
         if (!info?.enabled) {
             stop()
-            connection.textContent = 'Atualização periódica'
+            connection.textContent = preview ? 'Prévia · sem envio' : 'Atualização periódica'
             return
         }
         if (socket || Date.now() < nextRetry || panel.hidden || document.hidden) return
@@ -258,7 +428,10 @@
                         const { auth } = await post({ socket_id })
                         if (!auth || ws !== socket) throw Error()
                         ws.send(
-                            JSON.stringify({ event: 'pusher:subscribe', data: { auth, channel: info.channel } }),
+                            JSON.stringify({
+                                event: 'pusher:subscribe',
+                                data: { auth, channel: info.channel },
+                            }),
                         )
                     } else if (msg.event === 'pusher:ping')
                         ws.send(JSON.stringify({ event: 'pusher:pong', data: {} }))
@@ -345,7 +518,8 @@
         const url = mediaUrl(m)
         bubble.textContent = m.body === '[Anexo]' && url ? '' : m.body
         if (!url && m.mediaStatus)
-            bubble.textContent += ' · ' + (m.mediaStatus === 'blocked' ? 'Anexo bloqueado' : 'Anexo indisponível')
+            bubble.textContent +=
+                ' · ' + (m.mediaStatus === 'blocked' ? 'Anexo bloqueado' : 'Anexo indisponível')
         if (url) bubble.append(attachmentFor(m, url))
         const time = document.createElement('small')
         time.textContent = new Date(m.at).toLocaleString('pt-BR', {
@@ -385,6 +559,24 @@
                 const body = {
                     text: text.value.trim(),
                     name: name.value,
+                    profile: !cursor
+                        ? Object.fromEntries(
+                              [...fields.querySelectorAll('input')].map((i) => [
+                                  i.dataset.key,
+                                  i.value.trim(),
+                              ]),
+                          )
+                        : undefined,
+                    page:
+                        !cursor && (options.track || options.pages?.length) ? path?.slice(0, 250) : undefined,
+                    utm:
+                        !cursor && options.track
+                            ? Object.fromEntries(
+                                  ['utm_campaign', 'utm_medium', 'utm_source', 'utm_content', 'utm_term'].map(
+                                      (k) => [k, new URLSearchParams(location.search).get(k)?.slice(0, 100)],
+                                  ),
+                              )
+                            : undefined,
                     filename: file.files[0]?.name,
                     file: file.files[0] ? await encode(file.files[0]) : undefined,
                 }
@@ -398,7 +590,13 @@
             failures = 0
             const bottom = send || !cursor || log.scrollHeight - log.scrollTop - log.clientHeight < 75
             if (result.reset) resetHistory()
+            if (cursor && result.messages.some((m) => m.sender !== 'client' && !seen.has(m.id))) notify()
             for (const m of result.messages) append(m)
+            if (cursor) {
+                fields.hidden = true
+                for (const field of fields.querySelectorAll('input')) field.disabled = true
+                log.querySelectorAll('[data-shortcut]').forEach((b) => b.remove())
+            }
             if (cursor) name.hidden = true
             if (bottom) log.scrollTop = log.scrollHeight
             if (send) {
@@ -420,7 +618,7 @@
             if (send)
                 status.textContent =
                     err.status === 422
-                        ? 'Confira o arquivo e a mensagem.'
+                        ? 'Confira os dados do formulário, o arquivo e a mensagem.'
                         : 'Envio não confirmado. Tente novamente.'
         } finally {
             pending = false

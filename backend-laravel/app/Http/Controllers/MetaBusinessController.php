@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Services\Channels\ChannelCatalog;
+use App\Services\Channels\WebchatSettings;
 use App\Services\Flows\FlowStore;
 use App\Services\MetaGraph;
 use App\Services\Nexo;
@@ -366,6 +367,7 @@ final class MetaBusinessController
         return ['company' => $n->company(), 'unit' => ['id' => $n->unit, 'nome' => $r->attributes->get('unit')->nome],
             'flows' => $n->table('flows')->where(['active' => true, 'status' => 'published'])->whereNull('archived_at')->whereNotNull('current_version_id')->orderBy('name')->get(['id', 'name']),
             'destinations' => $d, 'services' => $d->pluck('nome'), 'channels' => $channels, 'integrations' => $integrations,
+            'webchatShifts' => collect($n->settings('itwan_work_hours'))->filter(fn ($g) => $g['active'] ?? true)->map(fn ($g) => ['id' => $g['id'], 'name' => $g['name']])->values(),
             'connectors' => $integrations->concat($channels->whereIn('type', ['instagram', 'webchat'])),
             'numbers' => $channels->where('type', 'whatsapp')->values()->map(fn ($x) => ['id' => $x['id'], 'name' => $x['name'], 'type' => 'meta'])];
     }
@@ -402,6 +404,9 @@ final class MetaBusinessController
             $others = $list->reject(fn ($x) => $x['id'] === $id);
             abort_if($others->where('type', $data['type'])->where('ref', $data['ref'] ?? '')->isNotEmpty(), 409);
             $item = compact('id') + $data;
+            if ($data['type'] === 'webchat') {
+                $item['widget'] = $r->exists('widget') ? WebchatSettings::validate($n, $r->input('widget')) : ($old?->settings['widget'] ?? []);
+            }
             if ($social) {
                 abort_if($r->has('destination') && ! in_array($r->input('destination'), ['flow', 'service'], true), 422, 'Escolha fluxo ou serviço.');
                 abort_if($r->input('destination') === 'flow' && ! $r->filled('flow_id'), 422, 'Escolha um fluxo ativo.');

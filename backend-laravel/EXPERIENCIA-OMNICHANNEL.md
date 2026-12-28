@@ -27,17 +27,18 @@ Olá, {nome}! Como posso ajudar?
 
 ## Publicação do Webchat
 
-Copie o trecho do painel de canais para a página do site autorizado. Use o domínio público HTTPS do NEXO, o ID do conector e a unidade da conta. O endereço autorizado no canal deve coincidir com a origem do site, incluindo a porta quando existir.
+Em **Canais de atendimento → Webchat**, cadastre ou edite o canal. Configure a identidade da empresa, o botão flutuante, a tela inicial e os campos do visitante. Em **Comportamento**, escolha um serviço ou um fluxo publicado. O grupo de horário muda a saudação ao carregar a página. A distribuição continua usando o calendário do atendimento. Os atalhos enviam a frase exibida ao destino escolhido. Para separar departamentos, use essas frases como opções de um fluxo.
+
+Em **Instalação**, autorize a origem HTTPS exata do site, incluindo porta quando aplicável, sem caminho ou barra final. Cadastre www e o domínio sem www separadamente quando usar ambos. Salve o canal, selecione-o e copie o trecho gerado no painel público HTTPS do NEXO. Insira uma vez antes de `</body>` no layout geral do site. Exemplo ilustrativo:
 
 ~~~html
-<script src="https://nexo.exemplo.com/nexo/chat.js"
-        data-unit="UNIDADE" data-channel="CONECTOR"
-        data-title="Leal Moreira" data-welcome="Olá! Como podemos ajudar?"
-        data-color="#00694e" data-position="right" data-session="tab"></script>
+<script defer src="https://nexo.exemplo.com/nexo/chat.js" data-widget="UNIDADE.CONECTOR"></script>
 ~~~
 
-- A cor aceita seis dígitos hexadecimais. A posição aceita `left` ou `right`.
-- A sessão padrão depende da aba. `data-session="local"` permite retomar a conversa no mesmo navegador, inclusive após fechar a aba. Reserve esta opção a dispositivos privados. O navegador mantém um identificador e o prazo de 24 horas. A opção de esquecer remove o identificador local e preserva os registros na empresa. O prazo é local, sem revogação do identificador no servidor.
+- A instalação usa identificadores públicos. Não coloque tokens no HTML. Mantenha o domínio público do NEXO na URL do script. A página precisa ser servida pelo domínio autorizado, não por file://. A configuração é consultada ao carregar a página. Trechos antigos com data-unit e data-channel continuam aceitos. O painel tem precedência sobre os atributos antigos.
+- A prévia usa o próprio widget com mensagens simuladas. Logo e avatar são URLs HTTPS públicas. As regras de caminho exato, textos e nomes de campos fazem parte da configuração pública. Não inclua conteúdo confidencial. Use `{empreendimento}` em saudações e atalhos. Exemplo de regra: `/torre-verdant` → Torre Verdant.
+- Os campos do visitante são autodeclarados. O contexto adicional da primeira mensagem fica cifrado e é exibido à equipe autorizada. O nome de contato segue o cadastro normal. Com rastreamento ativo, somente caminho e utm_source, utm_medium, utm_campaign, utm_content e utm_term são capturados. Revise o aviso de privacidade antes de ativar. Não há sincronização automática com o CV CRM.
+- A sessão padrão depende da aba. A opção persistente permite retomar a conversa no mesmo navegador, inclusive após fechar a aba. Reserve esta opção a dispositivos privados. O navegador mantém um identificador e o prazo de 24 horas. Esquecer remove o identificador local e preserva os registros na empresa. O prazo é local, sem revogação do identificador no servidor.
 - Configure `NEXO_REALTIME=true`, `NEXO_WS_URL=wss://...` e `REVERB_ALLOWED_ORIGINS` com os hosts explícitos do NEXO e dos sites autorizados. Configure a aplicação Reverb e o proxy WebSocket. O site deve permitir o script, as conexões HTTPS e WSS e a mídia do NEXO na sua política de conteúdo.
 - O Reverb transmite apenas um aviso de atualização em tópico privado por origem e sessão. A API valida o canal e a origem a cada consulta e autorização. O widget recupera páginas de 20 mensagens com cursor e última mensagem conhecida. Se a ordem mudar, recarrega o histórico. Links de mídia usam o domínio do NEXO.
 - Sem conexão em tempo real, a consulta ocorre a cada 5 s enquanto o painel está visível. Com Reverb, o widget também confere o histórico a cada 45 s. A reconexão usa esperas crescentes de até 30 s. Em caso de falha de envio, repetir a mesma mensagem conserva o ID do evento enquanto a página permanecer aberta.

@@ -47,6 +47,7 @@ async function test(live) {
             )
         await page.route('**/nexo/chat/test?*', (route) => {
             const body = route.request().postDataJSON()
+            if (body.widget) return route.fulfill({ json: {config:{}} })
             if (!session) session = body.session
             assert.equal(session, body.session)
             if (body.socket_id) return route.fulfill({ json: JSON.parse(bridge(body.socket_id)) })

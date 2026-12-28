@@ -2,11 +2,25 @@
 
 namespace Tests;
 
+use App\Services\SessionBinding;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\DB;
 
 abstract class TestCase extends BaseTestCase
 {
+    // Create a signed login for the existing authenticated test fixtures.
+    public function withSession(array $data)
+    {
+        if (isset($data['nexo_user']) && ! array_key_exists('nexo_proof', $data)) {
+            $user = DB::table('nexo_auth_users')->where('id', $data['nexo_user'])->first();
+            if ($user) {
+                $data['nexo_proof'] = SessionBinding::proof($user);
+            }
+        }
+
+        return parent::withSession($data);
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

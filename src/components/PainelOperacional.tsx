@@ -1,3 +1,5 @@
+import { usePageTitle } from '../lib/usePageTitle'
+import {AccountPassword} from './AccountPassword'
 import {createPortal} from 'react-dom'
 import {Zap,X,AlarmClock,MailOpen,PanelTop,CheckCircle2} from 'lucide-react'
 import {lazy} from 'react'
@@ -102,6 +104,7 @@ export function PainelOperacional({nome,sair}:{nome:string;sair:()=>void}){
   },[params,page,id,versao,online])
   useEffect(()=>{pending(true)},[params,page])
   const supervisor=d?.perfil==='supervisor';
+  usePageTitle(aba || (id ? 'Atendimento' : supervisor ? 'Monitoramento' : 'Meus atendimentos'))
   const filtro=servico||d?.setores[0]?.id||'';
   const lista=d?.paging?channelsAvailable:channelsAvailable.filter(x=>(!servico||x.setor_id===servico)
     &&(!monitorId||x.atendente_id===monitorId)
@@ -225,7 +228,7 @@ export function PainelOperacional({nome,sair}:{nome:string;sair:()=>void}){
     reader.readAsDataURL(file)
   }
   if(!d&&loading)return <div role="status">Carregando atendimentos…</div>
-  if(!d)return <div className="op">{erro||'Abrindo atendimentos…'}{erro&&<button onClick={sair}>Sair</button>}</div>;
+  if(!d)return erro?<div className="op" role="alert">{erro}<button onClick={sair}>Sair</button></div>:null;
   const painel=(!c&&['Ficha','Histórico','Classificar','Transferir','Finalizar','Agendar HSM'].includes(aba)?'':aba)||(!c?(supervisor?'Monitoramento':'Meus atendimentos'):'');
   const thread=!!c&&!menus.includes(painel)&&!['Equipe','Agendamentos','Disparos','Indicadores','Agendar HSM'].includes(painel)
   const area=thread?returnTo|| (supervisor?'Monitoramento':'Meus atendimentos'):painel
@@ -260,6 +263,7 @@ export function PainelOperacional({nome,sair}:{nome:string;sair:()=>void}){
       <button aria-pressed={aba==='Pendentes'} onClick={()=>opcoes('Pendentes')}><Hourglass/> Pendentes {d.paging?.counts.pending??pendentes.length}</button>
       </div>}
       <AgentStatus name={nome} presence={d.presence??{status:d.disponivel?'online':'unavailable'}} types={d.pauseTypes||[]} send={body=>enviar(base+'presenca',body)}/>
+      <AccountPassword/>
       <button aria-label="Sair" title="Sair" onClick={sair}><LogOut/></button>
     </header>
     {d.rules?.onDuty===false&&<div className="op-off">Fora do turno · Você pode concluir atendimentos já iniciados.</div>}

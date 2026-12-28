@@ -29,6 +29,7 @@ test('mesa recompõe a conversa após perda do socket sem repetir mensagens',asy
   }
  })
  await page.goto('/nexo-ui/')
+ await expect(page.getByRole('button',{name:'Alterar minha senha'})).toBeVisible()
  await expect.poll(()=>connections).toBeGreaterThan(0)
  await page.screenshot({path:info.outputPath('agente.png')})
  await page.locator('.op-row').first().click()
@@ -73,6 +74,7 @@ test('supervisão acompanha fila e gerencia a equipe sem alterar a presença',as
   }
  })
  await page.goto('/nexo-ui/')
+ await expect(page.getByRole('button',{name:'Alterar minha senha'})).toBeVisible()
  const nav=page.getByRole('navigation',{name:'Supervisão'})
  await expect(nav).toBeVisible()
  await expect(page.locator('.op-row').first()).toBeVisible()

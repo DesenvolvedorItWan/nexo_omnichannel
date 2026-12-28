@@ -125,7 +125,7 @@ export function Properties({
         {components[k][0]} · {n.id}
       </small>
 
-      {['rest', 'mysql', 'sheets', 'bot', 'morpheus', 'genesys'].includes(k) && (
+      {['rest', 'mysql', 'sheets', 'bot', 'genesys'].includes(k) && (
         <>
           {select('connection', 'Conexão', [
             ['', 'Selecione'],
@@ -164,7 +164,7 @@ export function Properties({
               {check('retention', 'Manter valores na sessão')}
             </>
           )}
-          {['bot', 'morpheus'].includes(k) && (
+          {k === 'bot' && (
             <>
               {variable('inputVar', 'Mensagem a interpretar')}
               {variable('contextVar', 'Contexto')}
@@ -177,7 +177,6 @@ export function Properties({
               {pick('mode', 'Modo', { text: 'Texto', voice: 'Voz pelo provedor' })}
             </>
           )}
-          {k === 'morpheus' && field('tokens', 'Máximo de tokens', 'number', '150', 1024)}
           {k === 'genesys' && (
             <>
               {variable('contactVar', 'Contato')}

@@ -8,7 +8,6 @@ return [
         'bot' => env('NEXO_FLOW_BOT', false),
         'sheets' => env('NEXO_FLOW_SHEETS', false),
         'mysql' => env('NEXO_FLOW_MYSQL', false),
-        'morpheus' => env('NEXO_FLOW_MORPHEUS', false),
         'genesys' => env('NEXO_FLOW_GENESYS', false),
         'write' => env('NEXO_FLOW_WRITE', false),
     ],

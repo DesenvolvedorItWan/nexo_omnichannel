@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Services\Distribution;
 use App\Services\Nexo;
 use App\Services\Realtime;
+use App\Services\SessionBinding;
 use Closure;
 use Illuminate\Support\Facades\DB;
 
@@ -24,9 +25,16 @@ final class NexoSession
         }
         $id = $req->session()->get('nexo_user');
         $user = $id ? DB::table('nexo_auth_users')->where(['id' => $id, 'ativo' => 1])->first() : null;
+        $proof = $req->session()->get('nexo_proof');
+        if ($id && (! $user || ! is_string($proof) || ! hash_equals(SessionBinding::proof($user), $proof))) {
+            $req->session()->invalidate();
+            $user = null;
+        }
         $req->attributes->set('actor', $user);
         if ($role !== 'public') {
-            abort_unless($user, 401);
+            if (! $user) {
+                return response()->json(['message' => 'Sessão encerrada. Entre novamente.'], 401, ['X-Nexo-Session' => 'ended', 'Cache-Control' => 'no-store']);
+            }
             if ($role === 'admin') {
                 abort_unless($user->dono, 403);
             }

@@ -83,6 +83,11 @@ final class Runner
         foreach ($graph['edges'] as $e) {
             $this->links[$e['source']][$e['source_port']] = $e['target'];
         }
+        // Stop unsupported published graphs before any side effects. Engine handles the handoff.
+        $registry = Graph::registry();
+        foreach ($this->nodes as $node) {
+            abort_unless(isset($registry[$node['type']]), 422, 'Componente indisponível. Revise a versão do fluxo.');
+        }
         $this->state->current_node_id ??= collect($graph['nodes'])->firstWhere('type', 'start')['id'];
     }
 

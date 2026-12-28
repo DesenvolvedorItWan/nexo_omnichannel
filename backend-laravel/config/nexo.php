@@ -1,6 +1,8 @@
 <?php
 
 return [
+    'privacy_apply' => env('NEXO_PRIVACY_APPLY', false),
+    'privacy_operators' => array_filter(array_map('trim', explode(',', (string) env('NEXO_PRIVACY_OPERATORS', '')))),
     'flow_catalog_enabled' => env('NEXO_FLOW_CATALOG_ENABLED', false),
     'proxies' => env('NEXO_TRUSTED_PROXIES', ''),
     'forwarded' => env('NEXO_TRUSTED_HEADERS', 'for,proto'),

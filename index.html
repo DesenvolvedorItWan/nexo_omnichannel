@@ -3,11 +3,171 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" type="image/svg+xml" href="/itwan.svg" />
-    <title>NEXO · Atendimento | ITWAN</title>
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/src/nexo-icon.svg" />
+    <title>NEXO | Atendimento omnichannel</title>
+    <style>
+      /* Visível antes do JavaScript e enquanto o React aguarda a sessão. */
+      .nx-boot { display: none }
+      #root:empty + .nx-boot {
+        display: grid; position: fixed; inset: 0; place-content: center; justify-items: center;
+        gap: 24px; color: white; background: radial-gradient(ellipse at 50% 45%, #10483d, #0c2927 72%);
+        font: 800 34px/1.1 'Segoe UI', system-ui, sans-serif; letter-spacing: -.04em;
+      }
+      .nx-boot-brand { width: min(78vw, 348px); color: white }
+      .nx-mark { display: block; flex: none }
+      .nx-menu-brand { color: white }
+      .nx-boot-brand .nx-mark { width: 100%; height: auto }
+      .nx-area-loading { display: grid; justify-items: center; padding: 48px; color: #007459 }
+      /* One beat = one arrival. Four independent paths, eight successive channels. */
+      .nx-mark { --beat: 1.65s }
+      .nx-menu-brand { --beat: 2.9s }
+      .nx-spinner, .nx-channel, .nx-head { transform-origin: 110px 110px }
+      .nx-spinner { transform: rotate(calc(var(--lane) * 90deg)) }
+      .nx-band-0 { --lane: 0; color: #45e7ae }
+      .nx-band-1 { --lane: 1; color: #30b98c }
+      .nx-band-2 { --lane: 2; color: #65ebc9 }
+      .nx-band-3 { --lane: 3; color: #28d997 }
+      .nx-tail { fill: none; stroke: currentColor; stroke-width: 8; stroke-linecap: round }
+      .nx-head { transform: translateX(94px); fill: currentColor }
+      .nx-channel:not(.nx-web) { opacity: 0 }
+      .nx-channel { --slot: 0 }
+      .nx-whatsapp { --slot: 1 }
+      .nx-instagram { --slot: 2 }
+      .nx-messenger { --slot: 3 }
+      .nx-email { --slot: 4 }
+      .nx-telegram { --slot: 5 }
+      .nx-phone { --slot: 6 }
+      .nx-sms { --slot: 7 }
+      @media (prefers-reduced-motion: no-preference) {
+        .nx-spinner, .nx-head, .nx-tail {
+          animation: nx-flight calc(4 * var(--beat)) linear infinite;
+          animation-delay: calc((var(--lane) - 4.16) * var(--beat));
+        }
+        .nx-spinner {
+          animation-name: nx-flight, nx-precess;
+          animation-duration: calc(4 * var(--beat)), calc(13 * var(--beat));
+          animation-delay: calc((var(--lane) - 4.16) * var(--beat)), 0s;
+        }
+        @keyframes nx-precess { to { rotate: 360deg } }
+        .nx-head { animation-name: nx-inward }
+        .nx-tail { stroke-dasharray: 100 102;
+          animation-name: nx-trail, nx-start;
+          animation-duration: calc(4 * var(--beat)), .72s;
+          animation-delay: calc((var(--lane) - 4.16) * var(--beat)), 0s;
+          animation-iteration-count: infinite, 1 }
+        .nx-channel {
+          animation: nx-reveal calc(8 * var(--beat)) ease-in-out infinite;
+          animation-delay: calc((var(--slot) - 8.16) * var(--beat));
+        }
+        @keyframes nx-start { from { stroke-dasharray: 0 202; stroke-width: 2 } to { stroke-dasharray: 100 102; stroke-width: 8 } }
+        @keyframes nx-flight {
+          0%, 22% { transform: rotate(-80deg); opacity: 0 }
+          26% { transform: rotate(-65deg); opacity: 1; animation-timing-function: cubic-bezier(.3,.17,.65,.76) }
+          54% { transform: rotate(64deg); animation-timing-function: cubic-bezier(.28,.27,.7,.8) }
+          86% { transform: rotate(213deg); animation-timing-function: cubic-bezier(.4,.29,.6,.93) }
+          100% { transform: rotate(280deg); opacity: 1 }
+        }
+        @keyframes nx-inward {
+          0%, 22% { transform: translateX(94px) scale(0) }
+          27% { transform: translateX(94px) scale(1.12) }
+          33%, 91% { transform: translateX(94px) scale(1) }
+          93% { transform: translateX(90px) scale(1.04); animation-timing-function: cubic-bezier(.4,.18,.45,1) }
+          100% { transform: translateX(0) scale(1.25) }
+        }
+        @keyframes nx-trail {
+          0%, 27% { stroke-dashoffset: 101; opacity: 0; animation-timing-function: ease-out }
+          36% { stroke-dashoffset: 60; opacity: .82; animation-timing-function: ease-in-out }
+          58% { stroke-dashoffset: 14; opacity: 1; animation-timing-function: ease-in-out }
+          76% { stroke-dashoffset: 34; opacity: .88; animation-timing-function: ease-in-out }
+          85% { stroke-dashoffset: 19; opacity: 1; animation-timing-function: ease-in-out }
+          93%, 100% { stroke-dashoffset: 101; opacity: 0 }
+        }
+        @keyframes nx-reveal {
+          0% { opacity: 1; transform: scale(.25); animation-timing-function: cubic-bezier(.2,.7,.3,1) }
+          2% { opacity: 1; transform: scale(1.055) }
+          3.4%, 9% { opacity: 1; transform: scale(1) }
+          11.8%, 99.98% { opacity: 0; transform: scale(.22) }
+          100% { opacity: 1; transform: scale(.25) }
+        }
+      }
+    </style>
   </head>
   <body>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="nx-msg-color" x1=".2" y1="1" x2=".8" y2="0">
+          <stop stop-color="#0085ff"/><stop offset=".5" stop-color="#8450ff"/><stop offset="1" stop-color="#ff5882"/>
+        </linearGradient>
+        <g id="nx-messenger">
+          <path fill="url(#nx-msg-color)" d="M110 57C41 57 43 130 71 146L72 166L92 157C166 176 195 57 110 57Z"/>
+          <path fill="white" d="M75 126L101 97Q104 94 108 97L121 106L145 90L121 121Q118 124 115 121L100 111Z"/>
+        </g>
+        <g id="nx-email">
+          <rect x="59" y="71" width="102" height="78" rx="15" fill="#edf9ff"/>
+          <path d="M66 82L104 111Q110 116 116 111L154 82M67 138L94 112M153 138L126 112" fill="none" stroke="#2478ce" stroke-width="8" stroke-linejoin="round"/>
+        </g>
+        <g id="nx-telegram">
+          <circle cx="110" cy="110" r="53" fill="#209edb"/>
+          <path fill="white" d="M77 107L138 83Q144 81 142 89L132 138Q131 144 125 140L105 125Q101 122 106 118L128 98Q131 94 126 97L96 116Q93 118 88 116L77 113Q70 111 77 107Z"/>
+        </g>
+        <g id="nx-phone">
+          <circle cx="110" cy="110" r="52" fill="#13b996"/>
+          <path fill="white" d="M82 80Q85 76 94 78L102 99L95 107Q100 120 114 126L122 118L143 126Q145 139 135 143C108 147 68 104 82 80Z"/>
+        </g>
+        <g id="nx-sms">
+          <path fill="#607cfb" d="M75 68H145Q162 68 162 85V127Q162 144 145 144H106L78 160V144Q58 144 58 127V85Q58 68 75 68Z"/>
+          <g fill="white"><circle cx="87" cy="106" r="7"/><circle cx="110" cy="106" r="7"/><circle cx="133" cy="106" r="7"/></g>
+        </g>
+        <path id="nx-chat" fill="currentColor" d="M75 139A45 45 0 1 1 92 151L70 160Z"/>
+        <g id="nx-word" fill="currentColor" transform="translate(272 39)">
+          <path d="M0 139V2H23L83 85V2H111V139H88L29 56V139Z M126 2H217V27H155V58H213V83H155V114H217V139H126Z M215 2H247L274 45L301 2H334L290 70L334 139H301L274 95L247 139H215L258 70Z"/>
+          <circle cx="401" cy="70.5" r="57" fill="none" stroke="currentColor" stroke-width="28"/>
+        </g>
+        <radialGradient id="nx-ig-color" cx="18%" cy="96%" r="108%">
+          <stop stop-color="#ffdc80"/><stop offset=".28" stop-color="#fc8a24"/>
+          <stop offset=".55" stop-color="#fa255d"/><stop offset=".8" stop-color="#c026aa"/><stop offset="1" stop-color="#6247df"/>
+        </radialGradient>
+        <g id="nx-wa"><circle cx="110" cy="110" r="54" fill="#14ba5b"/>
+          <path transform="translate(73 73) scale(3.08)" fill="white" d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413Z"/>
+        </g>
+        <g id="nx-ig"><rect x="59" y="59" width="102" height="102" rx="29" fill="url(#nx-ig-color)"/>
+          <path transform="translate(74 74) scale(3)" fill="white" d="M7.0301.084c-1.2768.0602-2.1487.264-2.911.5634-.7888.3075-1.4575.72-2.1228 1.3877-.6652.6677-1.075 1.3368-1.3802 2.127-.2954.7638-.4956 1.6365-.552 2.914-.0564 1.2775-.0689 1.6882-.0626 4.947.0062 3.2586.0206 3.6671.0825 4.9473.061 1.2765.264 2.1482.5635 2.9107.308.7889.72 1.4573 1.388 2.1228.6679.6655 1.3365 1.0743 2.1285 1.38.7632.295 1.6361.4961 2.9134.552 1.2773.056 1.6884.069 4.9462.0627 3.2578-.0062 3.668-.0207 4.9478-.0814 1.28-.0607 2.147-.2652 2.9098-.5633.7889-.3086 1.4578-.72 2.1228-1.3881.665-.6682 1.0745-1.3378 1.3795-2.1284.2957-.7632.4966-1.636.552-2.9124.056-1.2809.0692-1.6898.063-4.948-.0063-3.2583-.021-3.6668-.0817-4.9465-.0607-1.2797-.264-2.1487-.5633-2.9117-.3084-.7889-.72-1.4568-1.3876-2.1228C21.2982 1.33 20.628.9208 19.8378.6165 19.074.321 18.2017.1197 16.9244.0645 15.6471.0093 15.236-.005 11.977.0014 8.718.0076 8.31.0215 7.0301.0839m.1402 21.6932c-1.17-.0509-1.8053-.2453-2.2287-.408-.5606-.216-.96-.4771-1.3819-.895-.422-.4178-.6811-.8186-.9-1.378-.1644-.4234-.3624-1.058-.4171-2.228-.0595-1.2645-.072-1.6442-.079-4.848-.007-3.2037.0053-3.583.0607-4.848.05-1.169.2456-1.805.408-2.2282.216-.5613.4762-.96.895-1.3816.4188-.4217.8184-.6814 1.3783-.9003.423-.1651 1.0575-.3614 2.227-.4171 1.2655-.06 1.6447-.072 4.848-.079 3.2033-.007 3.5835.005 4.8495.0608 1.169.0508 1.8053.2445 2.228.408.5608.216.96.4754 1.3816.895.4217.4194.6816.8176.9005 1.3787.1653.4217.3617 1.056.4169 2.2263.0602 1.2655.0739 1.645.0796 4.848.0058 3.203-.0055 3.5834-.061 4.848-.051 1.17-.245 1.8055-.408 2.2294-.216.5604-.4763.96-.8954 1.3814-.419.4215-.8181.6811-1.3783.9-.4224.1649-1.0577.3617-2.2262.4174-1.2656.0595-1.6448.072-4.8493.079-3.2045.007-3.5825-.006-4.848-.0608M16.953 5.5864A1.44 1.44 0 1 0 18.39 4.144a1.44 1.44 0 0 0-1.437 1.4424M5.8385 12.012c.0067 3.4032 2.7706 6.1557 6.173 6.1493 3.4026-.0065 6.157-2.7701 6.1506-6.1733-.0065-3.4032-2.771-6.1565-6.174-6.1498-3.403.0067-6.156 2.771-6.1496 6.1738M8 12.0077a4 4 0 1 1 4.008 3.9921A3.9996 3.9996 0 0 1 8 12.0077"/>
+        </g>
+      </defs>
+    </svg>
     <div id="root"></div>
+    <div class="nx-boot" role="status" aria-label="Carregando NEXO">
+      <div class="nx-boot-brand" aria-hidden="true">
+        <svg class="nx-mark" viewBox="-14 -14 772 248">
+          <g class="nx-spinner nx-band-0">
+            <path class="nx-tail" pathLength="100" d="M204 110C204 42 151 -1 78 12"/>
+            <circle class="nx-head" cx="110" cy="110" r="11"/>
+          </g>
+          <g class="nx-spinner nx-band-1">
+            <path class="nx-tail" pathLength="100" d="M204 110C204 42 151 -1 78 12"/>
+            <circle class="nx-head" cx="110" cy="110" r="11"/>
+          </g>
+          <g class="nx-spinner nx-band-2">
+            <path class="nx-tail" pathLength="100" d="M204 110C204 42 151 -1 78 12"/>
+            <circle class="nx-head" cx="110" cy="110" r="11"/>
+          </g>
+          <g class="nx-spinner nx-band-3">
+            <path class="nx-tail" pathLength="100" d="M204 110C204 42 151 -1 78 12"/>
+            <circle class="nx-head" cx="110" cy="110" r="11"/>
+          </g>
+          <g class="nx-channel nx-web"><use href="#nx-chat"/></g>
+          <g class="nx-channel nx-whatsapp"><use href="#nx-wa"/></g>
+          <g class="nx-channel nx-instagram"><use href="#nx-ig"/></g>
+          <g class="nx-channel nx-messenger"><use href="#nx-messenger"/></g>
+          <g class="nx-channel nx-email"><use href="#nx-email"/></g>
+          <g class="nx-channel nx-telegram"><use href="#nx-telegram"/></g>
+          <g class="nx-channel nx-phone"><use href="#nx-phone"/></g>
+          <g class="nx-channel nx-sms"><use href="#nx-sms"/></g>
+          <use href="#nx-word"/>
+        </svg>
+      </div>
+      <noscript>Ative o JavaScript para acessar o NEXO.</noscript>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

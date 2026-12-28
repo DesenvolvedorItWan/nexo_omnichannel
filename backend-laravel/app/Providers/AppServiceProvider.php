@@ -48,6 +48,7 @@ class AppServiceProvider extends ServiceProvider
             $limit('hook_invalid', $r->ip())->after(fn ($response) => in_array($response->getStatusCode(), [400, 403, 404, 422], true)),
         ]);
         RateLimiter::for('chat', fn ($r) => $limit('chat', $r->ip()));
+        RateLimiter::for('password-change', fn ($r) => Limit::perMinute(5)->by('password-change:'.($r->session()->get('nexo_user') ?: 'ip:'.$r->ip())));
         RateLimiter::for('login-pair', fn ($r) => [
             $limit('login_ip', $r->ip()),
             $limit('login', $r->ip().'|'.strtolower(trim(is_string($r->input('email')) ? $r->input('email') : ''))),

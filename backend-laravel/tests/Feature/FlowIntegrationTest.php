@@ -12,6 +12,7 @@ use App\Services\ServiceClock;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Tests\TestCase;
 
@@ -156,7 +157,6 @@ final class FlowIntegrationTest extends TestCase
             'bot' => [$base + ['bot' => 'triagem'], ['intent' => 'value', 'confidence' => 0.94], 'intent'],
             'mysql' => [['host' => 'api.example.org', 'user' => 'ro', 'password' => self::SECRET, 'database' => 'sample', 'table' => 'items', 'columns' => ['name']], ['results' => [['name' => 'value']]], 'results.0.name'],
             'sheets' => [['sheet' => 'https://docs.google.com/spreadsheets/d/abcdefghijkl/edit', 'tab' => 'Vendas', 'token' => self::SECRET], ['values' => [['name'], ['value']]], 'results.0.name'],
-            'morpheus' => [$base + ['model' => 'model', 'instructions' => 'Resuma', 'prompt' => 'Resumo', 'noTraining' => true, 'maxCost' => 0.1, 'pricePerMillion' => 1], ['text' => 'value', 'cost' => 0.001, 'training' => false], 'text'],
             'genesys' => [$base + ['userData' => ['code' => '{#contato_codigo}'], 'fields' => ['empresa' => 'demo']], ['sessionId' => 'value'], 'sessionId'],
         ] as $type => [$cfg,$ok,$path]) {
             $stub->answer = $ok;
@@ -174,11 +174,6 @@ final class FlowIntegrationTest extends TestCase
             }
             if ($type === 'rest') {
                 $this->assertSame('3', $stub->last['headers']['X-Unit']);
-            }
-            if ($type === 'morpheus') {
-                $this->assertStringNotContainsString('example.org', $stub->last['body']['input']);
-                $this->assertStringNotContainsString('456', $stub->last['body']['input']);
-                $this->assertFalse($stub->last['body']['training']);
             }
             if ($type === 'genesys') {
                 $this->assertSame('3', $stub->last['body']['userData']['code']);
@@ -292,7 +287,30 @@ final class FlowIntegrationTest extends TestCase
         }
     }
 
-    public function test_authorized_insert_and_ai_budget_and_escape(): void
+    public function test_removed_integrations_are_hidden_and_never_called(): void
+    {
+        $this->assertSame(['rest', 'bot', 'mysql', 'sheets', 'genesys'], array_keys(FlowConnections::TYPES));
+        $n = new Nexo('alpha');
+        $type = 'retired_provider';
+        $id = Nexo::id('fc');
+        config(['services.flow.'.$type => true]);
+        $row = ['type' => $type, 'id' => $id, 'name' => 'Desativada', 'active' => true, 'config' => $this->base()];
+        $n->save(FlowConnections::KEY.$id, $row);
+        $this->assertSame([], FlowConnections::listing($n));
+        $this->postJson(self::URL, ['action' => 'save', 'type' => $type, 'config' => [], 'name' => 'Teste'])->assertUnprocessable();
+        foreach (['test', 'activate', 'disable'] as $action) {
+            $this->postJson(self::URL, compact('action', 'id'))->assertUnprocessable();
+        }
+        $graph = $this->graph(['start_1' => ['start'], 'old_1' => [$type], 'end_1' => ['end']]);
+        $this->postJson('/api/admin/flows/validate', ['definition' => $graph])->assertUnprocessable();
+        $this->assertTrue($n->settings(FlowConnections::KEY.$id)['active']);
+        $this->assertSame(0, app(FlowTransport::class)->calls);
+        Http::assertNothingSent();
+        $this->expectException(HttpException::class);
+        new Runner($n, (object) [], [], $graph);
+    }
+
+    public function test_authorized_insert_and_escape(): void
     {
         config(['services.flow.write' => true]);
         $c = ['host' => 'api.example.org', 'database' => 'db', 'table' => 'items', 'columns' => ['name'], 'insert' => ['name' => 'nome'], 'user' => 'reader', 'password' => 'a', 'writeUser' => 'writer', 'writePassword' => 'b'];
@@ -303,9 +321,7 @@ final class FlowIntegrationTest extends TestCase
         $stub->answer = ['insertId' => '123'];
         $id = $this->register('mysql', $c);
         $this->assertSame('123', $this->runStep('mysql', ['connection' => $id, 'operation' => 'insert', 'mapping' => 'insertId=item'])->vars['item']);
-        $id = $this->register('morpheus', $this->base() + ['model' => 'a', 'instructions' => 'a', 'prompt' => 'a', 'noTraining' => true, 'maxCost' => 0.000001, 'pricePerMillion' => 50]);
         $stub->calls = 0;
-        $this->assertSame('error', $this->runStep('morpheus', ['connection' => $id, 'mapping' => 'text=answer'])->vars['estado_morpheus']);
         $id = $this->register('genesys', $this->base());
         $this->assertSame('error', $this->runStep('genesys', ['connection' => $id, 'mapping' => 'sessionId=sessao'], ['entrada' => 'sair'])->vars['estado_genesys']);
         $this->assertSame(0, $stub->calls);

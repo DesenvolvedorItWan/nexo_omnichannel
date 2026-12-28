@@ -4,6 +4,7 @@ for(const [width,height] of [[1024,768],[1440,900],[1920,1080]]){
  test('desktop ITWAN '+width,async({page,baseURL},info)=>{
   test.setTimeout(115000)
   page.setDefaultTimeout(9500)
+  const revocations=[]
   await page.setViewportSize({width,height})
   const errors=[],updates=[]
   const lists={days:[1,2,3,4,5],start:'08:00',end:'18:00',projects:[],globals:[],replies:[],contactClasses:['Lead','Cliente'],categories:['Comercial'],classes:['Solicitação']}
@@ -28,6 +29,7 @@ for(const [width,height] of [[1024,768],[1440,900],[1920,1080]]){
     case '/api/auth/status':return send({authenticated:session,user:session?{id:'owner',name:'Administrador',dono:true}:null})
     case '/itwan.svg':return route.fulfill({path:'backend-laravel/public/itwan.svg',contentType:'image/svg+xml'})
     case '/api/rede':return send({dono:true,empresas:[{id:'c',nome:'Conta de teste',unidades:[{id:'u',status:'ativa'}]}],unidadeAtual:{id:'u'},empresaAtual:{nome:'Conta de teste'}})
+    case '/api/admin/agents/revoke-sessions':revocations.push(route.request().postDataJSON());return send({ok:true})
     case '/api/admin/agents':return send({agents:[{id:'a',nome:'Ana Costa',online:false,services:['s'],presence:{status:'offline'}},{id:'b',nome:'Bruno Lima',online:true,services:['s'],presence:{status:'online'}}],loads:{a:1,b:3},supervisors:[],accounts:[],contacts:[],profiles:[],pauseTypes:[],shifts:[],services:[{id:'s',nome:'Comercial'}],timezone:'America/Belem',unit:'u'})
     case '/api/admin/agents/services':return send({unit:'u',groups:[],rows:[{id:'s',nome:'Comercial',ordem:1}],channels:[],members:[],bots:[],distribution:{ligada:true},closing:{ligada:false}})
     case '/api/admin/agents/archive':return send({rows:[],classes:[],paging:{total:0}})
@@ -157,6 +159,16 @@ for(const [width,height] of [[1024,768],[1440,900],[1920,1080]]){
   await button('Equipe e serviços').click()
   for(const [tab,action] of [['Agentes','Adicionar agente'],['Perfis de agentes','Novo perfil'],['Grupos de horário','Novo grupo'],['Contatos','Novo contato']]){
    await button(tab).click()
+   if(tab==='Agentes' && width===1440){
+    const revoke=button('Desconectar Ana Costa de todos os dispositivos')
+    page.once('dialog',dialog=>dialog.dismiss())
+    await revoke.click()
+    expect(revocations).toHaveLength(0)
+    page.once('dialog',dialog=>dialog.accept())
+    await revoke.click()
+    await expect.poll(()=>revocations.length).toBe(1)
+    expect(revocations[0]).toMatchObject({id:'a',confirm:true})
+   }
    await button(action).click()
    await screen(tab)
   }

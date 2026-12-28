@@ -51,7 +51,6 @@ final class Emulator
         };
         $mock = $this->options['mocks'][$key] ?? ['status' => 200, 'ms' => 50, 'body' => match ($type) {
             'bot' => ['intent' => 'comercial', 'confidence' => 0.96, 'message' => 'Posso ajudar?'],
-            'morpheus' => ['text' => 'Resposta de teste', 'training' => false, 'cost' => 0],
             'genesys' => ['sessionId' => 'demo'],
             default => ['results' => [['id' => 1, 'email' => 'teste@example.org']], 'insertId' => 1]
         }];

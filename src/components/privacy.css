@@ -1,0 +1,13 @@
+.nx-privacy .pr-body{padding:20px;background:#f4f8f8;overflow:auto}
+.nx-privacy .pr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px;margin-bottom:18px}
+.nx-privacy :is(article,.pr-grid>form){border:1px solid #d7e5e4;background:white;border-radius:14px;padding:20px}
+.nx-privacy h3,.nx-privacy label{display:flex;align-items:center;gap:10px;margin:0}
+.nx-privacy h3 svg{color:#00836d}
+.nx-privacy p,.nx-privacy li{line-height:1.5;color:#45616a;overflow-wrap:anywhere}
+.nx-privacy fieldset{display:grid;gap:14px;padding:0;border:0;margin:16px 0 0;min-width:0}
+.nx-privacy fieldset :is(input:not([type=checkbox]),select){border:1px solid #b6cecc;border-radius:8px;padding:9px;width:44%;margin-left:auto}
+.nx-privacy fieldset button,.nx-privacy strong{background:#007562;color:white;border:0;border-radius:8px;padding:10px 16px;justify-self:start;font-weight:600}
+.nx-privacy fieldset button:disabled{opacity:.55}
+.nx-privacy strong{color:#075a52;background:#dcf6ee;font-size:12px}
+.nx-privacy [role=alert]{padding:12px;color:#784507;background:#fff2d7;border-radius:8px;line-height:1.6}
+.nx-privacy fieldset .pr-danger{background:#ab3033}

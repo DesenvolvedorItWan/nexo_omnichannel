@@ -23,7 +23,7 @@ final class WebchatAdapter implements ChannelAdapter
 
     public function cors(Channel $channel, Request $request): array
     {
-        if (! $channel->active() || ! $this->ready($channel) || rtrim($channel->settings['ref'], '/') !== $request->header('Origin')) {
+        if (! $channel->active() || ! $this->ready($channel) || ! in_array($request->header('Origin'), [rtrim($channel->settings['ref'], '/'), ...($channel->settings['widget']['origins'] ?? [])], true)) {
             return [];
         }
 
@@ -43,7 +43,7 @@ final class WebchatAdapter implements ChannelAdapter
             return;
         }
         abort_unless(isset($payload['event']), 422);
-        $meta = [];
+        $meta = isset($payload['context']) ? ['visitorEncrypted' => $payload['context']] : [];
         if (! empty($payload['file'])) {
             abort_unless(strlen($payload['file']) <= 4194400 && preg_match('~^data:[^,]{1,90};base64,~', $payload['file'], $prefix) && strlen(substr($payload['file'], strlen($prefix[0]))) <= 4194304, 422);
             $meta['imageUrl'] = $payload['file'];
@@ -75,11 +75,23 @@ final class WebchatAdapter implements ChannelAdapter
         if ($r->isMethod('OPTIONS')) {
             return response('', 204, $headers);
         }
+        if ($r->boolean('widget')) {
+            return response()->json(['config' => WebchatSettings::published($n, $channel)], 200, $headers);
+        }
         $v = $r->validate(['session' => 'required|string|regex:/^[a-f0-9]{64}$/D', 'socket_id' => 'nullable|string|max:64|regex:/^\d+\.\d+$/D', 'anchor' => 'nullable|string|max:148', 'event' => 'nullable|uuid', 'name' => 'nullable|string|max:80', 'cursor' => 'nullable|integer|min:0', 'text' => 'nullable|string|max:3000', 'filename' => 'nullable|string|max:255', 'file' => 'nullable|string|max:4250000']);
+        if ($r->header('Origin') !== rtrim($channel->settings['ref'], '/')) {
+            $v['session'] = hash('sha256', $r->header('Origin').'|'.$v['session']);
+        }
         $remote = hash('sha256', $v['session']);
         $binding = ChannelOrigin::fields($channel, $remote)['channel_binding'];
         if (isset($v['socket_id'])) {
             return response()->json(Realtime::visitorTicket($binding, $v['socket_id']), 200, $headers);
+        }
+        if (($r->filled('text') || $r->filled('file')) && ! empty($channel->settings['widget'])) {
+            $first = ! $n->table('nx_social')->where(['remote' => $remote, 'connector' => $connector, 'source' => $channel->settings['ref']])->exists();
+            $capture = WebchatSettings::capture($r, $channel->settings['widget'], $first);
+            $v['context'] = $capture['context'];
+            $v['name'] = $capture['name'] ?? $v['name'] ?? '';
         }
         foreach ($channel->adapter->normalize($channel, $v) as $incoming) {
             (new Inbox($n))->accept($incoming);
