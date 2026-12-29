@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState, type FormEvent} from 'react'
-import {Building2, LogOut, UserPlus, ShieldCheck, KeyRound, Ban, CircleCheck, Plus, Search, Infinity as Meta, X, Link2, RefreshCw, Cable} from 'lucide-react'
+import {Pencil, Building2, LogOut, UserPlus, ShieldCheck, KeyRound, Ban, CircleCheck, Plus, Search, Infinity as Meta, X, Link2, RefreshCw, Cable} from 'lucide-react'
 import {NexoMark} from './NexoMark'
 import './platform.css'
 
@@ -112,7 +112,8 @@ export default function Platform({logout}:{logout:()=>Promise<void>}){
  function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault()
   const values=Object.fromEntries(new FormData(event.currentTarget))
-  if(form==='company')void save('rede/empresas',values)
+  if(form==='rename'&&company)void save('platform/companies/'+encodeURIComponent(company.id),{nome:values.nome,previous:company.nome},'PATCH')
+  else if(form==='company')void save('rede/empresas',values)
   else if(editing){
    if(!values.password)delete values.password
    void update(editing,values)
@@ -128,7 +129,7 @@ export default function Platform({logout}:{logout:()=>Promise<void>}){
  <button disabled={busy} onClick={()=>show('company')}><Plus/>Nova empresa</button><span>ITWAN</span></header>
  <main>
  {message&&!form&&<p role="status">{message}</p>}
- {company&&<><div className="pm-banner"><i><Building2/></i><div><small>EMPRESA SELECIONADA</small><h1>{company.nome}</h1></div>
+ {company&&<><div className="pm-banner"><i><Building2/></i><div><small>EMPRESA SELECIONADA</small><h1>{company.nome} <button type="button" disabled={busy} aria-label="Editar nome da empresa" title="Editar nome da empresa" onClick={()=>show('rename')}><Pencil/></button></h1></div>
  {tab==='admins'&&<button className="pm-primary" disabled={busy} onClick={()=>show('admin')}><UserPlus/>Novo administrador</button>}</div>
  {tab==='meta'?<ConnectionPanel key={company.id} company={company.nome} units={directory!.units.filter(u=>u.empresa_id===company.id)}/>:<>
  {pending.map(user=><section key={user.id} className="pm-row"><div><strong>Administrador sem empresa</strong><small>{user.email}</small></div>
@@ -145,8 +146,8 @@ export default function Platform({logout}:{logout:()=>Promise<void>}){
  </main></div>
  <dialog ref={dialog} onClose={()=>open('')} onCancel={e=>{if(busy)e.preventDefault()}}>
  {form&&<form onSubmit={submit}><fieldset disabled={busy}>
- <div className="pm-row"><h2>{form==='company'?'Nova empresa':editing?'Editar login':'Novo administrador'}</h2><button type="button" aria-label="Fechar" onClick={()=>dialog.current?.close()}><X/></button></div>
- {form==='company'?<label>Nome da empresa<input autoFocus required name="nome" minLength={2} maxLength={100}/></label>:<>
+ <div className="pm-row"><h2>{form==='rename'?'Editar nome da empresa':form==='company'?'Nova empresa':editing?'Editar login':'Novo administrador'}</h2><button type="button" aria-label="Fechar" onClick={()=>dialog.current?.close()}><X/></button></div>
+ {form==='company'||form==='rename'?<label>Nome da empresa<input defaultValue={form==='rename'?company?.nome:''} autoFocus required name="nome" minLength={2} maxLength={100}/></label>:<>
  <p>{company?.nome}{editing?' · '+editing.name:''}</p>
  {!editing&&<label>Nome completo<input required name="name" maxLength={120}/></label>}
  <label>E-mail de acesso<input name="email" type="email" required autoComplete="off" defaultValue={editing?.email}/></label>

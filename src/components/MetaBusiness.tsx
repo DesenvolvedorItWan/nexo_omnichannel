@@ -198,7 +198,7 @@ function Channels({d,co,run,clear,open}:{open:(id:string)=>void;d:Data;co:Compan
  <button className="nx-line" onClick={()=>{showArchived(!archived);choose('')}}><Archive size={16}/>{archived?'Voltar aos canais':'Ver arquivados'}</button>
  <button hidden={archived} className="nx-line" onClick={()=>choose('new')}><Plus size={15}/>Adicionar {wa?'número':'canal'}</button>
  <button className="nx-line" onClick={()=>open('shifts')}><Clock3 size={16}/>Horário de atendimento</button>
- {!['Comercial','CX','Relacionamento'].every(name=>co.destinations.some(s=>s.nome.toLowerCase()===name.toLowerCase()))&&<button className="nx-line" onClick={()=>run('services',{},base+'/services')}>Criar serviços ausentes</button>}</section>
+ </section>
  {archived?<div className="mb-empty"><Archive/><strong>{row?'Restaure o canal para editar.':'Nenhum canal arquivado'}</strong></div>:<ChannelForm key={[kind,row?.id,row?.active,version].join('-')} {...{kind,row,co,d,run}} saved={(newId)=>{pick(newId||'');reset(v=>v+1)}}/>}
  </div>
 }
@@ -207,7 +207,7 @@ function ChannelForm({kind,row,co,d,run,saved}:{kind:Channel;row?:Row;co:Company
  const [flowId,setFlow]=useState(row?.flow_id||'')
  const [destination,setDestination]=useState(row?.flow_id?'flow':row?.service?'service':row?'service':'flow'),[expanded,expand]=useState(true)
  const direct=destination==='service'
- const [active,activate]=useState(row?.active!==false),[survey,ask]=useState(row?.survey??true),[sign,signature]=useState(!!row?.sign)
+ const [active,activate]=useState(row?.active===true),[survey,ask]=useState(row?.survey===true),[sign,signature]=useState(!!row?.sign)
  const toggle=(name:string,value:boolean,set:(v:boolean)=>void)=><div className="nx-field"><span>{name}</span><button type="button" aria-label={name} role="switch" aria-checked={value} onClick={()=>set(!value)}>{value?'Sim':'Não'}</button></div>
  const id=row?.id
  if(kind==='webchat') return <WebchatEditor row={row} unit={d.unit} services={co.destinations} flows={co.flows} shifts={co.webchatShifts||[]} onSave={async payload=>{

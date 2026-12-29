@@ -38,7 +38,9 @@ class NexoNativeTest extends TestCase
         $this->getJson('/api/auth/status')->assertJsonPath('authenticated', true);
         $this->getJson('/api/rede')->assertJsonPath('unidadeAtual.id', 'uni');
         $this->getJson('/api/admin/company/business', ['x-nexo-unidade' => 'other'])->assertForbidden();
-        $this->postJson('/api/admin/company/services', ['unit' => 'uni'])->assertOk();
+        foreach (['Comercial', 'CX', 'Relacionamento'] as $name) {
+            $this->postJson('/api/admin/agents/services', ['unit' => 'uni', 'nome' => $name, 'active' => true])->assertOk();
+        }
         $this->getJson('/api/admin/agents/services')->assertJsonCount(3, 'rows');
         $this->postJson('/api/auth/logout')->assertOk();
         $this->getJson('/api/admin/agents')->assertUnauthorized();
@@ -49,7 +51,7 @@ class NexoNativeTest extends TestCase
         $this->fixture();
         Http::preventStrayRequests();
         $this->withSession(['nexo_user' => 'user']);
-        $this->postJson('/api/admin/company/business', ['unit' => 'uni', 'action' => 'line', 'name' => 'Canal', 'phone' => '222', 'waba' => '111', 'token' => 'hidden', 'secret' => 'mysecret', 'verify' => 'validation'])->assertOk();
+        $this->postJson('/api/admin/company/business', ['unit' => 'uni', 'action' => 'line', 'active' => true, 'name' => 'Canal', 'phone' => '222', 'waba' => '111', 'token' => 'hidden', 'secret' => 'mysecret', 'verify' => 'validation'])->assertOk();
         $this->getJson('/api/admin/company/business')->assertOk()->assertDontSee('hidden')->assertDontSee('mysecret');
         $this->getJson('/api/admin/company/meta')->assertJsonCount(1, 'numbers');
         $url = '/api/whatsapp/webhook?u=uni';
@@ -68,7 +70,9 @@ class NexoNativeTest extends TestCase
     {
         $this->fixture();
         $this->withSession(['nexo_user' => 'user']);
-        $this->postJson('/api/admin/company/services', ['unit' => 'uni'])->assertOk();
+        foreach (['Comercial', 'CX', 'Relacionamento'] as $name) {
+            $this->postJson('/api/admin/agents/services', ['unit' => 'uni', 'nome' => $name, 'active' => true])->assertOk();
+        }
         $this->postJson('/api/admin/desk-options', ['replies' => ['Olá']])->assertJsonPath('replies.0', 'Olá');
         $this->postJson('/api/admin/desk-options', ['replies' => ['Olá', 'Olá']])->assertUnprocessable();
         $this->getJson('/api/admin/company/estate')->assertOk();
@@ -87,7 +91,9 @@ class NexoNativeTest extends TestCase
         $this->getJson('/api/admin/operations')->assertUnauthorized();
         $this->postJson('/api/conversas/bilhete')->assertUnauthorized();
         $this->withSession(['nexo_user' => 'user']);
-        $this->postJson('/api/admin/company/services', ['unit' => 'uni'])->assertOk();
+        foreach (['Comercial', 'CX', 'Relacionamento'] as $name) {
+            $this->postJson('/api/admin/agents/services', ['unit' => 'uni', 'nome' => $name, 'active' => true])->assertOk();
+        }
         $this->getJson('/api/admin/dialogflow')->assertOk()->assertJsonPath('ready', false);
         $this->postJson('/api/admin/dialogflow', ['enabled' => true, 'project' => 'nexo-test'])->assertUnprocessable();
         $this->getJson('/api/admin/operations')->assertOk()->assertJsonCount(4, 'queues')->assertJsonFragment(['name' => 'Mídias']);
@@ -103,7 +109,9 @@ class NexoNativeTest extends TestCase
     {
         $this->fixture();
         $this->withSession(['nexo_user' => 'user']);
-        $this->postJson('/api/admin/company/services', ['unit' => 'uni'])->assertOk();
+        foreach (['Comercial', 'CX', 'Relacionamento'] as $name) {
+            $this->postJson('/api/admin/agents/services', ['unit' => 'uni', 'nome' => $name, 'active' => true])->assertOk();
+        }
         $n = new Nexo('uni');
         $n->save('itwan_connectors', [['id' => 'a', 'type' => 'sienge', 'ref' => 'https://example.sienge.com.br', 'name' => 'ERP']]);
         config(['nexo.credentials' => ['ITWAN_SIENGE_A_TENANT' => 'example', 'ITWAN_SIENGE_A_USER' => 'fake', 'ITWAN_SIENGE_A_PASSWORD' => 'test']]);
@@ -239,8 +247,8 @@ class NexoNativeTest extends TestCase
         $this->getJson('/api/admin/company/business')->assertStatus(429)->assertHeader('Retry-After');
         $this->postJson('/api/admin/flows/header', [])->assertStatus(422);
         $this->postJson('/api/admin/flows/header', [])->assertStatus(429)->assertHeader('Retry-After');
-        $this->postJson('/api/admin/company/services', ['unit' => 'uni'])->assertOk();
-        $this->postJson('/api/admin/company/services', ['unit' => 'uni'])->assertStatus(429);
+        $this->postJson('/api/admin/agents/services', ['unit' => 'uni', 'nome' => 'Novo'])->assertOk();
+        $this->postJson('/api/admin/agents/services', ['unit' => 'uni', 'nome' => 'Novo'])->assertStatus(429);
     }
 
     public function test_scanner_and_file_validation_before_storage(): void

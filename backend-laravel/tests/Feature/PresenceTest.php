@@ -116,7 +116,7 @@ class PresenceTest extends TestCase
     {
         DB::table('nexo_auth_users')->where('id', 'b')->update(['admin_company_id' => 'alpha', 'dono' => 1]);
         $this->loginAs('b');
-        $profile = ['name' => 'Operação', 'unit' => 'alpha', 'revision' => 0, 'start' => false, 'pickup' => false, 'transfer' => false, 'finish' => false, 'hsm' => false];
+        $profile = ['name' => 'Operação', 'enabled' => true, 'unit' => 'alpha', 'revision' => 0, 'start' => false, 'pickup' => false, 'transfer' => false, 'finish' => false, 'hsm' => false];
         $this->postJson('/api/admin/agents/profile', $profile)->assertOk();
         $this->postJson('/api/admin/agents/profile', $profile)->assertConflict();
         $this->n->save('itwan_agent_a', ['profile' => $this->n->settings('itwan_profiles')[0]['id']]);

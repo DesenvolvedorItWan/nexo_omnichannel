@@ -103,7 +103,7 @@ final class FlowEngineTest extends TestCase
         $n->add('wa_setores', ['id' => 's', 'nome' => 'Relacionamento']);
         $v = $this->postJson('/api/admin/flows', ['name' => 'Boas-vindas', 'definition' => $g])->assertOk()->json();
         $v = $this->postJson('/api/admin/flows/'.$v['id'].'/publish')->assertOk()->json();
-        $line = $this->postJson(self::BASE.'/business', ['action' => 'line', 'unit' => 'alpha', 'phone' => '222', 'waba' => '111', 'name' => 'Linha', 'token' => 'fake', 'secret' => 'test-secret', 'auto' => false, 'flow_id' => $v['id']])->assertOk()->json('id');
+        $line = $this->postJson(self::BASE.'/business', ['action' => 'line', 'active' => true, 'unit' => 'alpha', 'phone' => '222', 'waba' => '111', 'name' => 'Linha', 'token' => 'fake', 'secret' => 'test-secret', 'auto' => false, 'flow_id' => $v['id']])->assertOk()->json('id');
 
         return [$n, $v, $line];
     }
@@ -121,6 +121,7 @@ final class FlowEngineTest extends TestCase
     public function test_same_campaign_routes_each_send_by_batch_and_keeps_its_queue_after_wait(): void
     {
         [$n,$channel] = $this->bindFlow($this->menu());
+        $this->deleteJson('/api/admin/agents/services/s?unit=alpha')->assertConflict();
         $store = new FlowStore($n);
         $engine = new Engine($n);
         $router = new CampaignRouting($n);
@@ -260,7 +261,7 @@ final class FlowEngineTest extends TestCase
         [$n,$v,$line] = $this->bindFlow($this->graph(['start_1' => ['start'], 'msg_1' => ['message', ['text' => 'Olá {#primeiro_nome} {#protocolo}', 'hsm' => 'aviso', 'force' => false]], 'end_1' => ['end']]));
         $catalog = new ChannelCatalog($n);
         foreach (['instagram' => '12345', 'webchat' => 'https://example.org'] as $type => $ref) {
-            $data = ['name' => 'Teste', 'type' => $type, 'ref' => $ref];
+            $data = ['name' => 'Teste', 'type' => $type, 'active' => true, 'ref' => $ref];
             $this->postJson(self::BASE.'/connectors', $data + ['flow_id' => 'foreign'])->assertStatus(422);
             $id = $this->postJson(self::BASE.'/connectors', $data + ['flow_id' => $v['id']])->assertOk()->json('id');
             $channel = $catalog->find($type, $id);
@@ -297,7 +298,7 @@ final class FlowEngineTest extends TestCase
         }
         $this->assertSame(1, $n->table('flow_sessions')->where('is_open', 1)->count());
         $this->assertSame(2, $n->table('flow_sessions')->count());
-        $this->postJson(self::BASE.'/business', ['action' => 'line', 'unit' => 'alpha', 'phone' => '333', 'waba' => '111', 'name' => 'Sem fluxo', 'token' => 'fake', 'secret' => 'test-secret', 'auto' => true])->assertOk();
+        $this->postJson(self::BASE.'/business', ['action' => 'line', 'active' => true, 'unit' => 'alpha', 'phone' => '333', 'waba' => '111', 'name' => 'Sem fluxo', 'token' => 'fake', 'secret' => 'test-secret', 'auto' => true])->assertOk();
         $line = (new ChannelCatalog($n))->all('whatsapp')->first(fn ($ch) => $ch->name === 'Sem fluxo');
         $inbox = new Inbox($n);
         $inbox->accept(new InboundMessage($line, '5591990000001', 'fallback', 'oi'));
@@ -354,7 +355,7 @@ final class FlowEngineTest extends TestCase
         $this->postJson($url.'/simulate', ['definition' => $g, 'inputs' => ['imóvel']])->assertOk()->assertJsonPath('state.status', 'handoff')->assertJsonPath('variables.opcao', '1');
         $g['nodes'][1]['config']['details'][1]['synonyms'] = 'imóvel';
         $this->postJson($url.'/validate', ['definition' => $g])->assertStatus(422);
-        $this->postJson(self::BASE.'/connectors', ['name' => 'Site', 'type' => 'webchat', 'ref' => 'https://example.org', 'destination' => 'flow'])->assertStatus(422);
+        $this->postJson(self::BASE.'/connectors', ['name' => 'Site', 'type' => 'webchat', 'active' => true, 'ref' => 'https://example.org', 'destination' => 'flow'])->assertStatus(422);
         $this->putJson($url.'/globals', ['name' => '_bad', 'value' => 'invalid', 'type' => 'text'])->assertStatus(422);
     }
 

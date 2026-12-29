@@ -36,6 +36,7 @@ Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, Sta
         Route::get('platform/meta/signup', [MetaBusinessController::class, 'signup']);
         Route::match(['get', 'post'], 'platform/meta/{unitId}', [MetaBusinessController::class, 'platform']);
         Route::get('platform', [PlatformController::class, 'index']);
+        Route::patch('platform/companies/{id}', [NexoAuth::class, 'company']);
         Route::post('rede/empresas', [NexoAuth::class, 'company']);
         Route::post('platform/users', [PlatformController::class, 'create']);
         Route::patch('platform/users/{id}', [PlatformController::class, 'access']);
@@ -101,7 +102,6 @@ Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, Sta
         Route::get('admin/agents/services', [TeamController::class, 'index']);
         Route::post('admin/agents/{section}', [TeamController::class, 'update'])->whereIn('section', ['services', 'edit', 'shifts', 'profile']);
         Route::patch('conversas/{section}', [TeamController::class, 'update'])->whereIn('section', ['distribuicao', 'encerramento']);
-        Route::post('admin/company/services', [TeamController::class, 'update'])->defaults('section', 'defaults');
     });
     Route::get('admin/agents/archive/{id?}', [DeskController::class, 'archive'])->middleware([NexoSession::class.':admin', 'throttle:panel']);
     Route::middleware([NexoSession::class.':admin', 'throttle:panel'])->prefix('admin/company')->group(function () {

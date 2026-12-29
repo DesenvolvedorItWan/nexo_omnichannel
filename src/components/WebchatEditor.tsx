@@ -108,13 +108,13 @@ export function WebchatEditor({ row, unit, services, flows, shifts, onSave }: Pr
   const [config, set] = useState<Widget>(
     () =>
       Object.fromEntries(
-        Object.entries(initial).map(([k, v]) => [k, row?.widget?.[k as keyof Widget] ?? v]),
+        Object.entries(row ? initial : { ...initial, animation: false, attachments: false }).map(([k, v]) => [k, row?.widget?.[k as keyof Widget] ?? v]),
       ) as Widget,
   )
   const [name, setName] = useState(row?.name || ''),
     [ref, setRef] = useState(row?.ref?.replace(/\/$/, '') || '')
-  const [active, enable] = useState(row?.active ?? true),
-    [survey, ask] = useState(row?.survey ?? true)
+  const [active, enable] = useState(row?.active === true),
+    [survey, ask] = useState(row?.survey === true)
   const [flow, setFlow] = useState(row?.flow_id || ''),
     [service, setService] = useState(row?.service || '')
   const [direct, route] = useState(!flow),

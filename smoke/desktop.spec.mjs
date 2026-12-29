@@ -170,6 +170,7 @@ for(const [width,height] of [[1024,768],[1440,900],[1920,1080]]){
     expect(revocations[0]).toMatchObject({id:'a',confirm:true})
    }
    await button(action).click()
+   if(tab==='Perfis de agentes'||tab==='Agentes')await expect(page.locator('.mk-agent-edit input[type=checkbox]:checked, .it-switches input:checked')).toHaveCount(0)
    await screen(tab)
   }
   await button('Administração').click()
@@ -183,6 +184,10 @@ for(const [width,height] of [[1024,768],[1440,900],[1920,1080]]){
   await expect(button('Consultar Meta Business')).toBeFocused()
   await expect(button('Consultar Meta Business')).toBeInViewport({ratio:1})
   await screen('credenciais')
+  await button('Adicionar número').click()
+  for(const name of ['Ativo','Pesquisa do serviço','Assinar mensagens']){
+   await expect(page.getByRole('switch',{name,exact:true})).toHaveAttribute('aria-checked','false')
+  }
   const rail=page.getByRole('navigation',{name:'Áreas'})
   for(const [group,links] of [
    ['', ['Monitoramento','Indicadores e satisfação']],

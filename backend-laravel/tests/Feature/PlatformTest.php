@@ -30,6 +30,11 @@ class PlatformTest extends TestCase
         $list = $this->getJson('/api/platform')->assertOk()->assertJsonMissingPath('users.0.password_hash')->json();
         [$a,$b] = $list['units'];
         $this->assertArrayNotHasKey('services', $a);
+        $url = '/api/platform/companies/'.$ids[0];
+        $this->patchJson($url, ['nome' => 'Alfa corrigida', 'previous' => 'Alfa'])->assertOk();
+        $this->patchJson($url, ['nome' => 'Duplicada', 'previous' => 'Alfa'])->assertConflict();
+        $this->patchJson($url, ['nome' => 'Beta', 'previous' => 'Alfa corrigida'])->assertConflict();
+        $this->assertDatabaseHas('nexo_rede_empresas', ['id' => $ids[0], 'nome' => 'Alfa corrigida']);
         $payload = ['name' => 'Admin', 'email' => 'admin@example.org', 'password' => $password, 'company' => $a['empresa_id']];
         $this->postJson('/api/platform/users', $payload + ['profile' => 'agente'])->assertUnprocessable();
         $users['admin'] = $this->postJson('/api/platform/users', $payload)->assertOk()->json('id');
@@ -42,9 +47,24 @@ class PlatformTest extends TestCase
         $login('admin@example.org');
         $this->postJson('/api/admin/company/business', ['unit' => $a['id'], 'action' => 'start'])->assertForbidden();
         $this->getJson($meta)->assertForbidden();
+        $this->getJson('/api/admin/agents/services')->assertJsonCount(0, 'rows');
+        $base = '/api/admin/company';
+        $this->getJson($base)->assertJsonCount(0, 'channels')->assertJsonCount(0, 'destinations');
+        $this->postJson($base.'/business', ['unit' => $a['id'], 'action' => 'line', 'phone' => '123', 'waba' => '456', 'token' => 'fixture', 'name' => 'Teste'])->assertOk();
+        foreach (['instagram' => '12345', 'webchat' => 'https://example.org', 'cvcrm' => 'https://demo.cvcrm.com.br'] as $type => $ref) {
+            $this->postJson($base.'/connectors', ['unit' => $a['id'], 'type' => $type, 'ref' => $ref, 'name' => $type])->assertOk();
+        }
+        $company = $this->getJson($base)->assertOk()->assertJsonCount(3, 'channels')->assertJsonPath('integrations.0.active', false)->json();
+        foreach ($company['channels'] as $channel) {
+            $this->assertFalse($channel['active']);
+            $this->assertFalse($channel['survey']);
+        }
+        $this->postJson('/api/admin/agents/services', ['unit' => $a['id'], 'nome' => 'Fila teste'])->assertOk();
+        $this->getJson('/api/admin/agents/services')->assertJsonPath('rows.0.active', false)->assertJsonPath('rows.0.survey', false);
+        $this->postJson('/api/admin/agents/services', ['unit' => $a['id'], 'nome' => 'Outro'])->assertOk();
         $service = DB::table('nexo_wa_setores')->where('scope_id', $a['id'])->value('id');
         foreach (['agente', 'supervisor'] as $revision => $profile) {
-            $this->postJson('/api/admin/agents/edit', ['nome' => $profile, 'role' => $profile, 'email' => $profile.'@example.org', 'password' => $password, 'unit' => $a['id'], 'revision' => $revision, 'services' => [$service]])->assertOk();
+            $this->postJson('/api/admin/agents/edit', ['nome' => $profile, 'role' => $profile, 'email' => $profile.'@example.org', 'password' => $password, 'unit' => $a['id'], 'revision' => $revision, 'enabled' => true, 'services' => [$service]])->assertOk();
             $users[$profile] = DB::table('nexo_auth_users')->where('email', $profile.'@example.org')->value('id');
         }
         foreach ($users as $profile => $id) {

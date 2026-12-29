@@ -56,7 +56,7 @@ final class MessageFlowTest extends TestCase
 
     private function line(string $phone = '222'): string
     {
-        return $this->postJson(self::BASE.'/business', ['action' => 'line', 'unit' => 'alpha', 'phone' => $phone, 'waba' => '111', 'name' => 'Linha '.$phone, 'token' => 'fake-'.$phone, 'secret' => 'test-secret', 'auto' => false])->assertOk()->json('id');
+        return $this->postJson(self::BASE.'/business', ['action' => 'line', 'active' => true, 'unit' => 'alpha', 'phone' => $phone, 'waba' => '111', 'name' => 'Linha '.$phone, 'token' => 'fake-'.$phone, 'secret' => 'test-secret', 'auto' => false])->assertOk()->json('id');
     }
 
     private function reply(string $line, bool $offline = false): string
@@ -230,7 +230,7 @@ final class MessageFlowTest extends TestCase
 
     public function test_instagram_account_and_failed_provider(): void
     {
-        $line = $this->postJson(self::BASE.'/connectors', ['name' => 'Perfil', 'type' => 'instagram', 'ref' => '12345', 'token' => 'fake', 'secret' => 'test-secret', 'verify' => 'challenge-key'])->assertOk()->json('id');
+        $line = $this->postJson(self::BASE.'/connectors', ['name' => 'Perfil', 'type' => 'instagram', 'active' => true, 'ref' => '12345', 'token' => 'fake', 'secret' => 'test-secret', 'verify' => 'challenge-key'])->assertOk()->json('id');
         $url = '/nexo/instagram/'.$line.'?u=alpha';
         $this->get($url.'&hub_mode=subscribe&hub_verify_token=wrong')->assertForbidden();
         (new Nexo('alpha'))->save('itwan_connectors', []);
@@ -255,7 +255,7 @@ final class MessageFlowTest extends TestCase
 
     public function test_webchat_is_local_and_scoped_to_session(): void
     {
-        $line = $this->postJson(self::BASE.'/connectors', ['type' => 'webchat', 'name' => 'Site', 'ref' => 'https://example.org'])->assertOk()->json('id');
+        $line = $this->postJson(self::BASE.'/connectors', ['type' => 'webchat', 'name' => 'Site', 'active' => true, 'ref' => 'https://example.org'])->assertOk()->json('id');
         $url = '/nexo/chat/'.$line.'?u=alpha';
         $headers = ['Origin' => 'https://example.org'];
         (new Nexo('alpha'))->save('itwan_connectors', []);
@@ -323,7 +323,7 @@ final class MessageFlowTest extends TestCase
         $wa = $this->payload('whatsapp');
         $wa['entry'][0]['changes'][0]['value']['messages'][0] = ['id' => 'photo', 'from' => '5591000000000', 'type' => 'image', 'image' => ['id' => '987', 'caption' => 'Foto']];
         $this->signed('/api/whatsapp/webhook?u=alpha', $wa)->assertOk();
-        $id = $this->postJson(self::BASE.'/connectors', ['type' => 'instagram', 'name' => 'Canal', 'ref' => '12345', 'secret' => 'test-secret'])->assertOk()->json('id');
+        $id = $this->postJson(self::BASE.'/connectors', ['type' => 'instagram', 'name' => 'Canal', 'active' => true, 'ref' => '12345', 'secret' => 'test-secret'])->assertOk()->json('id');
         $ig = $this->payload('instagram');
         $ig['entry'][0]['messaging'][0]['message'] = ['mid' => 'picture', 'attachments' => [['type' => 'image', 'payload' => ['url' => 'https://example.org/private']]]];
         $this->signed('/nexo/instagram/'.$id.'?u=alpha', $ig)->assertOk();
@@ -365,7 +365,7 @@ final class MessageFlowTest extends TestCase
     public function test_instagram_multi_attachment_fallback_and_limits(): void
     {
         Queue::fake();
-        $id = $this->postJson(self::BASE.'/connectors', ['type' => 'instagram', 'name' => 'Perfil', 'ref' => '12345', 'secret' => 'test-secret'])->assertOk()->json('id');
+        $id = $this->postJson(self::BASE.'/connectors', ['type' => 'instagram', 'name' => 'Perfil', 'active' => true, 'ref' => '12345', 'secret' => 'test-secret'])->assertOk()->json('id');
         $ig = $this->payload('instagram');
         $items = [];
         foreach (['pdf', 'expired', 'svg', 'large', 'redirect', 'spoof'] as $key) {
@@ -404,7 +404,7 @@ final class MessageFlowTest extends TestCase
     {
         Queue::fake();
         $wa = $this->line();
-        $ig = $this->postJson(self::BASE.'/connectors', ['name' => 'Perfil', 'type' => 'instagram', 'ref' => '12345', 'token' => 'fake', 'secret' => 'test-secret', 'verify' => 'challenge-key'])->assertOk()->json('id');
+        $ig = $this->postJson(self::BASE.'/connectors', ['name' => 'Perfil', 'type' => 'instagram', 'active' => true, 'ref' => '12345', 'token' => 'fake', 'secret' => 'test-secret', 'verify' => 'challenge-key'])->assertOk()->json('id');
         $this->signed('/api/whatsapp/webhook?u=alpha', $this->payload('whatsapp'))->assertOk();
         $this->signed('/nexo/instagram/'.$ig.'?u=alpha', $this->payload('instagram'))->assertOk();
         config(['nexo.dispatch' => true, 'nexo.origin' => 'https://nexo.example.org']);
@@ -461,7 +461,7 @@ final class MessageFlowTest extends TestCase
 
     public function test_webchat_archive_keeps_history(): void
     {
-        $id = $this->postJson(self::BASE.'/connectors', ['type' => 'webchat', 'name' => 'Site', 'ref' => 'https://example.org'])->assertOk()->json('id');
+        $id = $this->postJson(self::BASE.'/connectors', ['type' => 'webchat', 'name' => 'Site', 'active' => true, 'ref' => 'https://example.org'])->assertOk()->json('id');
         $url = '/nexo/chat/'.$id.'?u=alpha';
         $headers = ['Origin' => 'https://example.org'];
         $this->postJson($url, $this->payload('webchat'), $headers)->assertOk();
@@ -497,7 +497,7 @@ final class MessageFlowTest extends TestCase
         $n = new Nexo('alpha');
         $n->add('wa_setores', ['id' => 'com', 'nome' => 'Comercial']);
         $n->save('nx_desk_options', ['replies' => ['Geral', '[Comercial|Webchat] Conhecer o decorado', '[CX|*] Outra equipe']]);
-        $id = $this->postJson(self::BASE.'/connectors', ['type' => 'webchat', 'service' => 'com', 'name' => 'Site', 'ref' => 'https://example.org'])->assertOk()->json('id');
+        $id = $this->postJson(self::BASE.'/connectors', ['type' => 'webchat', 'service' => 'com', 'name' => 'Site', 'active' => true, 'ref' => 'https://example.org'])->assertOk()->json('id');
         $url = '/nexo/chat/'.$id.'?u=alpha';
         $headers = ['Origin' => 'https://example.org'];
         $payload = $this->payload('webchat');
@@ -569,7 +569,7 @@ final class MessageFlowTest extends TestCase
     {
         Queue::fake();
         config(['nexo.dispatch' => true]);
-        $line = $this->postJson(self::BASE.'/connectors', ['type' => 'instagram', 'name' => 'Perfil', 'ref' => '12345', 'token' => 'fixture', 'secret' => 'test-secret'])->assertOk()->json('id');
+        $line = $this->postJson(self::BASE.'/connectors', ['type' => 'instagram', 'name' => 'Perfil', 'active' => true, 'ref' => '12345', 'token' => 'fixture', 'secret' => 'test-secret'])->assertOk()->json('id');
         $url = '/nexo/instagram/'.$line.'?u=alpha';
         $data = $this->payload('instagram');
         $this->signed($url, $data)->assertOk();
@@ -596,7 +596,7 @@ final class MessageFlowTest extends TestCase
     {
         config(['nexo.secret' => 'global-secret', 'nexo.verify' => 'global-token']);
         $url = self::BASE.'/business';
-        $id = $this->postJson($url, ['action' => 'line', 'unit' => 'alpha', 'phone' => '222', 'waba' => '111', 'name' => 'Demo', 'token' => 'old', 'secret' => 'custom-secret', 'verify' => 'custom-verify'])->assertOk()->json('id');
+        $id = $this->postJson($url, ['action' => 'line', 'active' => true, 'unit' => 'alpha', 'phone' => '222', 'waba' => '111', 'name' => 'Demo', 'token' => 'old', 'secret' => 'custom-secret', 'verify' => 'custom-verify'])->assertOk()->json('id');
         $n = new Nexo('alpha');
         $catalog = new ChannelCatalog($n);
         $n->save('nx_meta_business_secret', ['id' => '111', 'token' => 'replacement', 'phones' => [['id' => '222']]]);
@@ -617,7 +617,7 @@ final class MessageFlowTest extends TestCase
 
     public function test_chat_cors_on_throttle_and_internal_error(): void
     {
-        $id = $this->postJson(self::BASE.'/connectors', ['type' => 'webchat', 'name' => 'Site', 'ref' => 'https://example.org'])->assertOk()->json('id');
+        $id = $this->postJson(self::BASE.'/connectors', ['type' => 'webchat', 'name' => 'Site', 'active' => true, 'ref' => 'https://example.org'])->assertOk()->json('id');
         $url = '/nexo/chat/'.$id.'?u=alpha';
         $h = ['Origin' => 'https://example.org'];
         config(['nexo.limits.chat' => 1]);
@@ -670,7 +670,7 @@ final class MessageFlowTest extends TestCase
     public function test_early_instagram_read_is_idempotent(): void
     {
         Queue::fake();
-        $line = $this->postJson(self::BASE.'/connectors', ['type' => 'instagram', 'name' => 'Perfil', 'ref' => '12345', 'token' => 'fixture', 'secret' => 'test-secret'])->assertOk()->json('id');
+        $line = $this->postJson(self::BASE.'/connectors', ['type' => 'instagram', 'name' => 'Perfil', 'active' => true, 'ref' => '12345', 'token' => 'fixture', 'secret' => 'test-secret'])->assertOk()->json('id');
         $url = '/nexo/instagram/'.$line.'?u=alpha';
         $data = $this->payload('instagram');
         $this->signed($url, $data)->assertOk();

@@ -29,7 +29,7 @@ type Message=BubbleMessage & {protocolo_id?:string}
 
 const titles={dialogflow:'Dialogflow ES',services:'Serviços',scheduled:'Disparos agendados',history:'Histórico de conversas',customers:'Contatos',shifts:'Grupos de horário',accounts:'Contas',channels:'Canais de atendimento',integrations:'Integrações',meta:'Meta',templates:'Templates HSM',sla:'Filas e SLA',projects:'Empreendimentos',properties:'Unidades imobiliárias',client360:'Ficha do cliente',campaigns:'Campanhas',serviceBI:'Indicadores e satisfação',monitor:'Monitoramento de agentes',directory:'Agentes',profiles:'Perfil de agentes',tickets:'Atendimentos',settings:'Configurações'}
 export type DeskPage=keyof typeof titles
-const fresh:Profile={pickup:true,id:'',name:'',inbound:10,outbound:5,signature:false,hsm:false,transfer:true,finish:true}
+const fresh:Profile={enabled:false,balance:false,start:false,pickup:false,id:'',name:'',inbound:10,outbound:5,signature:false,hsm:false,transfer:false,finish:false}
 async function request(url:string,body?:object){
  const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'})
  const result=await r.json().catch(()=>null)
@@ -160,7 +160,7 @@ export function AgentDesk({page,open,company,supervised=false}:{supervised?:bool
  {page!=='profiles'&&<select aria-label="Serviço" value={service} onChange={e=>filter(e.target.value)}><option value="">Todos os serviços</option>{options(data.services)}</select>}
  {!supervised&&page==='profiles'&&<AgentStatus configure name="" types={data.pauseTypes} send={body=>save('/api/conversas/presenca',{...body,unit:data.unit})}/>}
  {!supervised&&page==='profiles'&&<button className="primary" onClick={()=>configure(fresh)}><Plus size={15}/>Novo perfil</button>}
- {!supervised&&page==='directory'&&<button className="primary" onClick={()=>edit({id:'',nome:'',alias:'',services:[],online:false,enabled:true,balance:true})}><Plus size={16}/>Adicionar agente</button>}
+ {!supervised&&page==='directory'&&<button className="primary" onClick={()=>edit({id:'',nome:'',alias:'',services:[],online:false,enabled:false,balance:false})}><Plus size={16}/>Adicionar agente</button>}
  {page==='monitor'&&!person&&<label><input type="checkbox" checked={online} onChange={e=>only(e.target.checked)}/> Somente online</label>}
  {person&&data.paging&&data.paging.total>50&&<><button disabled={part===1} onClick={()=>turn(part-1)}>Anterior</button>{part} / {Math.ceil(data.paging.total/50)}<button disabled={part*50>=data.paging.total} onClick={()=>turn(part+1)}>Próxima</button></>}
  {person&&<button onClick={()=>{select('');search('')}}><ArrowLeft size={16}/>Todos os agentes · {name(data.agents,person)}</button>}

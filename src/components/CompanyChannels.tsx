@@ -5,7 +5,7 @@ import {useRede,carregarRede,abrirUnidade,type Empresa} from '../lib/rede'
 
 
 const types={cvcrm:'CV CRM · Leads',sienge:'Sienge · Relacionamento'}
-type Connector={service?:string;type:keyof typeof types;id:string;name:string;ref:string;api?:{label:string;ready:boolean;tenant:string;keys:string[]}}
+type Connector={active?:boolean;service?:string;type:keyof typeof types;id:string;name:string;ref:string;api?:{label:string;ready:boolean;tenant:string;keys:string[]}}
 type Sample={source:Connector;page:number;demo?:boolean;more:boolean;skipped:number[];ref?:string;rows:{id:string;nome:string;telefone:string;empreendimento:string}[]}
 const report=(r:{created:number;updated:number;conflicts:number[]})=>r.created+' novos · '+r.updated+' atualizados · '+r.conflicts.length+' conflitos ignorados'
 type Unit={id:string;nome:string}
@@ -93,10 +93,11 @@ export function CompanyChannels({page,open}:{page:string;open:(id:string)=>void}
  {!companies.length&&<p>Nenhuma empresa encontrada.</p>}</div>
  </>:<>
  <div className="it-tools nx-connect-tools">
- <button className="primary" disabled={busy||!!item} onClick={()=>{display(undefined);edit({type:"cvcrm",name:"",ref:"",id:""})}}><Plus size={15}/>Nova integração</button></div>
+ <button className="primary" disabled={busy||!!item} onClick={()=>{display(undefined);edit({active:false,type:"cvcrm",name:"",ref:"",id:""})}}><Plus size={15}/>Nova integração</button></div>
 
  {item&&<form className="mk-settings" onSubmit={e=>{e.preventDefault();void run(async()=>{await api(url+'/connectors',{...item,unit:data.unit.id});edit(undefined);return 'Configuração salva. Nenhum dado foi consultado.'})}}>
  <h3>{item.id?'Editar integração':'Nova integração'}</h3>
+ <label><input type="checkbox" checked={item.active??!!item.id} onChange={e=>edit({...item,active:e.target.checked})}/>Integração ativa</label>
  <label>Tipo<select disabled={!!item.id} value={item.type} onChange={e=>edit({...item,ref:'',type:e.target.value as Connector['type']})}>{Object.entries(types).filter(([id])=>integrations===['cvcrm','sienge'].includes(id)).map(([id,title])=><option key={id} value={id}>{title}</option>)}</select></label>
  <label>Nome<input required maxLength={120} value={item.name} onChange={e=>edit({...item,name:e.target.value})}/></label>
  <label>Serviço de destino<select value={item.service||''} onChange={e=>edit({...item,service:e.target.value})}><option value="">Padrão · {item.type==='cvcrm'?'Comercial':'Relacionamento'}</option>{data.destinations.map(s=><option key={s.id} value={s.id}>{s.nome}</option>)}</select></label>

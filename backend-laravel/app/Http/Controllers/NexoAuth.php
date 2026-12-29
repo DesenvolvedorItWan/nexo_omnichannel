@@ -19,19 +19,28 @@ final class NexoAuth
 
     public function company(Request $r, ?string $id = null): array
     {
-        if ($id !== null) {
+        $master = (bool) $r->attributes->get('actor')->platform_operator;
+        if ($id !== null && ! $master) {
             abort_unless($r->attributes->get('unit')->empresa_id === $id, 403);
         } else {
             abort_unless($r->attributes->get('actor')->platform_operator, 403);
         }
         $data = $r->validate(['nome' => 'required|string|min:2|max:100', 'segmento' => 'nullable|string|max:100']);
-        $data['segmento'] ??= '';
+        if ($id && $master) {
+            $r->validate(['previous' => 'required|string|max:100']);
+            unset($data['segmento']);
+        } else {
+            $data['segmento'] ??= '';
+        }
         $data['atualizado_em'] = Nexo::now();
 
-        return DB::transaction(function () use ($id, $data) {
+        return DB::transaction(function () use ($id, $data, $master, $r) {
             $companies = DB::table('nexo_rede_empresas');
             abort_if((clone $companies)->where('nome', $data['nome'])->when($id, fn ($q) => $q->where('id', '<>', $id))->lockForUpdate()->exists(), 409, 'Nome de empresa em uso.');
             if ($id) {
+                if ($master) {
+                    abort_unless((clone $companies)->where(['id' => $id, 'status' => 'ativa'])->lockForUpdate()->value('nome') === $r->input('previous'), 409, 'Empresa alterada. Atualize a página.');
+                }
                 abort_unless($companies->where(['id' => $id, 'status' => 'ativa'])->update($data), 404);
             } else {
                 $id = Nexo::id('emp');
@@ -39,10 +48,6 @@ final class NexoAuth
                 $companies->insert($data + $common + ['id' => $id, 'cor' => '#00734d']);
                 $unit = Nexo::id('uni');
                 DB::table('nexo_rede_unidades')->insert($common + ['id' => $unit, 'empresa_id' => $id, 'nome' => 'Principal', 'principal' => 1]);
-                $n = new Nexo($unit);
-                foreach (['Comercial', 'CX', 'Relacionamento'] as $i => $name) {
-                    $n->add('wa_setores', ['id' => Nexo::id('set'), 'nome' => $name, 'ordem' => $i + 1, 'criado_em' => $common['criado_em'], 'cor' => '#00734d']);
-                }
             }
 
             return ['id' => $id];

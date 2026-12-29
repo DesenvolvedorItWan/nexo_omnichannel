@@ -24,6 +24,7 @@
 .it-platform .pm-banner{background:linear-gradient(115deg,#d9f5ed,#f5fcfa);gap:16px;border-color:#c4e8dd}
 .it-platform .pm-banner small{letter-spacing:1px;font-size:10px;font-weight:800;color:#287365}
 .it-platform :is(.pm-banner,article,.pm-row)>div,.it-platform h2{flex:1;min-width:0;overflow-wrap:anywhere}
+.it-platform h1 button{display:inline-flex;vertical-align:middle;padding:6px;color:#076957;background:transparent;border-color:transparent}
 .it-platform h1{font-size:23px;margin:4px 0}
 .it-platform h2{font-size:17px;margin:0}
 .it-platform i{display:grid;place-items:center;width:42px;height:42px;background:#e6f5f1;color:#006854;font-weight:700;font-size:16px;border-radius:50%;font-style:normal}

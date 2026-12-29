@@ -72,7 +72,7 @@ final class AdvancedFlowTest extends TestCase
         $n->add('wa_setores', ['id' => 's', 'nome' => 'Relacionamento']);
         $v = $this->postJson('/api/admin/flows', ['name' => 'Boas-vindas', 'definition' => $g])->assertOk()->json();
         $v = $this->postJson('/api/admin/flows/'.$v['id'].'/publish')->assertOk()->json();
-        $line = $this->postJson(self::BASE.'/business', ['action' => 'line', 'unit' => 'alpha', 'phone' => '222', 'waba' => '111', 'name' => 'Linha', 'token' => 'fake', 'secret' => 'test-secret', 'auto' => false, 'flow_id' => $v['id']])->assertOk()->json('id');
+        $line = $this->postJson(self::BASE.'/business', ['action' => 'line', 'active' => true, 'unit' => 'alpha', 'phone' => '222', 'waba' => '111', 'name' => 'Linha', 'token' => 'fake', 'secret' => 'test-secret', 'auto' => false, 'flow_id' => $v['id']])->assertOk()->json('id');
 
         return [$n, $v, $line];
     }

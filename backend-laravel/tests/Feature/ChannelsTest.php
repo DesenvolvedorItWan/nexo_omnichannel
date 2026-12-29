@@ -104,13 +104,13 @@ final class ChannelsTest extends TestCase
 
     public function test_webchat_origin_and_whatsapp_dual_write(): void
     {
-        $web = $this->postJson(self::BASE.'/connectors', ['type' => 'webchat', 'name' => 'Site', 'ref' => 'https://example.org/test'])->assertOk()->json('id');
+        $web = $this->postJson(self::BASE.'/connectors', ['type' => 'webchat', 'name' => 'Site', 'active' => true, 'ref' => 'https://example.org/test'])->assertOk()->json('id');
         $url = '/nexo/chat/'.$web.'?u=alpha';
         $body = ['session' => str_repeat('a', 64)];
         $this->postJson($url, $body, ['Origin' => 'https://elsewhere.org'])->assertForbidden();
         $this->postJson($url, $body, ['Origin' => 'https://example.org'])->assertOk();
         $wa = self::BASE.'/business';
-        $line = ['unit' => 'alpha', 'action' => 'line', 'name' => 'Oficial', 'phone' => '2020', 'waba' => '1234', 'token' => 'wa-fixture', 'secret' => 'wa-secret', 'verify' => 'wa-verify'];
+        $line = ['unit' => 'alpha', 'action' => 'line', 'active' => true, 'name' => 'Oficial', 'phone' => '2020', 'waba' => '1234', 'token' => 'wa-fixture', 'secret' => 'wa-secret', 'verify' => 'wa-verify'];
         $id = $this->postJson($wa, $line)->assertOk()->json('id');
         $this->postJson($wa, ['unit' => 'alpha', 'action' => 'line', 'line' => $id, 'name' => 'Editado', 'active' => false])->assertOk();
         $n = new Nexo('alpha');
@@ -145,9 +145,9 @@ final class ChannelsTest extends TestCase
         $n = new Nexo('alpha');
         $catalog = new ChannelCatalog($n);
         $url = self::BASE.'/connectors';
-        $ig = $this->postJson($url, ['type' => 'instagram', 'name' => 'Instagram', 'ref' => '12345', 'token' => 'local-ig'])->assertOk()->json('id');
-        $web = $this->postJson($url, ['type' => 'webchat', 'name' => 'Site', 'ref' => 'https://example.org'])->assertOk()->json('id');
-        $wa = $this->postJson(self::BASE.'/business', ['action' => 'line', 'unit' => 'alpha', 'phone' => '222', 'waba' => '111',
+        $ig = $this->postJson($url, ['type' => 'instagram', 'name' => 'Instagram', 'active' => true, 'ref' => '12345', 'token' => 'local-ig'])->assertOk()->json('id');
+        $web = $this->postJson($url, ['type' => 'webchat', 'name' => 'Site', 'active' => true, 'ref' => 'https://example.org'])->assertOk()->json('id');
+        $wa = $this->postJson(self::BASE.'/business', ['action' => 'line', 'active' => true, 'unit' => 'alpha', 'phone' => '222', 'waba' => '111',
             'token' => 'local-wa', 'name' => 'Oficial', 'sign' => true])->assertOk()->json('id');
         $payload = ['session' => str_repeat('b', 64), 'event' => (string) Str::uuid(), 'text' => 'teste'];
         $origin = ['Origin' => 'https://example.org'];

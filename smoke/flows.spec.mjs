@@ -340,6 +340,9 @@ test('editor de fluxos e destino do canal', async ({ page, baseURL }) => {
   await editor.getByLabel('Adicionar campo').selectOption('email')
   await expect(preview.getByLabel('E-mail')).toBeVisible()
   await editor.getByRole('button', { name: 'Comportamento' }).click()
+  for (const name of ['Canal ativo', 'Pesquisa do serviço', 'Permitir anexos']) {
+    await expect(editor.getByRole('switch', { name })).toHaveAttribute('aria-checked', 'false')
+  }
   await editor.getByRole('combobox', { name: 'Destino', exact: true }).selectOption('flow')
   await editor.getByRole('combobox', { name: 'Fluxo', exact: true }).selectOption('f1')
   await editor.getByRole('button', { name: 'Instalação' }).click()
