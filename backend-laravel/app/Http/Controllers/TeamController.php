@@ -211,7 +211,7 @@ final class TeamController
                 }
                 if ($r->filled('profile')) {
                     $selected = collect($n->settings('itwan_profiles'))->firstWhere('id', $r->input('profile'));
-                    $role = $members->firstWhere('id', $id)['role'] ?? 'agente';
+                    $role = $members->firstWhere('id', $id)['role'] ?? $r->input('role', 'agente');
                     abort_unless($selected && (($selected['kind'] ?? 'agent') === 'supervisor') === ($role === 'supervisor'), 422, 'Perfil incompatível com o cargo.');
                     abort_if(! empty($selected['accounts']) && $r->filled('account') && ! in_array($r->input('account'), $selected['accounts'], true), 422, 'Conta fora do perfil.');
                 }
@@ -266,9 +266,16 @@ final class TeamController
                 if (! $id) {
                     $email = strtolower($r->input('email'));
                     abort_if(DB::table('nexo_auth_users')->where('email', $email)->exists(), 409);
-                    $role = DB::table('nexo_rede_cargos')->where(fn ($q) => $q->whereNull('empresa_id')->orWhere('empresa_id', $n->company()->id))->get()
-                        ->first(fn ($c) => strtolower($c->nome) === 'agente' && in_array('painel_agente', json_decode($c->permissoes_json, true)['especiais'] ?? []));
-                    abort_unless($role, 409, 'Perfil Agente indisponível.');
+                    $kind = $r->input('role', 'agente');
+                    abort_unless(in_array($kind, ['agente', 'supervisor'], true), 422);
+                    $companyId = $n->company()->id;
+                    $permission = 'painel_'.$kind;
+                    $role = DB::table('nexo_rede_cargos')->where('empresa_id', $companyId)->get()
+                        ->first(fn ($c) => strtolower($c->nome) === $kind && (json_decode($c->permissoes_json, true)['especiais'] ?? []) === [$permission]);
+                    if (! $role) {
+                        $role = (object) ['id' => Nexo::id('cargo')];
+                        DB::table('nexo_rede_cargos')->insert(['id' => $role->id, 'empresa_id' => $companyId, 'nome' => ucfirst($kind), 'permissoes_json' => json_encode(['especiais' => [$permission]], JSON_THROW_ON_ERROR)]);
+                    }
                     $id = Nexo::id('usr');
                     DB::table('nexo_auth_users')->insert(['id' => $id, 'name' => $r->input('nome'), 'email' => $email, 'role' => 'user', 'dono' => 0, 'ativo' => 1,
                         'password_hash' => Hash::make($r->input('password')), 'created_at' => $now, 'updated_at' => $now]);

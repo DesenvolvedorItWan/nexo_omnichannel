@@ -32,7 +32,7 @@ final class FlowIntegrationTest extends TestCase
             DB::table('nexo_rede_empresas')->insert(['id' => $unit, 'nome' => $unit, 'status' => 'ativa']);
             DB::table('nexo_rede_unidades')->insert(['id' => $unit, 'nome' => $unit, 'empresa_id' => $unit, 'status' => 'ativa', 'principal' => 1]);
         }
-        DB::table('nexo_auth_users')->insert(['id' => 'owner', 'email' => 'owner@example.org', 'name' => 'Owner', 'dono' => 1, 'role' => 'admin', 'ativo' => 1, 'password_hash' => 'unused']);
+        DB::table('nexo_auth_users')->insert(['id' => 'owner', 'email' => 'owner@example.org', 'name' => 'Owner', 'admin_company_id' => 'alpha', 'dono' => 1, 'role' => 'admin', 'ativo' => 1, 'password_hash' => 'unused']);
         $this->withSession(['nexo_user' => 'owner', 'nexo_unit' => 'alpha']);
     }
 
@@ -224,14 +224,19 @@ final class FlowIntegrationTest extends TestCase
         $this->assertArrayNotHasKey('dest', $r->vars);
         config(['services.flow.rest' => false]);
         $this->assertSame('error', $this->runStep('rest', $step)->vars['estado_rest']);
-        $this->withHeader('x-nexo-unidade', 'beta')->postJson(self::URL, ['action' => 'test', 'id' => $id])->assertUnprocessable();
+        DB::table('nexo_auth_users')->insert(['id' => 'other-admin', 'email' => 'beta@example.org', 'admin_company_id' => 'beta', 'ativo' => 1, 'dono' => 1, 'password_hash' => 'unused', 'role' => 'admin', 'name' => 'Beta']);
+        $this->withSession(['nexo_user' => 'other-admin', 'nexo_unit' => 'beta']);
+        $this->postJson(self::URL, ['action' => 'test', 'id' => $id])->assertUnprocessable();
         $this->postJson('/api/admin/flows/validate', ['definition' => $g])->assertUnprocessable();
         $g['nodes'][1]['type'] = 'code';
         $this->postJson('/api/admin/flows/validate', ['definition' => $g])->assertUnprocessable()->assertSee('sandbox');
         foreach (['error', 'warning', 'info', 'debug'] as $level) {
             Log::shouldNotHaveReceived($level, fn (...$args) => str_contains(json_encode($args), self::SECRET));
         }
+        $this->withSession(['nexo_user' => 'owner', 'nexo_unit' => 'alpha']);
         DB::table('nexo_auth_users')->where('id', 'owner')->update(['dono' => 0]);
+        $this->postJson(self::URL, ['action' => 'test', 'id' => $id])->assertUnauthorized();
+        $this->withSession(['nexo_user' => 'owner', 'nexo_unit' => 'alpha']);
         $this->postJson(self::URL, ['action' => 'test', 'id' => $id])->assertForbidden();
     }
 

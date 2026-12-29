@@ -14,11 +14,16 @@ final class NexoAuth
 {
     private function publicUser($u): ?array
     {
-        return ! $u ? null : ['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role, 'dono' => (bool) $u->dono];
+        return ! $u ? null : ['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'platform' => (bool) $u->platform_operator, 'role' => $u->role, 'dono' => (bool) $u->dono];
     }
 
     public function company(Request $r, ?string $id = null): array
     {
+        if ($id !== null) {
+            abort_unless($r->attributes->get('unit')->empresa_id === $id, 403);
+        } else {
+            abort_unless($r->attributes->get('actor')->platform_operator, 403);
+        }
         $data = $r->validate(['nome' => 'required|string|min:2|max:100', 'segmento' => 'nullable|string|max:100']);
         $data['segmento'] ??= '';
         $data['atualizado_em'] = Nexo::now();
@@ -71,6 +76,7 @@ final class NexoAuth
             $updated = DB::table('nexo_auth_users')->where(['id' => $u->id, 'password_hash' => $hash, 'ativo' => 1])->update(['password_hash' => $u->password_hash]);
             abort_unless($updated, 409);
         }
+        abort_if($u->dono && ! $u->admin_company_id, 403, 'Solicite à ITWAN o vínculo da empresa.');
         RateLimiter::clear($key);
         $r->session()->invalidate();
         $r->session()->put(['nexo_user' => $u->id, 'nexo_proof' => SessionBinding::proof($u)]);

@@ -67,19 +67,18 @@ export function CompanyChannels({page,open}:{page:string;open:(id:string)=>void}
  {!data&&!message&&<p role="status">Carregando dados da empresa…</p>}
  {data&&(page==='accounts'?<>
  <div className="it-tools"><Search size={16}/><input type="search" aria-label="Buscar empresa" placeholder="Nome ou segmento" value={query} onChange={e=>filter(e.target.value)}/>
- <button disabled={busy||!!company} className="primary" onClick={()=>setCompany({nome:'',segmento:'',id:''})}><Plus size={16}/>Nova empresa</button></div>
+ </div>
  {company&&<form className="mk-settings" key={company.id} onSubmit={e=>{
   e.preventDefault()
   void run(async()=>{
    const nome=company.nome.trim(),segmento=(company.segmento||'').trim()
    if(nome.length<2)throw Error('Informe o nome da empresa.')
-   if(company.id)await api('/api/rede/empresas/'+encodeURIComponent(company.id),{nome,segmento},'PATCH')
-   else await api('/api/rede/empresas',{nome,segmento,cor:'#00734d'})
+   await api('/api/rede/empresas/'+encodeURIComponent(company.id),{nome,segmento},'PATCH')
    setCompany(undefined);filter('')
-   return company.id?'Empresa atualizada.':'Empresa criada. Abra a empresa para configurar seus canais.'
+   return 'Empresa atualizada.'
   })
  }}>
- <h3>{company.id?'Editar empresa':'Nova empresa'}</h3>
+ <h3>{'Editar empresa'}</h3>
  <label>Nome da empresa<input autoFocus required minLength={2} maxLength={100} value={company.nome} onChange={e=>setCompany({...company,nome:e.target.value})}/></label>
  <label>Segmento (opcional)<input maxLength={100} value={company.segmento} onChange={e=>setCompany({...company,segmento:e.target.value})}/></label>
  <div className="it-actions"><button disabled={busy} className="primary">Salvar empresa</button><button type="button" disabled={busy} onClick={()=>setCompany(undefined)}>Cancelar</button></div>

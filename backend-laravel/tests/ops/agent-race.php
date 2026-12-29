@@ -34,7 +34,7 @@ if (isset($argv[2])) {
     echo $won ? 'yes' : 'no';
     exit;
 }
-$tables = ['auth_users' => 'id varchar(50) primary key, ativo int, dono int', 'settings' => 'scope_id varchar(50),[key] varchar(120), value nvarchar(max),primary key(scope_id,[key])', 'wa_presenca' => 'scope_id varchar(50),user_id varchar(50),disponivel int,visto_em varchar(50)', 'contacts' => 'scope_id varchar(50),id varchar(50),setor_id varchar(50),atendente_id varchar(50) null', 'atendimento_protocolos' => 'scope_id varchar(50),contact_id varchar(50),encerrado_em varchar(50) null'];
+$tables = ['rede_unidades' => 'id varchar(50),empresa_id varchar(50),status varchar(20)', 'rede_empresas' => 'id varchar(50),status varchar(20)', 'auth_users' => 'id varchar(50) primary key, ativo int, dono int,platform_operator int default 0,admin_company_id varchar(50)', 'settings' => 'scope_id varchar(50),[key] varchar(120), value nvarchar(max),primary key(scope_id,[key])', 'wa_presenca' => 'scope_id varchar(50),user_id varchar(50),disponivel int,visto_em varchar(50)', 'contacts' => 'scope_id varchar(50),id varchar(50),setor_id varchar(50),atendente_id varchar(50) null', 'atendimento_protocolos' => 'scope_id varchar(50),contact_id varchar(50),encerrado_em varchar(50) null'];
 $created = [];
 $jobs = [];
 try {
@@ -42,7 +42,9 @@ try {
         DB::statement("CREATE TABLE {$prefix}nexo_{$t} ($ddl)");
         $created[] = $t;
     }
-    DB::table('nexo_auth_users')->insert(['id' => 'agent', 'ativo' => 1, 'dono' => 1]);
+    DB::table('nexo_rede_empresas')->insert(['id' => 'alpha', 'status' => 'ativa']);
+    DB::table('nexo_rede_unidades')->insert(['id' => 'alpha', 'empresa_id' => 'alpha', 'status' => 'ativa']);
+    DB::table('nexo_auth_users')->insert(['admin_company_id' => 'alpha', 'id' => 'agent', 'ativo' => 1, 'dono' => 1]);
     $n->add('wa_presenca', ['user_id' => 'agent', 'disponivel' => 1, 'visto_em' => Nexo::now()]);
     $n->save('atendimento_distribuicao', ['ligada' => true]);
     $n->save('itwan_agent_agent', ['capacity' => 1]);

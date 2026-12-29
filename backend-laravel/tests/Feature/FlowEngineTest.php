@@ -39,7 +39,7 @@ final class FlowEngineTest extends TestCase
             DB::table('nexo_rede_empresas')->insert(['id' => $unit, 'nome' => $unit, 'status' => 'ativa']);
             DB::table('nexo_rede_unidades')->insert(['id' => $unit, 'nome' => $unit, 'empresa_id' => $unit, 'status' => 'ativa', 'principal' => 1]);
         }
-        DB::table('nexo_auth_users')->insert(['id' => 'owner', 'email' => 'owner@example.org', 'name' => 'Owner', 'dono' => 1, 'role' => 'admin', 'ativo' => 1, 'password_hash' => 'unused']);
+        DB::table('nexo_auth_users')->insert(['id' => 'owner', 'email' => 'owner@example.org', 'name' => 'Owner', 'admin_company_id' => 'alpha', 'dono' => 1, 'role' => 'admin', 'ativo' => 1, 'password_hash' => 'unused']);
         $this->withSession(['nexo_user' => 'owner', 'nexo_unit' => 'alpha']);
     }
 
@@ -153,7 +153,10 @@ final class FlowEngineTest extends TestCase
         $this->inbound('m1', 'Oi');
         $this->assertSame(1, $n->table('flow_inputs')->count());
         $url = '/api/admin/flows/'.$v['id'];
+        DB::table('nexo_auth_users')->insert(['id' => 'other-admin', 'email' => 'beta@example.org', 'admin_company_id' => 'beta', 'ativo' => 1, 'dono' => 1, 'password_hash' => 'unused', 'role' => 'admin', 'name' => 'Beta']);
+        $this->withSession(['nexo_user' => 'other-admin', 'nexo_unit' => 'beta']);
         $this->getJson($url.'/versions', ['x-nexo-unidade' => 'beta'])->assertNotFound();
+        $this->withSession(['nexo_user' => 'owner', 'nexo_unit' => 'alpha']);
         $this->assertNull((new FlowStore(new Nexo('beta')))->active($v['id']));
         $this->putJson($url, ['definition' => $this->graph(['start_1' => ['start'], 'finish_1' => ['finish']])])->assertOk();
         $this->postJson($url.'/publish')->assertOk();
@@ -301,6 +304,8 @@ final class FlowEngineTest extends TestCase
         $this->assertSame('s', $n->table('contacts')->where('phone', '5591990000001')->value('setor_id'));
         $this->assertSame(2, $n->table('flow_sessions')->count());
         DB::table('nexo_auth_users')->where('id', 'owner')->update(['dono' => 0]);
+        $this->getJson('/api/admin/flows')->assertUnauthorized();
+        $this->withSession(['nexo_user' => 'owner', 'nexo_unit' => 'alpha']);
         $this->getJson('/api/admin/flows')->assertForbidden();
     }
 

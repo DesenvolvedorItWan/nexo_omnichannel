@@ -69,7 +69,8 @@ class AppServiceProvider extends ServiceProvider
             Log::error('nexo.queue.failed', ['queue' => $event->job->getQueue(), 'type' => $event->exception::class]);
         });
         if (class_exists(Horizon::class)) {
-            Horizon::auth(fn ($request) => (bool) $request->attributes->get('actor')?->dono);
+            // Horizon contains jobs across companies. Keep its browser dashboard private.
+            Horizon::auth(fn () => false);
         }
     }
 }

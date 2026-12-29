@@ -39,6 +39,25 @@ final class MetaBusinessController
         return 'NEXO_META_'.$kind.'_'.strtoupper(preg_replace('/[^a-z0-9]/i', '_', $n->unit));
     }
 
+    public function platform(Request $r, string $unitId): array
+    {
+        $n = new Nexo($unitId);
+        $n->company();
+        $r->attributes->set('nexo', $n);
+        if ($r->isMethod('get')) {
+            $account = $n->settings(self::ACCOUNT);
+
+            return ['account' => (object) Arr::only($account, ['id', 'name', 'subscribed', 'at']), 'missing' => $this->missing(), 'webhook' => config('nexo.origin').'/api/whatsapp/webhook?u='.rawurlencode($unitId)];
+        }
+        abort_unless(in_array($r->input('action'), ['start', 'connect', 'sync', 'subscribe'], true), 403);
+        if (in_array($r->input('action'), ['sync', 'subscribe'], true)) {
+            $id = $n->settings(self::ACCOUNT)['id'] ?? null;
+            abort_unless($id && $r->input('waba') === $id, 422);
+        }
+
+        return $this->act($r);
+    }
+
     public function snapshot(Request $r): array
     {
         $n = $r->attributes->get('nexo');
@@ -106,6 +125,9 @@ final class MetaBusinessController
     private function perform(Nexo $n, Request $r): array
     {
         $action = $r->input('action');
+        if (in_array($action, ['start', 'connect', 'subscribe'], true)) {
+            abort_unless($r->attributes->get('actor')->platform_operator, 403);
+        }
         $a = $n->settings(self::ACCOUNT);
         $id = (string) $r->input('waba');
         $uid = $r->attributes->get('actor')->id;

@@ -180,8 +180,8 @@ for(const [width,height] of [[1024,768],[1440,900],[1920,1080]]){
   await page.locator('.nx-lineform summary').filter({hasText:'Credenciais da API'}).click()
   await page.locator('.nx-help summary').filter({hasText:'Reconectar'}).focus()
   await page.keyboard.press('Tab')
-  await expect(button('Autorizar no Meta Business')).toBeFocused()
-  await expect(button('Autorizar no Meta Business')).toBeInViewport({ratio:1})
+  await expect(button('Consultar Meta Business')).toBeFocused()
+  await expect(button('Consultar Meta Business')).toBeInViewport({ratio:1})
   await screen('credenciais')
   const rail=page.getByRole('navigation',{name:'Áreas'})
   for(const [group,links] of [
@@ -293,7 +293,8 @@ for(const [width,height] of [[1024,768],[1440,900],[1920,1080]]){
      expect(updates.at(-1)).toEqual({replies:['[Comercial|WhatsApp] Olá, {nome}! Como posso ajudar?']})
     }
     if(name==='Meta Business'){
-     await expect(button('Conectar com Facebook')).toBeVisible()
+     await expect(page.getByText('Conexão gerenciada pela ITWAN')).toBeVisible()
+     await expect(button('Conectar com Facebook')).toHaveCount(0)
      await button('Consumo e custos').click()
      await expect(page.getByText('Consumo indisponível')).toBeVisible()
      await button('Leads e anúncios').click()

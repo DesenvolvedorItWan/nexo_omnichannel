@@ -115,7 +115,8 @@ export function AgentDesk({page,open,company,supervised=false}:{supervised?:bool
  !data?<p>{!error&&'Carregando…'}</p>:agent?<form className="it-editor mk-agent-edit" onSubmit={e=>{e.preventDefault();save(path+'/edit',agent)}}>
  <h3><UserRoundCheck size={18}/>{agent.id?agent.nome:'Adicionar agente'} · {company||'Conta atual'}</h3>
  {!supervised&&!agent.id&&<CompanySelect editing/>}
- {!agent.id&&<><label>Nome completo<input required value={agent.nome} onChange={e=>edit({...agent,nome:e.target.value})}/></label>
+ {!agent.id&&<><label>Função<select value={agent.role||'agente'} onChange={e=>edit({...agent,role:e.target.value,profile:'',supervisor:''})}><option value="agente">Agente</option><option value="supervisor">Supervisor</option></select></label>
+ <label>Nome completo<input required value={agent.nome} onChange={e=>edit({...agent,nome:e.target.value})}/></label>
  <label>E-mail de login<input type="email" required autoComplete="off" onChange={e=>edit({...agent,email:e.target.value})}/></label>
  <div><label>Senha inicial<input type="password" autoComplete="new-password" required minLength={15} onChange={e=>edit({...agent,password:e.target.value})}/></label><PasswordMeter value={agent.password||''}/></div></>}
  <label>Nome de atendimento<input maxLength={80} value={agent.alias} onChange={e=>edit({...agent,alias:e.target.value})}/></label>

@@ -59,7 +59,7 @@ final class Distribution
             throw new \LogicException('Reserva exige transação.');
         }
         $user = DB::table('nexo_auth_users')->where('id', $id)->where('ativo', 1)->lockForUpdate()->first();
-        if (! $user || (! $user->dono && (! $n->grants($id)->contains('painel_agente') || ! $n->table('wa_setor_membros')->where(['user_id' => $id, 'setor_id' => $c->setor_id])->exists()))) {
+        if (! $user || $user->platform_operator || ($user->dono && $user->admin_company_id !== $n->company()->id) || (! $user->dono && (! $n->grants($id)->contains('painel_agente') || ! $n->table('wa_setor_membros')->where(['user_id' => $id, 'setor_id' => $c->setor_id])->exists()))) {
             return false;
         }
         if (! $this->available($c, $id, $automatic, $outbound)) {

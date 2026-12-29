@@ -201,7 +201,7 @@ final class AudienceTest extends TestCase
     public function test_authenticated_sheet_route_and_service_permissions(): void
     {
         Http::fake();
-        DB::table('nexo_auth_users')->insert(['id' => 'owner', 'email' => 'owner@example.org', 'name' => 'Owner', 'dono' => 1, 'role' => 'admin', 'ativo' => 1, 'password_hash' => 'unused']);
+        DB::table('nexo_auth_users')->insert(['id' => 'owner', 'email' => 'owner@example.org', 'name' => 'Owner', 'admin_company_id' => 'corp', 'dono' => 1, 'role' => 'admin', 'ativo' => 1, 'password_hash' => 'unused']);
         $this->withSession(['nexo_user' => 'owner', 'nexo_unit' => 'uni']);
         $payload = ['unit' => 'uni', 'campaign' => 'camp', 'service' => 's', 'originType' => 'file', 'action' => 'previewAudience', 'duplicate' => 'skip', 'sheet' => UploadedFile::fake()->createWithContent('lista.csv', "telefone;nome\n5591988888888;Ana")];
         $this->post('/api/admin/company/campaigns', $payload, ['Accept' => 'application/json', 'Content-Type' => 'multipart/form-data', 'Origin' => rtrim(config('app.url'), '/')])->assertOk()->assertJsonPath('stats.without', 1);

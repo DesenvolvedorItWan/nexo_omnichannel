@@ -25,7 +25,7 @@ final class PrivacyTest extends TestCase
         DB::table('nexo_rede_unidades')->insert(['id' => 'alpha', 'nome' => 'Empresa', 'empresa_id' => 'alpha', 'status' => 'ativa', 'principal' => 1]);
         DB::table('nexo_rede_cargos')->insert(['id' => 'agent', 'permissoes_json' => json_encode(['especiais' => ['painel_agente']])]);
         foreach (['owner', 'agent', 'other'] as $id) {
-            DB::table('nexo_auth_users')->insert(['id' => $id, 'name' => $id, 'email' => $id.'@example.org', 'ativo' => 1, 'role' => 'user', 'dono' => (int) ($id === 'owner'), 'password_hash' => $hash]);
+            DB::table('nexo_auth_users')->insert(['id' => $id, 'name' => $id, 'email' => $id.'@example.org', 'ativo' => 1, 'role' => 'user', 'admin_company_id' => $id === 'owner' ? 'alpha' : null, 'dono' => (int) ($id === 'owner'), 'password_hash' => $hash]);
         }
         DB::table('nexo_rede_acessos')->insert(['user_id' => 'agent', 'tipo' => 'unidade', 'alvo_id' => 'alpha', 'cargo_id' => 'agent']);
     }

@@ -114,7 +114,7 @@ class PresenceTest extends TestCase
 
     public function test_revision_and_server_permissions(): void
     {
-        DB::table('nexo_auth_users')->where('id', 'b')->update(['dono' => 1]);
+        DB::table('nexo_auth_users')->where('id', 'b')->update(['admin_company_id' => 'alpha', 'dono' => 1]);
         $this->loginAs('b');
         $profile = ['name' => 'Operação', 'unit' => 'alpha', 'revision' => 0, 'start' => false, 'pickup' => false, 'transfer' => false, 'finish' => false, 'hsm' => false];
         $this->postJson('/api/admin/agents/profile', $profile)->assertOk();
@@ -226,7 +226,8 @@ class PresenceTest extends TestCase
     public function test_panel_late_filter_pagination_and_service_rules(): void
     {
         $n = $this->n;
-        DB::table('nexo_auth_users')->where('id', 'a')->update(['dono' => 1]);
+        DB::table('nexo_auth_users')->where('id', 'a')->update(['admin_company_id' => 'alpha', 'dono' => 1]);
+        $this->loginAs('a');
         $this->travelTo(now()->parse('2026-12-28T12:00Z'));
         foreach (['s' => 'Fila', 'plain' => 'Sem regra', 'off' => 'Desligado'] as $id => $nome) {
             $n->add('wa_setores', ['id' => $id, 'nome' => $nome]);
@@ -295,7 +296,8 @@ class PresenceTest extends TestCase
         $this->getJson($path.'28')->assertOk()->assertJsonCount(50, 'contatos');
         $this->getJson($path.'1&channel=WhatsApp&q=Nome%201400')->assertOk()->assertJsonCount(1, 'contatos');
         $this->getJson($path.'1&status=unread')->assertOk()->assertJsonCount(0, 'contatos');
-        DB::table('nexo_auth_users')->where('id', 'a')->update(['dono' => 1]);
+        DB::table('nexo_auth_users')->where('id', 'a')->update(['admin_company_id' => 'alpha', 'dono' => 1]);
+        $this->loginAs('a');
         $n->table('atendimento_protocolos')->where('id', 'p1400')->update(['encerrado_em' => Nexo::now()]);
         $this->getJson('/api/admin/agents/archive?scope=closed')->assertOk()->assertJsonPath('paging.total', 1)->assertJsonPath('rows.0.Protocolo', '1400');
         $this->getJson('/api/admin/agents/archive?scope=open&page=28')->assertOk()->assertJsonCount(49, 'rows');

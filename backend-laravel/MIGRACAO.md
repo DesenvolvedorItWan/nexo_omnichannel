@@ -123,3 +123,19 @@ A API representa códigos como texto decimal para preservar a precisão no naveg
 **Evidência isolada.** PHP 8.4.28 e PHPUnit 12.5.48, comando `php vendor/bin/phpunit tests/Feature/MatrixImportTest.php --colors=never` em backend-laravel. Passaram 5 testes e 82 asserções com fixture sintética e destino em memória. Três contatos em lotes de dois e um, repetição sem inserção, divergências por falta, alteração e excesso, rollback lógico e falha de lote. Conferência estática de campos, sem aplicar DDL. Nenhuma conexão a dados reais.
 
 **Homologação integrada BLOQUEADA.** Faltam exportação Matrix homologada, credenciais e banco isolados, antivírus real, janela de manutenção, backup e prova de restauração. O teste em memória não comprova execução do adaptador SQL Server. Sem autorização de produção. [Roteiro e limites](MATRIX-MIGRACAO.md) e [matriz por módulo](PARIDADE-MATRIX.md).
+
+## Login único e administração de empresas
+
+Antes de publicar, faça backup, restrinja o acesso durante a atualização e confira os administradores cadastrados. A migração 000023 encerra as sessões antigas na próxima requisição. Com uma única empresa cadastrada, vincula os donos existentes a ela. Com várias empresas, o operador ITWAN deve revisar cada vínculo pendente antes de reabrir o acesso.
+
+Na pasta backend-laravel, após conferir o banco de destino e as migrações pendentes, execute com PHP 8.4:
+
+```sh
+php artisan migrate:status
+php artisan migrate
+php artisan nexo:platform-user operador@example.org "Operador ITWAN"
+```
+
+Substitua o e-mail de exemplo por uma identidade exclusiva do operador. O comando solicita a senha em modo oculto e aplica a política de senhas do NEXO. O login comum abre automaticamente Empresas e acessos para esse operador. O painel permite criar empresas, vincular administradores pendentes, criar ou editar logins administrativos, suspender ou reativar administradores e conectar o Meta Business por unidade. O administrador da empresa cria agentes, supervisores e perfis e associa os serviços. A suspensão afeta todas as empresas da identidade e invalida suas sessões. Operadores ficam fora da lista de contas de clientes. A administração do Horizon via navegador fica bloqueada porque reúne tarefas de múltiplas empresas.
+
+Para validar, entre com um administrador de cada empresa e confirme que a rede só lista as unidades da empresa correta. Confira os serviços de cada supervisor. Execute a suíte PlatformTest em tempdb isolado. Para reverter, mantenha o acesso restrito e restaure a versão anterior e seu backup correspondente. A versão anterior concede acesso global aos donos e exige nova revisão antes da reabertura.

@@ -9,7 +9,7 @@ final class SessionBinding
     public static function proof(object $user): string
     {
         // Bind the login to the exact credentials verified, never a later database snapshot.
-        $state = json_encode(['nexo.session.v1', $user->id, (string) $user->session_version, $user->password_hash], JSON_THROW_ON_ERROR);
+        $state = json_encode(['nexo.session.v1', $user->id, (string) $user->session_version, $user->password_hash, (bool) $user->dono, $user->admin_company_id ?? null, (bool) ($user->platform_operator ?? false)], JSON_THROW_ON_ERROR);
 
         return hash_hmac('sha256', $state, config('app.key'));
     }

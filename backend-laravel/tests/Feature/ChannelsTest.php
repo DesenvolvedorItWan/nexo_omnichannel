@@ -25,7 +25,7 @@ final class ChannelsTest extends TestCase
             DB::table('nexo_rede_empresas')->insert(['id' => $unit, 'nome' => $unit, 'status' => 'ativa']);
             DB::table('nexo_rede_unidades')->insert(['id' => $unit, 'nome' => $unit, 'empresa_id' => $unit, 'status' => 'ativa', 'principal' => 1]);
         }
-        DB::table('nexo_auth_users')->insert(['id' => 'owner', 'email' => 'owner@example.org', 'name' => 'Owner', 'dono' => 1, 'role' => 'admin', 'ativo' => 1, 'password_hash' => 'unused']);
+        DB::table('nexo_auth_users')->insert(['id' => 'owner', 'email' => 'owner@example.org', 'name' => 'Owner', 'admin_company_id' => 'alpha', 'dono' => 1, 'role' => 'admin', 'ativo' => 1, 'password_hash' => 'unused']);
         $this->withSession(['nexo_user' => 'owner', 'nexo_unit' => 'alpha']);
     }
 
@@ -52,8 +52,11 @@ final class ChannelsTest extends TestCase
         $this->assertSame('rotated-key', $channel->config()['appSecret']);
         $this->assertSame('Editado', $channel->name);
         $other = ['x-nexo-unidade' => 'beta'];
+        DB::table('nexo_auth_users')->insert(['id' => 'other-admin', 'email' => 'beta@example.org', 'admin_company_id' => 'beta', 'ativo' => 1, 'dono' => 1, 'password_hash' => 'unused', 'role' => 'admin', 'name' => 'Beta']);
+        $this->withSession(['nexo_user' => 'other-admin', 'nexo_unit' => 'beta']);
         $this->getJson(self::BASE, $other)->assertOk()->assertJsonCount(0, 'channels');
         $this->postJson($url, $edit, $other)->assertConflict();
+        $this->withSession(['nexo_user' => 'owner', 'nexo_unit' => 'alpha']);
         $this->postJson($url, ['unit' => 'beta'] + $edit)->assertConflict();
         $this->assertDatabaseCount('nexo_channels', 1);
         $hook = '/nexo/instagram/'.$id.'?u=alpha';
