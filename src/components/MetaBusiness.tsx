@@ -34,8 +34,7 @@ type Act=(action:string,b?:Record<string,unknown>,url?:string)=>Promise<string|b
 export function MetaBusiness({page,open}:{page:string;open:(page:string)=>void}){
  const [tab,choose]=useState(0),[data,set]=useState<Data>(),[company,save]=useState<Company>()
  const [busy,lock]=useState(false),[message,notify]=useState(''),[error,warn]=useState('')
- const [rev,refresh]=useState(0),stop=useRef<()=>void>(()=>{})
- useEffect(()=>()=>stop.current(),[])
+ const [rev,refresh]=useState(0)
  useEffect(()=>{
   let live=true
   Promise.all([api(path),api(base)]).then(([d,c])=>{
@@ -52,34 +51,20 @@ export function MetaBusiness({page,open}:{page:string;open:(page:string)=>void})
    notify(result.message||'Configuração salva.');refresh(i=>i+1);return result.id||true
   }catch(e){warn((e as Error).message);return false}finally{lock(false)}
  }
- async function connect(){
-  lock(true);warn('');notify('')
-  const popup=window.open('about:blank','_blank','popup,width=610,height=695')
-  if(!popup){warn('Permita a abertura da janela da Meta neste site.');lock(false);return}
-  try{
-   const {state}=await api(path,{unit:data?.unit,action:'start'})
-   const bus=new BroadcastChannel('nx-meta-'+state)
-   const timer=window.setTimeout(()=>{stop.current();warn('Autorização expirada.')},600000)
-   stop.current=()=>{bus.close();clearTimeout(timer);lock(false);notify('');stop.current=()=>{}}
-   bus.onmessage=({data:d})=>{stop.current();if(d.error)warn(d.error);else void run('connect',{state,code:d.code,waba:d.waba})}
-   notify('Conclua a autorização na janela do Facebook.')
-   popup.location.replace(path+'/signup?u='+encodeURIComponent(data!.unit)+'#'+state)
-  }catch(e){popup.close();stop.current();lock(false);warn((e as Error).message)}
- }
  const channels=page==='channels',a=data?.account
  return <div className="nx-business"><main>
  <header><div>{channels?<Settings2/>:<Meta/>}<h2>{channels?'Canais de atendimento':'Meta Business'}</h2></div>
  <div><button disabled={busy} title="Atualizar painel" aria-label="Atualizar painel" onClick={()=>{warn('');refresh(i=>i+1)}}><RefreshCw size={16}/></button>
  <button onClick={()=>open(channels?'meta':'channels')}>{channels?<Meta size={17}/>:<Radio size={16}/>}{channels?'Meta Business':'Canais de atendimento'}</button></div></header>
  {!channels&&<nav>{[Meta,ChartColumn,UsersRound].map((I,i)=><button key={i} aria-current={tab===i?'page':undefined} onClick={()=>{choose(i);warn('');notify('')}}><I size={16}/>{tabs[i]}</button>)}</nav>}
- {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message} {busy&&message.startsWith('Conclua')&&<button onClick={()=>stop.current()}>Cancelar</button>}</p>}
+ {error&&<p role="alert">{error}</p>}{message&&<p role="status">{message} </p>}
  {!data&&!error&&<p>Carregando dados da conta…</p>}
  {data&&company&&a&&<fieldset className="nx-body" disabled={busy}>
- {channels?<Channels d={data} co={company} run={run} clear={()=>{warn('');notify('')}} open={open}/>:tab===0?<Overview open={open} d={data} run={run} connect={connect}/>:tab===1?<Costs d={data} run={run}/>:<Leads d={data} run={run}/>}
+ {channels?<Channels d={data} co={company} run={run} clear={()=>{warn('');notify('')}} open={open}/>:tab===0?<Overview open={open} d={data} run={run}/>:tab===1?<Costs d={data} run={run}/>:<Leads d={data} run={run}/>}
  </fieldset>}
  </main></div>
 }
-function Overview({d,run,connect,open}:{open:(page:string)=>void;d:Data;run:Act;connect:()=>void}){
+function Overview({d,run,open}:{open:(page:string)=>void;d:Data;run:Act}){
  const a=d.account
  const ids=Array.from(new Set([a.id,...d.lines.map(l=>l.wa)].filter(Boolean)))
  const [selected,pick]=useState(''),[operation,request]=useState<{name:string;phone?:PhoneInfo}>()
@@ -96,13 +81,12 @@ function Overview({d,run,connect,open}:{open:(page:string)=>void;d:Data;run:Act;
  const state=(s?:string)=>({AVAILABLE:'Disponível',BLOCKED:'Bloqueado',LIMITED:'Limitado',APPROVED:'Aprovada',PENDING:'Em análise',REJECTED:'Rejeitada',CONNECTED:'Conectado',DISCONNECTED:'Desconectado',VERIFIED:'Verificado',NOT_VERIFIED:'Não verificado'}[s||'']||s||'Sem dados')
  return <div className="mb-overview">
  <div className="mb-hero"><div className="mb-symbol"><Meta size={38}/></div>
-  <div><small>WhatsApp Business</small><h3>{a.name||(a.id?'Conta vinculada':'Vincule sua conta Meta')}</h3>
-   <span>{a.id?(a.at?'Última sincronização · '+stamp(a.at):'Sincronize para consultar os números da empresa.'):ids.length?'Escolha uma conta já vinculada e sincronize os números.':ready?'Autorize o NEXO para consultar os números da empresa.':'Conclua a configuração do servidor para liberar o acesso.'}</span>
+  <div><small>WhatsApp Business</small><h3>{a.name||(a.id?'Conta vinculada':'Conexão gerenciada pela ITWAN')}</h3>
+   <span>{a.id?(a.at?'Última sincronização · '+stamp(a.at):'Sincronize para consultar os números da empresa.'):ids.length?'Escolha uma conta já vinculada e sincronize os números.':ready?'Solicite a conexão ao administrador da ITWAN.':'Conclua a configuração do servidor para liberar o acesso.'}</span>
   </div>
   <div className="mb-connect">
    {ids.length>0&&<div>{(ids.length>1||!a.id)&&<select aria-label="Conta empresarial" title={id} value={id} onChange={e=>{pick(e.target.value);request(undefined)}}>{ids.map(i=><option key={i} value={i}>{i===a.id&&a.name?a.name:'WABA '+i}</option>)}</select>}
    <button className="mb-sync" title="Sincronizar conta" aria-label="Sincronizar números" onClick={async()=>{request(undefined);if(await run('sync',{waba:id}))pick('')}}><CloudDownload size={17}/>Sincronizar números</button></div>}
-   <button type="button" className={ids.length?'mb-reconnect':'nx-facebook'} disabled={!ready} onClick={()=>{pick('');request(undefined);connect()}}><Meta size={19}/>{a.id?'Reconectar':'Conectar com Facebook'}</button>
   </div>
  </div>
  <ol className="mb-steps">{([
@@ -126,7 +110,7 @@ function Overview({d,run,connect,open}:{open:(page:string)=>void;d:Data;run:Act;
  <details><summary><KeyRound size={16}/>Verificação</summary><small>ID {p.id} · {state(p.verified)}</small>
  <div>{['sms','voice','verify','register'].map(k=><button key={k} onClick={()=>{setPin('');request({name:k,phone:p})}}>{actions[k]}</button>)}</div></details>
  </div>})}
- {a.id&&<details><summary><Plug size={17}/>Recebimento de eventos · {a.subscribed?'Inscrito em '+stamp(a.subscribed):'Configurar webhook'}</summary><Snippet value={d.webhook}/><button onClick={()=>request({name:'subscribe'})}>Inscrever aplicativo nesta WABA</button></details>}
+ {a.id&&<details><summary><Plug size={17}/>Recebimento de eventos · {a.subscribed?'Inscrito em '+stamp(a.subscribed):'Configurar webhook'}</summary><Snippet value={d.webhook}/><small>Inscrição gerenciada pela ITWAN.</small></details>}
  {operation&&<form ref={review} tabIndex={-1} className="nx-review" onSubmit={async e=>{e.preventDefault();const ok=await run(operation.name,{phone:operation.phone?.id,pin,confirm:true});setPin('');if(ok)request(undefined)}}>
  <h3>{actions[operation.name]} · {operation.phone?.phone||a.name}</h3>
  {operation.name==='import'&&<p>O canal ficará inativo. Configure o destino e teste a conexão antes de ativá-lo.</p>}
@@ -204,7 +188,7 @@ function Channels({d,co,run,clear,open}:{open:(id:string)=>void;d:Data;co:Compan
  <button type="button" aria-label={row.active?'Desativar canal':'Ativar canal'} title={row.active?'Desativar canal':'Ativar canal'} onClick={()=>run(row.active?'disable':'activate',{type:kind,id:row.id})}><Power size={16}/></button> <button type="button" aria-label="Arquivar canal" title="Arquivar canal" onClick={async()=>{if(confirm('Arquivar '+row.name+'? O canal será desativado e arquivado. O histórico será preservado.')&&await run('archive',{type:kind,id:row.id,confirm:true}))pick('')}}><Archive size={16}/></button></div>
  {kind!=='webchat'&&<details><summary>Reconectar</summary>
  <small>Atualize o token em Credenciais da API, salve e teste.</small>
- {wa&&<><button type="button" onClick={()=>open('meta')}>Autorizar no Meta Business</button>
+ {wa&&<><button type="button" onClick={()=>open('meta')}>Consultar Meta Business</button>
  {p&&row.wa===d.account.id&&<button type="button" onClick={()=>run('reconnect',{type:kind,id:row.id})}>Aplicar autorização à linha</button>}</>}
  {!wa&&<button type="button" onClick={()=>{const token=document.querySelector<HTMLInputElement>('.nx-lineform input[name=token]');if(token){token.closest('details')!.open=true;token.focus()}}}>Atualizar token do Instagram</button>}</details>}
 </>}
@@ -214,7 +198,7 @@ function Channels({d,co,run,clear,open}:{open:(id:string)=>void;d:Data;co:Compan
  <button className="nx-line" onClick={()=>{showArchived(!archived);choose('')}}><Archive size={16}/>{archived?'Voltar aos canais':'Ver arquivados'}</button>
  <button hidden={archived} className="nx-line" onClick={()=>choose('new')}><Plus size={15}/>Adicionar {wa?'número':'canal'}</button>
  <button className="nx-line" onClick={()=>open('shifts')}><Clock3 size={16}/>Horário de atendimento</button>
- {!['Comercial','CX','Relacionamento'].every(name=>co.destinations.some(s=>s.nome.toLowerCase()===name.toLowerCase()))&&<button className="nx-line" onClick={()=>run('services',{},base+'/services')}>Criar serviços ausentes</button>}</section>
+ </section>
  {archived?<div className="mb-empty"><Archive/><strong>{row?'Restaure o canal para editar.':'Nenhum canal arquivado'}</strong></div>:<ChannelForm key={[kind,row?.id,row?.active,version].join('-')} {...{kind,row,co,d,run}} saved={(newId)=>{pick(newId||'');reset(v=>v+1)}}/>}
  </div>
 }
@@ -223,7 +207,7 @@ function ChannelForm({kind,row,co,d,run,saved}:{kind:Channel;row?:Row;co:Company
  const [flowId,setFlow]=useState(row?.flow_id||'')
  const [destination,setDestination]=useState(row?.flow_id?'flow':row?.service?'service':row?'service':'flow'),[expanded,expand]=useState(true)
  const direct=destination==='service'
- const [active,activate]=useState(row?.active!==false),[survey,ask]=useState(row?.survey??true),[sign,signature]=useState(!!row?.sign)
+ const [active,activate]=useState(row?.active===true),[survey,ask]=useState(row?.survey===true),[sign,signature]=useState(!!row?.sign)
  const toggle=(name:string,value:boolean,set:(v:boolean)=>void)=><div className="nx-field"><span>{name}</span><button type="button" aria-label={name} role="switch" aria-checked={value} onClick={()=>set(!value)}>{value?'Sim':'Não'}</button></div>
  const id=row?.id
  if(kind==='webchat') return <WebchatEditor row={row} unit={d.unit} services={co.destinations} flows={co.flows} shifts={co.webchatShifts||[]} onSave={async payload=>{

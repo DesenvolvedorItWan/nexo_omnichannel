@@ -35,11 +35,19 @@ final class NexoSession
             if (! $user) {
                 return response()->json(['message' => 'Sessão encerrada. Entre novamente.'], 401, ['X-Nexo-Session' => 'ended', 'Cache-Control' => 'no-store']);
             }
+            if ($role === 'platform') {
+                abort_unless($user->platform_operator && ! $user->dono, 403);
+
+                return $next($req)->header('Cache-Control', 'no-store');
+            }
+            abort_if($user->platform_operator, 403);
             if ($role === 'admin') {
                 abort_unless($user->dono, 403);
             }
-            $units = DB::table('nexo_rede_unidades')->where('status', 'ativa')->orderByDesc('principal')->get()
-                ->filter(fn ($u) => $user->dono || (new Nexo($u->id))->grants($id)->intersect(['painel_supervisor', 'painel_agente'])->isNotEmpty());
+            $units = DB::table('nexo_rede_unidades')->where('status', 'ativa')->whereIn('empresa_id', DB::table('nexo_rede_empresas')->where('status', 'ativa')->select('id'))
+                ->when($user->dono, fn ($query) => $query->where('empresa_id', $user->admin_company_id ?? ''))
+                ->orderByDesc('principal')->orderBy('id')->get()
+                ->filter(fn ($u) => $user->dono ? $user->admin_company_id !== null && $u->empresa_id === $user->admin_company_id : (new Nexo($u->id))->grants($id)->intersect(['painel_supervisor', 'painel_agente'])->isNotEmpty());
             $code = $req->header('x-nexo-unidade') ?: $req->session()->get('nexo_unit', $units->first()?->id);
             $unit = $units->first(fn ($candidate) => $candidate->id === $code);
             abort_unless($unit, 403);

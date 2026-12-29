@@ -8,7 +8,7 @@ const defaults={
  id:'',nome:'',ordem:0,criado_em:'',updated:'',description:'',code:'',closing:'',shift:'',questions:'',ai:'',
  targets:[] as string[],membros:[] as string[],recipients:[] as string[],synonyms:[] as string[],
  target:5,alert:10,mode:'load',closePending:0,closeQueue:0,pendingMinutes:0,resume:'keep',
- active:true,balance:true,transfer:true,direct:true,survey:true,note:false,fixed:false,withinHours:false,closeAtEnd:false
+ active:false,balance:false,transfer:false,direct:false,survey:false,note:false,fixed:false,withinHours:false,closeAtEnd:false
 }
 type Service=typeof defaults
 type Data={

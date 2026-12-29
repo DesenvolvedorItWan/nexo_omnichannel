@@ -14,19 +14,33 @@ final class NexoAuth
 {
     private function publicUser($u): ?array
     {
-        return ! $u ? null : ['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role, 'dono' => (bool) $u->dono];
+        return ! $u ? null : ['id' => $u->id, 'name' => $u->name, 'email' => $u->email, 'platform' => (bool) $u->platform_operator, 'role' => $u->role, 'dono' => (bool) $u->dono];
     }
 
     public function company(Request $r, ?string $id = null): array
     {
+        $master = (bool) $r->attributes->get('actor')->platform_operator;
+        if ($id !== null && ! $master) {
+            abort_unless($r->attributes->get('unit')->empresa_id === $id, 403);
+        } else {
+            abort_unless($r->attributes->get('actor')->platform_operator, 403);
+        }
         $data = $r->validate(['nome' => 'required|string|min:2|max:100', 'segmento' => 'nullable|string|max:100']);
-        $data['segmento'] ??= '';
+        if ($id && $master) {
+            $r->validate(['previous' => 'required|string|max:100']);
+            unset($data['segmento']);
+        } else {
+            $data['segmento'] ??= '';
+        }
         $data['atualizado_em'] = Nexo::now();
 
-        return DB::transaction(function () use ($id, $data) {
+        return DB::transaction(function () use ($id, $data, $master, $r) {
             $companies = DB::table('nexo_rede_empresas');
             abort_if((clone $companies)->where('nome', $data['nome'])->when($id, fn ($q) => $q->where('id', '<>', $id))->lockForUpdate()->exists(), 409, 'Nome de empresa em uso.');
             if ($id) {
+                if ($master) {
+                    abort_unless((clone $companies)->where(['id' => $id, 'status' => 'ativa'])->lockForUpdate()->value('nome') === $r->input('previous'), 409, 'Empresa alterada. Atualize a página.');
+                }
                 abort_unless($companies->where(['id' => $id, 'status' => 'ativa'])->update($data), 404);
             } else {
                 $id = Nexo::id('emp');
@@ -34,10 +48,6 @@ final class NexoAuth
                 $companies->insert($data + $common + ['id' => $id, 'cor' => '#00734d']);
                 $unit = Nexo::id('uni');
                 DB::table('nexo_rede_unidades')->insert($common + ['id' => $unit, 'empresa_id' => $id, 'nome' => 'Principal', 'principal' => 1]);
-                $n = new Nexo($unit);
-                foreach (['Comercial', 'CX', 'Relacionamento'] as $i => $name) {
-                    $n->add('wa_setores', ['id' => Nexo::id('set'), 'nome' => $name, 'ordem' => $i + 1, 'criado_em' => $common['criado_em'], 'cor' => '#00734d']);
-                }
             }
 
             return ['id' => $id];
@@ -71,6 +81,7 @@ final class NexoAuth
             $updated = DB::table('nexo_auth_users')->where(['id' => $u->id, 'password_hash' => $hash, 'ativo' => 1])->update(['password_hash' => $u->password_hash]);
             abort_unless($updated, 409);
         }
+        abort_if($u->dono && ! $u->admin_company_id, 403, 'Solicite à ITWAN o vínculo da empresa.');
         RateLimiter::clear($key);
         $r->session()->invalidate();
         $r->session()->put(['nexo_user' => $u->id, 'nexo_proof' => SessionBinding::proof($u)]);

@@ -120,11 +120,11 @@ class CalendarTest extends TestCase
             DB::table('nexo_rede_empresas')->insert(['id' => $unit, 'nome' => $unit, 'status' => 'ativa']);
             DB::table('nexo_rede_unidades')->insert(['id' => $unit, 'nome' => $unit, 'empresa_id' => $unit, 'status' => 'ativa', 'principal' => 1]);
         }
-        DB::table('nexo_auth_users')->insert(['id' => 'owner', 'email' => 'owner@example.org', 'name' => 'Owner', 'dono' => 1, 'role' => 'admin', 'ativo' => 1, 'password_hash' => 'unused']);
+        DB::table('nexo_auth_users')->insert(['id' => 'owner', 'email' => 'owner@example.org', 'name' => 'Owner', 'admin_company_id' => 'alpha', 'dono' => 1, 'role' => 'admin', 'ativo' => 1, 'password_hash' => 'unused']);
         $this->withSession(['nexo_user' => 'owner', 'nexo_unit' => 'alpha']);
 
         $this->travelTo(now()->parse('2026-12-21T23:00Z'));
-        $g = ['unit' => 'alpha', 'timezone' => 'UTC', 'name' => 'Noite', 'defaultGroup' => true, 'slots' => [['days' => [1], 'start' => '22:00', 'end' => '02:00']], 'exceptions' => ['2026-12-25']];
+        $g = ['unit' => 'alpha', 'timezone' => 'UTC', 'name' => 'Noite', 'active' => true, 'defaultGroup' => true, 'slots' => [['days' => [1], 'start' => '22:00', 'end' => '02:00']], 'exceptions' => ['2026-12-25']];
         $this->postJson('/api/admin/agents/shifts', $g)->assertOk();
         $this->getJson('/api/admin/agents')->assertOk()->assertJsonPath('timezone', 'UTC')->assertJsonPath('shifts.0.openNow', true)->assertJsonPath('shifts.0.exceptions.0.type', 'date');
         $this->assertTrue((new Nexo('alpha'))->table('settings')->where('key', 'like', 'nx_hours_audit%')->exists());

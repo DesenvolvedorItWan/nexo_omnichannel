@@ -9,7 +9,7 @@ export type Shift={id:string,name:string,slots:Period[],exceptions:Exception[],a
 type Props={timezone:string,defaultShift:string,rows:Shift[],busy:boolean,save:(row:Shift)=>Promise<boolean>,counts:(id:string)=>string}
 const week=['Dom','Seg','Ter','Qua','Qui','Sex','Sáb']
 const weekday=[1,2,3,4,5]
-const fresh=():Shift=>({name:'',id:'',slots:[{days:weekday,start:'08:00',end:'18:00'}],exceptions:[]})
+const fresh=():Shift=>({active:false,name:'',id:'',slots:[{days:weekday,start:'08:00',end:'18:00'}],exceptions:[]})
 
 export function WorkHours({timezone,defaultShift,rows,busy,save,counts}:Props){
  const [draft,set]=useState<Shift>()

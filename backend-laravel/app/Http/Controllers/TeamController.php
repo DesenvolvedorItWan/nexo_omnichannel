@@ -17,6 +17,9 @@ use Illuminate\Support\Facades\Hash;
 
 final class TeamController
 {
+    // Serviços anteriores ao cadastro explícito de opções usavam estes padrões.
+    private const LEGACY_FLAGS = ['active' => true, 'balance' => true, 'transfer' => true, 'direct' => true, 'survey' => true];
+
     private function members(Nexo $n)
     {
         $company = $n->company();
@@ -74,9 +77,11 @@ final class TeamController
 
         return DB::transaction(function () use ($n, $id) {
             DB::table('nexo_rede_unidades')->where('id', $n->unit)->lockForUpdate()->firstOrFail();
-            $row = $n->table('wa_setores')->where('id', $id)->lockForUpdate()->firstOrFail();
-            $busy = in_array($row->nome, ['Comercial', 'CX', 'Relacionamento'])
-                || $n->table('contacts')->where(fn ($q) => $q->where('setor_id', $id)->orWhere('carteira_setor', $id))->exists()
+            $n->table('wa_setores')->where('id', $id)->lockForUpdate()->firstOrFail();
+            $busy = $n->table('contacts')->where(fn ($q) => $q->where('setor_id', $id)->orWhere('carteira_setor', $id))->exists()
+                || DB::table('nexo_flow_versions')->whereIn('flow_id', $n->table('flows')->select('id'))
+                    ->whereRaw('CHARINDEX(?, definition_json) > 0', [json_encode($id, JSON_THROW_ON_ERROR)])->exists()
+                || $n->table('marketing_batches')->where('fallback_service_id', $id)->exists()
                 || collect($n->settings('itwan_connectors'))->contains('service', $id)
                 || (new ChannelCatalog($n))->all()->contains(fn ($ch) => $ch->service === $id);
             foreach (['wa_setor_membros' => 'setor_id', 'marketing_batches' => 'service', 'painel_envios' => 'setor', 'service_results' => 'service', 'itwan_external_links' => 'service'] as $table => $key) {
@@ -89,7 +94,7 @@ final class TeamController
                     $busy = true;
                 }
             }
-            abort_if($busy, 409, 'Serviço padrão ou com vínculos. Desative-o para preservar o histórico.');
+            abort_if($busy, 409, 'Serviço com vínculos. Desative-o para preservar o histórico.');
             $n->table('wa_setores')->where('id', $id)->delete();
             $n->table('settings')->where('key', 'nx_service_'.$id)->delete();
 
@@ -103,7 +108,7 @@ final class TeamController
         $members = $this->members($n);
         $groups = $n->settings('itwan_work_hours');
         $services = $n->table('wa_setores')->orderBy('ordem')->get()->map(function ($s) use ($n, $members) {
-            $cfg = $n->settings('nx_service_'.$s->id);
+            $cfg = $n->settings('nx_service_'.$s->id) + self::LEGACY_FLAGS;
 
             return ['id' => $s->id, 'nome' => $s->nome, 'ordem' => $s->ordem > 0 ? (int) $s->ordem : null, 'criado_em' => $s->criado_em,
                 'membros' => $members->filter(fn ($m) => $m['services']->containsStrict($s->id))->pluck('id')->values()] + $cfg;
@@ -187,7 +192,7 @@ final class TeamController
             if (in_array($section, ['distribuicao', 'encerramento'], true)) {
                 abort_unless($r->attributes->get('actor')->dono, 403);
             }
-            if (in_array($section, ['services', 'defaults', 'distribuicao'], true)) {
+            if (in_array($section, ['services', 'distribuicao'], true)) {
                 DB::table('nexo_rede_unidades')->where('id', $n->unit)->lockForUpdate()->firstOrFail();
             }
             if (in_array($section, ['edit', 'profile'], true) && $r->filled('shift')) {
@@ -211,19 +216,13 @@ final class TeamController
                 }
                 if ($r->filled('profile')) {
                     $selected = collect($n->settings('itwan_profiles'))->firstWhere('id', $r->input('profile'));
-                    $role = $members->firstWhere('id', $id)['role'] ?? 'agente';
+                    $role = $members->firstWhere('id', $id)['role'] ?? $r->input('role', 'agente');
                     abort_unless($selected && (($selected['kind'] ?? 'agent') === 'supervisor') === ($role === 'supervisor'), 422, 'Perfil incompatível com o cargo.');
                     abort_if(! empty($selected['accounts']) && $r->filled('account') && ! in_array($r->input('account'), $selected['accounts'], true), 422, 'Conta fora do perfil.');
                 }
                 $n->save(Nexo::id('nx_policy_log'), ['actor' => $r->attributes->get('actor')->id, 'at' => $now, 'section' => $section, 'revision' => $revision + 1, 'id' => $id]);
             }
-            if ($section === 'defaults') {
-                foreach (['Comercial', 'CX', 'Relacionamento'] as $name) {
-                    if (! $n->table('wa_setores')->where('nome', $name)->exists()) {
-                        $n->add('wa_setores', ['id' => Nexo::id('set'), 'nome' => $name, 'cor' => '#00734d', 'criado_em' => $now, 'ordem' => 1 + $n->table('wa_setores')->max('ordem')]);
-                    }
-                }
-            } elseif ($section === 'services') {
+            if ($section === 'services') {
                 $r->validate(['nome' => 'required|string|max:100', 'membros' => 'array', 'targets' => 'array', 'target' => 'sometimes|integer|min:1|max:1440', 'alert' => 'sometimes|integer|between:1,1440', 'note' => 'boolean', 'survey' => 'boolean', 'transfer' => 'boolean', 'direct' => 'boolean', 'membros.*' => 'string|distinct', 'active' => 'boolean']);
                 $r->validate(['mode' => 'in:load,rotate', 'resume' => 'in:keep,agent,offline,queue,flow',
                     'balance' => 'boolean', 'fixed' => 'boolean', 'closeAtEnd' => 'boolean', 'withinHours' => 'boolean',
@@ -252,7 +251,11 @@ final class TeamController
                 $rule = $r->except(['unit', 'id', 'nome', 'membros', 'previousMembers', 'ordem', 'criado_em']);
                 abort_if(($rule['alert'] ?? 10) < ($rule['target'] ?? 5), 422, 'Alerta anterior ao SLA.');
                 unset($rule['queueStats']);
-                $rule['requireNote'] = $r->boolean('note');
+                $existing = $r->filled('id') ? $n->settings('nx_service_'.$id) : [];
+                foreach (['active', 'survey', 'balance', 'transfer', 'direct', 'note', 'fixed', 'withinHours', 'closeAtEnd'] as $flag) {
+                    $rule[$flag] = $r->boolean($flag, $existing[$flag] ?? ($r->filled('id') && isset(self::LEGACY_FLAGS[$flag])));
+                }
+                $rule['requireNote'] = $rule['note'];
                 $rule['destinations'] = $r->input('targets', []);
                 $rule['updated'] = $now;
                 $n->save('nx_service_'.$id, $rule);
@@ -266,9 +269,16 @@ final class TeamController
                 if (! $id) {
                     $email = strtolower($r->input('email'));
                     abort_if(DB::table('nexo_auth_users')->where('email', $email)->exists(), 409);
-                    $role = DB::table('nexo_rede_cargos')->where(fn ($q) => $q->whereNull('empresa_id')->orWhere('empresa_id', $n->company()->id))->get()
-                        ->first(fn ($c) => strtolower($c->nome) === 'agente' && in_array('painel_agente', json_decode($c->permissoes_json, true)['especiais'] ?? []));
-                    abort_unless($role, 409, 'Perfil Agente indisponível.');
+                    $kind = $r->input('role', 'agente');
+                    abort_unless(in_array($kind, ['agente', 'supervisor'], true), 422);
+                    $companyId = $n->company()->id;
+                    $permission = 'painel_'.$kind;
+                    $role = DB::table('nexo_rede_cargos')->where('empresa_id', $companyId)->get()
+                        ->first(fn ($c) => strtolower($c->nome) === $kind && (json_decode($c->permissoes_json, true)['especiais'] ?? []) === [$permission]);
+                    if (! $role) {
+                        $role = (object) ['id' => Nexo::id('cargo')];
+                        DB::table('nexo_rede_cargos')->insert(['id' => $role->id, 'empresa_id' => $companyId, 'nome' => ucfirst($kind), 'permissoes_json' => json_encode(['especiais' => [$permission]], JSON_THROW_ON_ERROR)]);
+                    }
                     $id = Nexo::id('usr');
                     DB::table('nexo_auth_users')->insert(['id' => $id, 'name' => $r->input('nome'), 'email' => $email, 'role' => 'user', 'dono' => 0, 'ativo' => 1,
                         'password_hash' => Hash::make($r->input('password')), 'created_at' => $now, 'updated_at' => $now]);
@@ -278,7 +288,11 @@ final class TeamController
                     DB::table('nexo_auth_users')->where('id', $id)->update(['name' => $r->input('nome'), 'updated_at' => $now]);
                 }
                 $r->validate(['priorities' => 'nullable|array', 'priorities.*' => 'integer|min:1|max:99', 'balance' => 'boolean', 'enabled' => 'boolean']);
-                $n->save('itwan_agent_'.$id, $r->only('alias', 'enabled', 'balance', 'priorities', 'profile', 'shift', 'account', 'supervisor'));
+                $policy = $r->only('alias', 'enabled', 'balance', 'priorities', 'profile', 'shift', 'account', 'supervisor');
+                if (! $r->filled('id')) {
+                    $policy += ['enabled' => false, 'balance' => false];
+                }
+                $n->save('itwan_agent_'.$id, $policy);
                 $n->table('wa_setor_membros')->where('user_id', $id)->delete();
                 foreach (array_unique($r->input('services')) as $s) {
                     $n->add('wa_setor_membros', ['user_id' => $id, 'setor_id' => $s]);
@@ -303,6 +317,9 @@ final class TeamController
                         abort_if(($items->firstWhere('id', $id)['kind'] ?? 'agent') !== ($data['kind'] ?? 'agent') && $members->contains('profile', $id), 409, 'Perfil vinculado. Crie outro perfil para alterar o cargo.');
                     }
                     foreach (['enabled', 'balance', 'pickup', 'start', 'signature', 'hsm', 'transfer', 'finish'] as $field) {
+                        if (! $id) {
+                            $data[$field] ??= false;
+                        }
                         if (isset($data[$field])) {
                             $data[$field] = (bool) $data[$field];
                         }
@@ -310,6 +327,9 @@ final class TeamController
                 }
                 if ($section === 'shifts') {
                     $r->validate(['timezone' => 'sometimes|required|string|timezone', 'defaultGroup' => 'sometimes|boolean', 'exceptions' => 'sometimes|array', 'id' => 'nullable|string']);
+                    if (! $id) {
+                        $data['active'] ??= false;
+                    }
                     $data = ServiceClock::validate($data);
                     $zone = $n->settings('nx_timezone', 'America/Belem');
                     $default = $n->settings('nx_default_shift', '');

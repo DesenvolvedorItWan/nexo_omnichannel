@@ -32,7 +32,7 @@ final class AdvancedFlowTest extends TestCase
             DB::table('nexo_rede_empresas')->insert(['id' => $unit, 'nome' => $unit, 'status' => 'ativa']);
             DB::table('nexo_rede_unidades')->insert(['id' => $unit, 'nome' => $unit, 'empresa_id' => $unit, 'status' => 'ativa', 'principal' => 1]);
         }
-        DB::table('nexo_auth_users')->insert(['id' => 'owner', 'email' => 'owner@example.org', 'name' => 'Owner', 'dono' => 1, 'role' => 'admin', 'ativo' => 1, 'password_hash' => 'unused']);
+        DB::table('nexo_auth_users')->insert(['id' => 'owner', 'email' => 'owner@example.org', 'name' => 'Owner', 'admin_company_id' => 'alpha', 'dono' => 1, 'role' => 'admin', 'ativo' => 1, 'password_hash' => 'unused']);
         $this->withSession(['nexo_user' => 'owner', 'nexo_unit' => 'alpha']);
     }
 
@@ -72,7 +72,7 @@ final class AdvancedFlowTest extends TestCase
         $n->add('wa_setores', ['id' => 's', 'nome' => 'Relacionamento']);
         $v = $this->postJson('/api/admin/flows', ['name' => 'Boas-vindas', 'definition' => $g])->assertOk()->json();
         $v = $this->postJson('/api/admin/flows/'.$v['id'].'/publish')->assertOk()->json();
-        $line = $this->postJson(self::BASE.'/business', ['action' => 'line', 'unit' => 'alpha', 'phone' => '222', 'waba' => '111', 'name' => 'Linha', 'token' => 'fake', 'secret' => 'test-secret', 'auto' => false, 'flow_id' => $v['id']])->assertOk()->json('id');
+        $line = $this->postJson(self::BASE.'/business', ['action' => 'line', 'active' => true, 'unit' => 'alpha', 'phone' => '222', 'waba' => '111', 'name' => 'Linha', 'token' => 'fake', 'secret' => 'test-secret', 'auto' => false, 'flow_id' => $v['id']])->assertOk()->json('id');
 
         return [$n, $v, $line];
     }

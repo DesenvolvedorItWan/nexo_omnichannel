@@ -11,10 +11,12 @@ use App\Services\Flows\MenuMigration;
 use App\Services\Media;
 use App\Services\MediaOutbox;
 use App\Services\Nexo;
+use App\Services\PasswordPolicy;
 use App\Services\QueueWatch;
 use App\Services\ServiceClock;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schedule;
@@ -207,4 +209,17 @@ Artisan::command('nexo:flow-catalog {unit} {waba} {catalog} {--inventory-confirm
     $entries[$waba] = ['id' => $id, 'inventory' => true, 'until' => time() + 86400];
     $n->save('flow_verified_catalogs', $entries);
     $this->info('Confirmação local por 24 horas. A flag de envio continua inalterada.');
+});
+
+Artisan::command('nexo:platform-user {email} {name}', function () {
+    $email = strtolower(trim($this->argument('email')));
+    if (! filter_var($email, FILTER_VALIDATE_EMAIL) || DB::table('nexo_auth_users')->where('email', $email)->exists()) {
+        $this->error('Informe um e-mail válido e exclusivo da plataforma.');
+
+        return 1;
+    }
+    $password = $this->secret('Senha exclusiva para a plataforma');
+    PasswordPolicy::check($password);
+    DB::table('nexo_auth_users')->insert(['id' => Nexo::id('usr'), 'name' => $this->argument('name'), 'email' => $email, 'password_hash' => Hash::make($password), 'role' => 'user', 'dono' => 0, 'platform_operator' => 1, 'ativo' => 1, 'created_at' => Nexo::now(), 'updated_at' => Nexo::now()]);
+    $this->info('Operador ITWAN criado.');
 });

@@ -39,7 +39,7 @@ final class TemplateMediaTest extends TestCase
             DB::table('nexo_rede_empresas')->insert(['id' => $unit, 'nome' => $unit, 'status' => 'ativa']);
             DB::table('nexo_rede_unidades')->insert(['id' => $unit, 'nome' => $unit, 'empresa_id' => $unit, 'status' => 'ativa', 'principal' => 1]);
         }
-        DB::table('nexo_auth_users')->insert(['id' => 'owner', 'email' => 'owner@example.org', 'name' => 'Owner', 'dono' => 1, 'role' => 'admin', 'ativo' => 1, 'password_hash' => 'unused']);
+        DB::table('nexo_auth_users')->insert(['id' => 'owner', 'email' => 'owner@example.org', 'name' => 'Owner', 'admin_company_id' => 'alpha', 'dono' => 1, 'role' => 'admin', 'ativo' => 1, 'password_hash' => 'unused']);
         $this->withSession(['nexo_user' => 'owner', 'nexo_unit' => 'alpha']);
         $this->n = new Nexo('alpha');
         $this->n->add('wa_numeros', ['id' => 'line', 'ativo' => 1, 'nome' => 'Teste', 'provedor' => 'meta', 'atualizado_em' => 'x', 'config_json' => Crypt::encryptString(json_encode(self::CFG))]);
@@ -61,6 +61,9 @@ final class TemplateMediaTest extends TestCase
         $binary = $this->postJson($url, $payload, $headers + ['Accept' => 'image/png, image/jpeg, application/json'])->assertOk()->assertHeader('Content-Type', 'image/png')->assertHeader('X-Content-Type-Options', 'nosniff');
         $this->assertSame(base64_decode(self::PNG), $binary->streamedContent());
         $this->withSession(['nexo_unit' => 'beta']);
+        $this->postJson($url, $payload, $headers)->assertForbidden();
+        DB::table('nexo_auth_users')->insert(['id' => 'other-admin', 'email' => 'beta@example.org', 'admin_company_id' => 'beta', 'ativo' => 1, 'dono' => 1, 'password_hash' => 'unused', 'role' => 'admin', 'name' => 'Beta']);
+        $this->withSession(['nexo_user' => 'other-admin', 'nexo_unit' => 'beta']);
         $this->postJson($url, $payload, $headers)->assertStatus(409);
         $payload['unit'] = 'beta';
         $this->postJson($url, $payload, $headers)->assertStatus(422);
@@ -102,6 +105,8 @@ final class TemplateMediaTest extends TestCase
         }
         $this->postJson(self::URL, ['unit' => 'alpha', 'action' => 'test', 'confirm' => true])->assertForbidden();
         DB::table('nexo_auth_users')->where('id', 'owner')->update(['dono' => 0]);
+        $this->upload('foto.png', $png, 'IMAGE')->assertUnauthorized();
+        $this->withSession(['nexo_user' => 'owner', 'nexo_unit' => 'alpha']);
         $this->upload('foto.png', $png, 'IMAGE')->assertForbidden();
         Http::assertNothingSent();
     }

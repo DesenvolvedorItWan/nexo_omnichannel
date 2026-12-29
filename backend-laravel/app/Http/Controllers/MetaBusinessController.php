@@ -39,6 +39,25 @@ final class MetaBusinessController
         return 'NEXO_META_'.$kind.'_'.strtoupper(preg_replace('/[^a-z0-9]/i', '_', $n->unit));
     }
 
+    public function platform(Request $r, string $unitId): array
+    {
+        $n = new Nexo($unitId);
+        $n->company();
+        $r->attributes->set('nexo', $n);
+        if ($r->isMethod('get')) {
+            $account = $n->settings(self::ACCOUNT);
+
+            return ['account' => (object) Arr::only($account, ['id', 'name', 'subscribed', 'at']), 'missing' => $this->missing(), 'webhook' => config('nexo.origin').'/api/whatsapp/webhook?u='.rawurlencode($unitId)];
+        }
+        abort_unless(in_array($r->input('action'), ['start', 'connect', 'sync', 'subscribe'], true), 403);
+        if (in_array($r->input('action'), ['sync', 'subscribe'], true)) {
+            $id = $n->settings(self::ACCOUNT)['id'] ?? null;
+            abort_unless($id && $r->input('waba') === $id, 422);
+        }
+
+        return $this->act($r);
+    }
+
     public function snapshot(Request $r): array
     {
         $n = $r->attributes->get('nexo');
@@ -106,6 +125,9 @@ final class MetaBusinessController
     private function perform(Nexo $n, Request $r): array
     {
         $action = $r->input('action');
+        if (in_array($action, ['start', 'connect', 'subscribe'], true)) {
+            abort_unless($r->attributes->get('actor')->platform_operator, 403);
+        }
         $a = $n->settings(self::ACCOUNT);
         $id = (string) $r->input('waba');
         $uid = $r->attributes->get('actor')->id;
@@ -299,12 +321,12 @@ final class MetaBusinessController
             $n->put('wa_numeros', compact('id'), [
                 'nome' => $name, 'provedor' => 'meta', 'cor' => '#008966', 'config_json' => Crypt::encryptString(json_encode($cfg, JSON_THROW_ON_ERROR)),
                 'telefone' => $item['phone'] ?? $old?->settings['phone'], 'padrao' => $previous?->padrao ?? 0,
-                'resposta_automatica' => (int) $r->boolean('auto', $old?->settings['auto'] ?? true), 'assinar' => (int) $r->boolean('sign', $old?->settings['sign'] ?? false),
-                'ativo' => (int) (! $import && $r->boolean('active', $old?->active() ?? true)), 'criado_em' => $previous?->criado_em ?? Nexo::now(), 'atualizado_em' => Nexo::now(),
+                'resposta_automatica' => (int) $r->boolean('auto', $old?->settings['auto'] ?? false), 'assinar' => (int) $r->boolean('sign', $old?->settings['sign'] ?? false),
+                'ativo' => (int) (! $import && $r->boolean('active', $old?->active() ?? false)), 'criado_em' => $previous?->criado_em ?? Nexo::now(), 'atualizado_em' => Nexo::now(),
             ]);
             abort_if($r->has('destination') && ! in_array($r->input('destination'), ['flow', 'service'], true), 422, 'Escolha fluxo ou serviço.');
             abort_if($r->input('destination') === 'flow' && ! $r->filled('flow_id'), 422, 'Escolha um fluxo ativo.');
-            $n->save('nx_channel_'.$id, ['flow_id' => $r->exists('flow_id') ? (new FlowStore($n))->binding($r->input('flow_id')) : ($old?->settings['flow_id'] ?? null), 'service' => $service, 'survey' => $r->boolean('survey', $old?->settings['survey'] ?? true)]);
+            $n->save('nx_channel_'.$id, ['flow_id' => $r->exists('flow_id') ? (new FlowStore($n))->binding($r->input('flow_id')) : ($old?->settings['flow_id'] ?? null), 'service' => $service, 'survey' => $r->boolean('survey', $old?->settings['survey'] ?? false)]);
             $channel = $catalog->whatsapp($n->table('wa_numeros')->where('id', $id)->first());
             $catalog->save($channel);
             $this->changed($n, $channel, $r, $old, $import ? ($a['expires'] ?? null) : null);
@@ -404,6 +426,8 @@ final class MetaBusinessController
             $others = $list->reject(fn ($x) => $x['id'] === $id);
             abort_if($others->where('type', $data['type'])->where('ref', $data['ref'] ?? '')->isNotEmpty(), 409);
             $item = compact('id') + $data;
+            $item['active'] = $r->boolean('active', $old?->active() ?? ($previous['active'] ?? (bool) $previous));
+            $item['survey'] = $r->boolean('survey', $old?->settings['survey'] ?? ($previous['survey'] ?? false));
             if ($data['type'] === 'webchat') {
                 $item['widget'] = $r->exists('widget') ? WebchatSettings::validate($n, $r->input('widget')) : ($old?->settings['widget'] ?? []);
             }
@@ -411,7 +435,7 @@ final class MetaBusinessController
                 abort_if($r->has('destination') && ! in_array($r->input('destination'), ['flow', 'service'], true), 422, 'Escolha fluxo ou serviço.');
                 abort_if($r->input('destination') === 'flow' && ! $r->filled('flow_id'), 422, 'Escolha um fluxo ativo.');
                 $item['flow_id'] = $r->exists('flow_id') ? (new FlowStore($n))->binding($r->input('flow_id')) : ($old?->settings['flow_id'] ?? null);
-                $item += ['service' => $old?->service ?? '', 'active' => $old?->active() ?? true, 'survey' => $old?->settings['survey'] ?? true];
+                $item += ['service' => $old?->service ?? ''];
                 $config = $old?->stored() ?? [];
                 if ($data['type'] === 'instagram') {
                     foreach (['token' => 'token', 'secret' => 'appSecret', 'verify' => 'verifyToken'] as $input => $key) {

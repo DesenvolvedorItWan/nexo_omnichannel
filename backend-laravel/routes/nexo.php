@@ -11,6 +11,7 @@ use App\Http\Controllers\MetaBusinessController;
 use App\Http\Controllers\MetaCatalogController;
 use App\Http\Controllers\NexoAuth;
 use App\Http\Controllers\OperationsController;
+use App\Http\Controllers\PlatformController;
 use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\SourcesController;
 use App\Http\Controllers\TeamController;
@@ -29,6 +30,16 @@ Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, Sta
         Route::get('status', [NexoAuth::class, 'status']);
         Route::post('login', [NexoAuth::class, 'login'])->middleware('throttle:login-pair');
         Route::post('logout', [NexoAuth::class, 'logout']);
+    });
+    Route::middleware([NexoSession::class.':platform', 'throttle:30,1'])->group(function () {
+        Route::get('platform/meta/sdk', fn () => response()->file(resource_path('js/embedded-signup.js'), ['Content-Type' => 'application/javascript']));
+        Route::get('platform/meta/signup', [MetaBusinessController::class, 'signup']);
+        Route::match(['get', 'post'], 'platform/meta/{unitId}', [MetaBusinessController::class, 'platform']);
+        Route::get('platform', [PlatformController::class, 'index']);
+        Route::patch('platform/companies/{id}', [NexoAuth::class, 'company']);
+        Route::post('rede/empresas', [NexoAuth::class, 'company']);
+        Route::post('platform/users', [PlatformController::class, 'create']);
+        Route::patch('platform/users/{id}', [PlatformController::class, 'access']);
     });
     Route::middleware([NexoSession::class.':staff', 'throttle:panel'])->group(function () {
         Route::post('auth/password', [NexoAuth::class, 'changePassword'])->middleware('throttle:password-change');
@@ -65,7 +76,6 @@ Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, Sta
         Route::get('admin/operations', OperationsController::class);
         Route::post('customers', [DeskController::class, 'customer']);
         Route::patch('admin/contact-labels/{id}', [DeskController::class, 'customer']);
-        Route::post('rede/empresas', [NexoAuth::class, 'company']);
         Route::patch('rede/empresas/{id}', [NexoAuth::class, 'company']);
         Route::prefix('admin/flows')->controller(FlowController::class)->group(function () {
             Route::get('/', 'index');
@@ -92,7 +102,6 @@ Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, Sta
         Route::get('admin/agents/services', [TeamController::class, 'index']);
         Route::post('admin/agents/{section}', [TeamController::class, 'update'])->whereIn('section', ['services', 'edit', 'shifts', 'profile']);
         Route::patch('conversas/{section}', [TeamController::class, 'update'])->whereIn('section', ['distribuicao', 'encerramento']);
-        Route::post('admin/company/services', [TeamController::class, 'update'])->defaults('section', 'defaults');
     });
     Route::get('admin/agents/archive/{id?}', [DeskController::class, 'archive'])->middleware([NexoSession::class.':admin', 'throttle:panel']);
     Route::middleware([NexoSession::class.':admin', 'throttle:panel'])->prefix('admin/company')->group(function () {
@@ -107,8 +116,6 @@ Route::middleware([EncryptCookies::class, AddQueuedCookiesToResponse::class, Sta
         Route::match(['get', 'post'], 'campaigns', CampaignController::class);
         Route::get('business', [MetaBusinessController::class, 'snapshot']);
         Route::post('business', [MetaBusinessController::class, 'act'])->middleware('throttle:40,1');
-        Route::get('business/signup', [MetaBusinessController::class, 'signup']);
-        Route::get('business/sdk', fn () => response()->file(resource_path('js/embedded-signup.js'), ['Content-Type' => 'application/javascript']));
         Route::post('meta/media/preview', [MetaCatalogController::class, 'preview'])->middleware('throttle:60,1');
         Route::post('meta/media', [MetaCatalogController::class, 'upload'])->middleware('throttle:10,1');
         Route::match(['get', 'post'], 'meta', MetaCatalogController::class);

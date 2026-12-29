@@ -29,7 +29,7 @@ type Message=BubbleMessage & {protocolo_id?:string}
 
 const titles={dialogflow:'Dialogflow ES',services:'Serviços',scheduled:'Disparos agendados',history:'Histórico de conversas',customers:'Contatos',shifts:'Grupos de horário',accounts:'Contas',channels:'Canais de atendimento',integrations:'Integrações',meta:'Meta',templates:'Templates HSM',sla:'Filas e SLA',projects:'Empreendimentos',properties:'Unidades imobiliárias',client360:'Ficha do cliente',campaigns:'Campanhas',serviceBI:'Indicadores e satisfação',monitor:'Monitoramento de agentes',directory:'Agentes',profiles:'Perfil de agentes',tickets:'Atendimentos',settings:'Configurações'}
 export type DeskPage=keyof typeof titles
-const fresh:Profile={pickup:true,id:'',name:'',inbound:10,outbound:5,signature:false,hsm:false,transfer:true,finish:true}
+const fresh:Profile={enabled:false,balance:false,start:false,pickup:false,id:'',name:'',inbound:10,outbound:5,signature:false,hsm:false,transfer:false,finish:false}
 async function request(url:string,body?:object){
  const r=await fetch(url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'})
  const result=await r.json().catch(()=>null)
@@ -115,7 +115,8 @@ export function AgentDesk({page,open,company,supervised=false}:{supervised?:bool
  !data?<p>{!error&&'Carregando…'}</p>:agent?<form className="it-editor mk-agent-edit" onSubmit={e=>{e.preventDefault();save(path+'/edit',agent)}}>
  <h3><UserRoundCheck size={18}/>{agent.id?agent.nome:'Adicionar agente'} · {company||'Conta atual'}</h3>
  {!supervised&&!agent.id&&<CompanySelect editing/>}
- {!agent.id&&<><label>Nome completo<input required value={agent.nome} onChange={e=>edit({...agent,nome:e.target.value})}/></label>
+ {!agent.id&&<><label>Função<select value={agent.role||'agente'} onChange={e=>edit({...agent,role:e.target.value,profile:'',supervisor:''})}><option value="agente">Agente</option><option value="supervisor">Supervisor</option></select></label>
+ <label>Nome completo<input required value={agent.nome} onChange={e=>edit({...agent,nome:e.target.value})}/></label>
  <label>E-mail de login<input type="email" required autoComplete="off" onChange={e=>edit({...agent,email:e.target.value})}/></label>
  <div><label>Senha inicial<input type="password" autoComplete="new-password" required minLength={15} onChange={e=>edit({...agent,password:e.target.value})}/></label><PasswordMeter value={agent.password||''}/></div></>}
  <label>Nome de atendimento<input maxLength={80} value={agent.alias} onChange={e=>edit({...agent,alias:e.target.value})}/></label>
@@ -159,7 +160,7 @@ export function AgentDesk({page,open,company,supervised=false}:{supervised?:bool
  {page!=='profiles'&&<select aria-label="Serviço" value={service} onChange={e=>filter(e.target.value)}><option value="">Todos os serviços</option>{options(data.services)}</select>}
  {!supervised&&page==='profiles'&&<AgentStatus configure name="" types={data.pauseTypes} send={body=>save('/api/conversas/presenca',{...body,unit:data.unit})}/>}
  {!supervised&&page==='profiles'&&<button className="primary" onClick={()=>configure(fresh)}><Plus size={15}/>Novo perfil</button>}
- {!supervised&&page==='directory'&&<button className="primary" onClick={()=>edit({id:'',nome:'',alias:'',services:[],online:false,enabled:true,balance:true})}><Plus size={16}/>Adicionar agente</button>}
+ {!supervised&&page==='directory'&&<button className="primary" onClick={()=>edit({id:'',nome:'',alias:'',services:[],online:false,enabled:false,balance:false})}><Plus size={16}/>Adicionar agente</button>}
  {page==='monitor'&&!person&&<label><input type="checkbox" checked={online} onChange={e=>only(e.target.checked)}/> Somente online</label>}
  {person&&data.paging&&data.paging.total>50&&<><button disabled={part===1} onClick={()=>turn(part-1)}>Anterior</button>{part} / {Math.ceil(data.paging.total/50)}<button disabled={part*50>=data.paging.total} onClick={()=>turn(part+1)}>Próxima</button></>}
  {person&&<button onClick={()=>{select('');search('')}}><ArrowLeft size={16}/>Todos os agentes · {name(data.agents,person)}</button>}
